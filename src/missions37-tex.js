@@ -58,17 +58,17 @@ function crack(ctx,n,count,alpha,width){
 }
 const recipes={
  sand(){
-  const n=256,f=fbm(n,3),g=fbm(n,9,[32,64,128])
+  const n=512,f=fbm(n,3),g=fbm(n,9,[32,64,128,256])
   return paint(n,(i,x)=>{
    const rip=Math.sin(x/n*6.2832*4+f[i]*5)*.5+.5,t=f[i]*.75+rip*.12+g[i]*.2
    return [mix(168,222,t)*(.92+g[i]*.14),mix(132,190,t)*(.92+g[i]*.14),mix(82,134,t)*(.9+g[i]*.14)]
   })
  },
  asphalt(){
-  const n=256,f=fbm(n,5),g=fbm(n,21,[64,128])
+  const n=512,f=fbm(n,5),g=fbm(n,21,[64,128,256])
   return paint(n,(i)=>{const v=44+f[i]*34+g[i]*20;return [v,v,v+3]},(ctx)=>{
-   crack(ctx,n,9,.85,1.4)
-   for(let k=0;k<26;k++){ctx.fillStyle='rgba(100,96,88,'+(.05+rnd()*.07)+')';ctx.beginPath();ctx.ellipse(rnd()*n,rnd()*n,6+rnd()*18,3+rnd()*8,rnd()*3,0,6.28);ctx.fill()}
+   crack(ctx,n,18,.72,1.1)
+   for(let k=0;k<90;k++){ctx.fillStyle='rgba(100,96,88,'+(.035+rnd()*.075)+')';ctx.beginPath();ctx.ellipse(rnd()*n,rnd()*n,3+rnd()*15,2+rnd()*7,rnd()*3,0,6.28);ctx.fill()}
   })
  },
  concrete(){

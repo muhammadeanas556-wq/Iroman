@@ -8,7 +8,7 @@ export function missionHud(camera){
  root.id='ms37';root.hidden=true
  root.innerHTML=`
   <section class="ms-card ms-intro" hidden><span></span><h2></h2><p></p><small></small></section>
-  <aside class="ms-panel" hidden><div class="ms-head"><span></span><b></b></div><ul class="ms-main"></ul><ul class="ms-side"></ul></aside>
+  <aside class="ms-panel" hidden><div class="ms-head"><span></span><b></b></div><div class="ms-section-label">PRIMARY OBJECTIVES</div><ul class="ms-main"></ul><button type="button" class="ms-side-toggle" aria-expanded="false">+ SECONDARY OBJECTIVES <span></span></button><ul class="ms-side" hidden></ul></aside>
   <div class="ms-prompt" hidden></div>
   <div class="ms-alert" hidden></div>
   <div class="ms-boss" hidden><span></span><i><u></u></i><small></small></div>
@@ -17,6 +17,7 @@ export function missionHud(camera){
  document.body.appendChild(root)
  const q=s=>root.querySelector(s)
  const intro=q('.ms-intro'),panel=q('.ms-panel'),prompt=q('.ms-prompt'),alertEl=q('.ms-alert'),boss=q('.ms-boss')
+ const sideToggle=q('.ms-side-toggle')
  const result=q('.ms-result'),select=q('.ms-select'),mainList=q('.ms-main'),sideList=q('.ms-side')
  const marks=Array.from({length:6},()=>{
   const m=document.createElement('div');m.className='ms-mark';m.hidden=true
@@ -24,7 +25,7 @@ export function missionHud(camera){
  })
  const text=(el,v)=>{if(el.textContent!==v)el.textContent=v}
  const p=new Vector3()
- let rows=new Map(),introTimer=0,bossLast=''
+ let rows=new Map(),introTimer=0,bossLast='',sideExpanded=false
  function row(list,o){
   let li=rows.get(o.id)
   if(!li){
@@ -38,7 +39,8 @@ export function missionHud(camera){
  }
  function begin(def,index){
   root.hidden=false;rows=new Map();mainList.textContent=sideList.textContent=''
-  result.hidden=true;select.hidden=true;boss.hidden=true;bossLast=''
+  result.hidden=true;select.hidden=true;boss.hidden=true;bossLast='';sideExpanded=false
+  sideToggle.setAttribute('aria-expanded','false')
   text(intro.children[0],'MISSION '+String(index+1).padStart(2,'0'))
   text(intro.children[1],def.title);text(intro.children[2],def.briefing)
   text(intro.children[3],def.location)
@@ -51,7 +53,14 @@ export function missionHud(camera){
   text(panel.firstElementChild.children[0],'OBJECTIVES  /  '+state.phaseLabel)
   const t=Math.floor(state.time);text(panel.firstElementChild.children[1],Math.floor(t/60)+':'+String(t%60).padStart(2,'0'))
   for(const o of state.objectives)row(o.kind==='main'?mainList:sideList,o)
-  sideList.hidden=!state.objectives.some(o=>o.kind!=='main'&&!o.hidden)
+  const hasSide=state.objectives.some(o=>o.kind!=='main'&&!o.hidden)
+  sideToggle.hidden=!hasSide
+  sideList.hidden=!hasSide||!sideExpanded
+  sideToggle.setAttribute('aria-expanded',String(sideExpanded))
+  text(sideToggle.firstChild,'')
+  sideToggle.firstChild.textContent=(sideExpanded?'− ':'+ ')+'SECONDARY OBJECTIVES'
+  const sideCount=state.objectives.filter(o=>o.kind!=='main'&&!o.hidden).length
+  text(sideToggle.lastElementChild,String(sideCount))
   if(state.prompt){prompt.hidden=false;text(prompt,state.prompt)}else prompt.hidden=true
   if(state.alert){alertEl.hidden=false;text(alertEl,state.alert.text);alertEl.dataset.level=state.alert.level}else alertEl.hidden=true
   if(state.boss){
@@ -119,6 +128,12 @@ export function missionHud(camera){
   root.hidden=false;select.hidden=false
   select.querySelector('.ms-close').onclick=()=>{select.hidden=true;if(!document.body.classList.contains('ms37-on'))root.hidden=true;onClose?.()}
  }
+ sideToggle.addEventListener('click',()=>{
+  sideExpanded=!sideExpanded
+  sideList.hidden=!sideExpanded
+  sideToggle.setAttribute('aria-expanded',String(sideExpanded))
+  sideToggle.firstChild.textContent=(sideExpanded?'− ':'+ ')+'SECONDARY OBJECTIVES'
+ })
  function clear(){
   root.hidden=true;intro.hidden=panel.hidden=prompt.hidden=alertEl.hidden=boss.hidden=result.hidden=select.hidden=true
   for(const m of marks)m.hidden=true
