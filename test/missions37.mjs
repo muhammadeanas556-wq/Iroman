@@ -85,7 +85,7 @@ finite()
 const hp0=hits.length;let shells=0,seen=new Set(),phase=new Set()
 const origFire=w.fireBolt;w.fireBolt=(...a)=>{if(a[2].shell)shells++;return origFire(...a)}
 let d1=false,d2=false
-for(let t=0;t<70;t+=1/30){
+for(let t=0;t<130;t+=1/30){
  m.update(1/30,P2);seen.add(tank.act);phase.add(tank.phase)
  if(t>25&&!d1&&(d1=true))w.hurtUnit(tank,200,{point:new V(tank.pos.x-sin(tank.yaw)*4,tank.pos.y+2.4,tank.pos.z-cos(tank.yaw)*4)})
  if(t>45&&!d2&&(d2=true))w.hurtUnit(tank,200,{point:new V(tank.pos.x-sin(tank.yaw)*4,tank.pos.y+2.4,tank.pos.z-cos(tank.yaw)*4)})

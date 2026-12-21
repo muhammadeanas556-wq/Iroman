@@ -74,6 +74,15 @@ export function makeMissions(scene,hooks){
  }
  let def=null,index=0,state='idle',intro=0,end=null,ending=0,blastId=0
  const bolts=[],puffs=[],decals=[],blasts=new Map(),timers=[]
+ // Drifting dust haze around the pilot (a cheap volumetric cue).
+ const DN=240,dp=new Float32Array(DN*3),dseed=Float32Array.from({length:DN},()=>random())
+ let dust=null
+ if(typeof document!=='undefined'){
+  const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d')
+  if(g){const gr=g.createRadialGradient(32,32,2,32,32,32);gr.addColorStop(0,'rgba(255,240,210,.9)');gr.addColorStop(1,'rgba(255,240,210,0)');g.fillStyle=gr;g.fillRect(0,0,64,64)}
+  dust=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(dp,3)),new T.PointsMaterial({map:new T.CanvasTexture(c),color:0xd9c29a,size:3.4,transparent:true,opacity:.2,depthWrite:false,sizeAttenuation:true}))
+  dust.frustumCulled=false;dust.visible=false;scene.add(dust)
+ }
  const boltMat=color=>new T.MeshBasicMaterial({color,toneMapped:false})
 
  // ---- World building blocks -------------------------------------------------
@@ -408,6 +417,18 @@ export function makeMissions(scene,hooks){
    for(const u of w.units)if(u.type==='soldier'||u.type==='barrel'||u.type==='depot'||u.type==='tower')u.update?.(dt)
   }
   updateBolts(dt)
+  if(dust){
+   dust.visible=true
+   for(let i=0;i<DN;i++){
+    const k=dseed[i]
+    dp[i*3]+=(2.2+k*1.5)*dt;dp[i*3+2]+=(.6+k)*dt*.5;dp[i*3+1]+=Math.sin(w.time*.7+i)*dt*.2
+    const rx=dp[i*3]-player.x,rz=dp[i*3+2]-player.z
+    if(rx>48||rx<-48||!rx)dp[i*3]=player.x-48+k*6
+    if(rz>48||rz<-48||!rz)dp[i*3+2]=player.z+(k*96-48)
+    if(dp[i*3+1]<w.floor+.4||dp[i*3+1]>w.floor+18)dp[i*3+1]=w.floor+.6+((i*37)%17)
+   }
+   dust.geometry.attributes.position.needsUpdate=true
+  }
   for(const e of w.effects)e.update(dt,w.time)
   for(const q of puffs){
    if(!q.live)continue
@@ -433,6 +454,7 @@ export function makeMissions(scene,hooks){
  function clear(){
   if(state==='idle')return
   state='idle';def=null;wipe();root.visible=false;hud?.clear()
+  if(dust)dust.visible=false
  }
  function openSelect(){
   hud?.list(registry.map((m,i)=>({id:m.id,title:m.title,location:m.location,locked:i>=progress.unlocked,
@@ -451,6 +473,6 @@ export function makeMissions(scene,hooks){
   get selecting(){return !!hud?.open},
   stats:()=>({state,id:def?.id,phase:w.phase,time:w.time,...w.stats,objectives:w.objectives.map(o=>({id:o.id,done:o.done,count:o.count,max:o.max,hidden:o.hidden})),
    enemies:w.units.filter(u=>u.alive&&u.type==='soldier').length,alert:w.alertLevel,boss:w.boss?{hp:w.boss.hp,phase:w.boss.phase,act:w.boss.act}:null}),
-  dispose(){clear();root.removeFromParent();hud?.dispose()}
+  dispose(){clear();root.removeFromParent();if(dust)dust.removeFromParent();hud?.dispose()}
  }
 }

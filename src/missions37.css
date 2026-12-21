@@ -8,7 +8,7 @@
 #ms37 .ms-card h2{margin:6px 0 10px;font-size:40px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;line-height:1}
 #ms37 .ms-card p{margin:0 0 12px;font-size:15px;line-height:1.5;color:#c9d6dd}
 #ms37 .ms-card small{display:block;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#8fa5b0}
-#ms37 .ms-panel{position:absolute;right:22px;top:96px;width:min(320px,42vw);background:rgba(7,11,15,.66);border:1px solid rgba(255,255,255,.12);border-top:2px solid #ff7625;padding:10px 14px 12px}
+#ms37 .ms-panel{z-index:3;background:rgba(7,11,15,.82)!important;position:absolute;right:22px;top:96px;width:min(320px,42vw);background:rgba(7,11,15,.66);border:1px solid rgba(255,255,255,.12);border-top:2px solid #ff7625;padding:10px 14px 12px}
 #ms37 .ms-panel .ms-head{position:static;display:flex;justify-content:space-between;font-size:11px;letter-spacing:.26em;text-transform:uppercase;color:#ff9a5a;margin-bottom:8px;font-weight:700}
 #ms37 .ms-panel .ms-head b{color:#c9d6dd;font-weight:600;letter-spacing:.12em}
 #ms37 ul{list-style:none;margin:0;padding:0}
@@ -30,7 +30,7 @@
 #ms37 .ms-boss u{display:block;height:100%;background:linear-gradient(90deg,#ff4a3a,#ff9a3a);transition:width .12s linear}
 #ms37 .ms-boss[data-phase="3"] u{background:linear-gradient(90deg,#ff2a1a,#ff6a2a)}
 #ms37 .ms-boss small{font-size:12px;letter-spacing:.14em;color:#c9d6dd;text-transform:uppercase}
-#ms37 .ms-mark{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;letter-spacing:.14em;font-weight:700;text-shadow:0 1px 3px #000}
+#ms37 .ms-mark{z-index:1;position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;letter-spacing:.14em;font-weight:700;text-shadow:0 1px 3px #000}
 #ms37 .ms-mark i{width:12px;height:12px;border:2px solid #ff7625;transform:rotate(45deg);background:rgba(255,118,37,.25)}
 #ms37 .ms-mark[data-kind=side] i{border-color:#5cf0ff;background:rgba(92,240,255,.2)}
 #ms37 .ms-mark[data-kind=side]{color:#5cf0ff}

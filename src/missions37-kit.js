@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {texture,triplanar,rimLight} from './missions37-tex.js'
 // Reusable building blocks for mission worlds. Everything is generated from
 // primitives, so missions add no asset files. Units are plain objects that the
 // mission world (missions37.js) updates, damages and ray-tests.
@@ -17,15 +18,22 @@ export function mat(key,color,rough=.82,metal=.12,extra={}){
  if(!m)mats.set(key,m=new T.MeshStandardMaterial({color,roughness:rough,metalness:metal,...extra}))
  return m
 }
+export function triMat(key,color,name,o={}){
+ let m=mats.get(key);if(m)return m
+ const map=texture(name)
+ m=new T.MeshStandardMaterial({color,roughness:o.rough??.9,metalness:o.metal??.05,map})
+ if(map)triplanar(m,o)
+ mats.set(key,m);return m
+}
 export const palette={
- sand:()=>mat('sand',0xb89c6a,.95,0),wall:()=>mat('wall',0x9c8761,.9,.02),dark:()=>mat('dark',0x2b2d2f,.7,.5),
- steel:()=>mat('steel',0x59605f,.55,.65),olive:()=>mat('olive',0x59603f,.8,.2),uniform:()=>mat('uniform',0x6d6a49,.9,0),
+ sand:()=>mat('sand',0xb89c6a,.95,0),wall:()=>triMat('wall',0xc4b28c,'concrete',{scale:.2}),dark:()=>mat('dark',0x2b2d2f,.7,.5),
+ steel:()=>mat('steel',0x59605f,.55,.65),olive:()=>triMat('olive',0xd0d6ac,'rust',{scale:.28,space:'object',rough:.75,metal:.2}),uniform:()=>mat('uniform',0x6d6a49,.9,0),
  vest:()=>mat('vest',0x3f3b2c,.85,.05),skin:()=>mat('skin',0xa9825f,.9,0),band:()=>mat('band',0xb2301c,.8,0),
  crate:()=>mat('crate',0x6a5638,.9,0),red:()=>mat('red',0xa8321f,.7,.35),stripe:()=>mat('stripe',0xe0b43a,.7,.1),
  burnt:()=>mat('burnt',0x151413,.95,.2),glass:()=>mat('glass',0x233039,.3,.6),
  hot:()=>mat('hot',0xff6a1a,.5,0,{emissive:0xff4a0a,emissiveIntensity:1.6}),
  lamp:()=>mat('lamp',0xff3a14,.5,0,{emissive:0xff2a08,emissiveIntensity:2.2}),
- tarp:()=>mat('tarp',0x7b7757,.95,0),conc:()=>mat('conc',0x8b877c,.95,.02)
+ tarp:()=>mat('tarp',0x7b7757,.95,0),conc:()=>triMat('conc',0xcdc8b8,'concrete',{scale:.2}),flesh:()=>fleshStatic()
 }
 export function part(geo,m,sx=1,sy=1,sz=1,x=0,y=0,z=0,parent){
  const mesh=new T.Mesh(geo,m);mesh.scale.set(sx,sy,sz);mesh.position.set(x,y,z)
@@ -104,20 +112,29 @@ export function watchtower(w,x,z){
  return g
 }
 export function ground(w,sx,sz,cx=0,cz=0,{color=0xc5a46a}={}){
- const m=new T.Mesh(unitBox,new T.MeshStandardMaterial({color,roughness:1,metalness:0}))
+ const m=new T.Mesh(unitBox,triMat('sand',0xe4cc9c,'sand',{scale:.11,rough:1,metal:0}))
  m.scale.set(sx,40,sz);m.position.set(cx,w.floor-20,cz);m.receiveShadow=true;w.root.add(m)
  w.addSolid(cx-sx/2,w.floor-40,cz-sz/2,cx+sx/2,w.floor,cz+sz/2,{walk:false,mesh:m,ground:true})
  return m
 }
 export function road(w,x0,z0,x1,z1,width=9){
- const len=hypot(x1-x0,z1-z0),m=new T.Mesh(unitBox,mat('road',0x6a6359,1,0))
+ const len=hypot(x1-x0,z1-z0),m=new T.Mesh(unitBox,triMat('road',0xb4b4b8,'asphalt',{scale:.14,rough:.9,metal:.02}))
  m.scale.set(width,.05,len);m.position.set((x0+x1)/2,w.floor+.03,(z0+z1)/2)
  m.rotation.y=atan2(x1-x0,z1-z0);m.receiveShadow=true;w.root.add(m);return m
 }
+function rockGeo(){
+ const g=new T.IcosahedronGeometry(1,2),p=g.attributes.position
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+  const n=1+.26*Math.sin(x*3.1+y*2.3)*Math.cos(z*2.7+x*1.3)+.12*Math.sin(x*7+z*5.3)+.05*Math.sin(y*13+x*9)
+  p.setXYZ(i,x*n,y*n*.9,z*n)
+ }
+ g.computeVertexNormals();return g
+}
 export function rocks(w,count,area,seed=7){
- const m=mat('rock',0x8b7b5f,1,0);let s=seed
+ const m=triMat('rock',0xb39d78,'sand',{scale:.28,rough:1,metal:0});let s=seed
  const next=()=>(s=(s*16807)%2147483647)/2147483647
- const inst=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),m,count),d=new T.Object3D()
+ const inst=new T.InstancedMesh(rockGeo(),m,count),d=new T.Object3D()
  for(let i=0;i<count;i++){
   const x=area.x0+next()*(area.x1-area.x0),z=area.z0+next()*(area.z1-area.z0),k=.5+next()*2.2
   d.position.set(x,w.floor+k*.3,z);d.scale.set(k,k*.7,k*(.7+next()*.6));d.rotation.set(next(),next()*6,next())
@@ -133,16 +150,24 @@ export function blaze(w,p,{size=1,smoke=true}={}){
   const f=part(unitCone,palette.hot(),.5*size,1.6*size,.5*size,(i-1)*.45*size,.8*size,(i%2-.5)*.4*size,g);f.castShadow=false;return f
  })
  const puffs=smoke?[0,1,2,3].map(i=>{
-  const s=part(unitSphere,mat('smoke',0x25201c,1,0,{transparent:true,opacity:.5,depthWrite:false}),1,1,1,0,0,0,g)
-  s.castShadow=false;s.userData.t=i/4;return s
+  const q=part(unitSphere,mat('smoke',0x25201c,1,0,{transparent:true,opacity:.5,depthWrite:false}),1,1,1,0,0,0,g)
+  q.castShadow=false;q.userData.t=i/4;return q
  }):[]
+ const N=30,ep=new Float32Array(N*3),ph=Float32Array.from({length:N},()=>random())
+ const ember=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(ep,3)),new T.PointsMaterial({color:0xffa040,size:.26*size,transparent:true,opacity:.95,blending:T.AdditiveBlending,depthWrite:false}))
+ ember.frustumCulled=false;g.add(ember)
  const fx={group:g,update(dt,t){
   flames.forEach((f,i)=>{f.scale.y=(1.2+.6*sin(t*11+i*2.1))*size;f.scale.x=f.scale.z=(.45+.12*sin(t*13+i))*size})
-  for(const s of puffs){
-   s.userData.t=(s.userData.t+dt*.28)%1;const k=s.userData.t
-   s.position.set(sin(k*5+s.id)*.5*size*k,1.6*size+k*5.5*size,cos(k*4+s.id)*.5*size*k)
-   s.scale.setScalar((.7+k*2.2)*size);s.material.opacity=.5*(1-k)
+  for(const q of puffs){
+   q.userData.t=(q.userData.t+dt*.28)%1;const k=q.userData.t
+   q.position.set(sin(k*5+q.id)*.5*size*k,1.6*size+k*5.5*size,cos(k*4+q.id)*.5*size*k)
+   q.scale.setScalar((.7+k*2.2)*size);q.material.opacity=.5*(1-k)
   }
+  for(let i=0;i<N;i++){
+   ph[i]=(ph[i]+dt*(.18+(i%5)*.05))%1;const k=ph[i]
+   ep[i*3]=sin(i*7.1+k*3)*1.1*size*(.3+k);ep[i*3+1]=.8*size+k*8*size;ep[i*3+2]=cos(i*5.3+k*2)*1.1*size*(.3+k)
+  }
+  ember.geometry.attributes.position.needsUpdate=true
  }}
  w.effects.push(fx);return fx
 }
@@ -152,29 +177,89 @@ const ROLES={
  rifle:{hp:46,speed:4.4,burst:3,gap:.2,rest:[1.0,1.8],dmg:5,spread:.045,near:9,far:22,sight:52},
  heavy:{hp:120,speed:3.1,burst:6,gap:.13,rest:[1.8,2.6],dmg:5,spread:.07,near:7,far:16,sight:44,scale:1.18}
 }
-function soldierModel(role){
- const g=new T.Group(),k=ROLES[role].scale||1
- const body=new T.Group();body.scale.setScalar(k);g.add(body)
+
+const capCache=new Map(),shardGeo=new T.DodecahedronGeometry(1,0),ribGeo=new T.TorusGeometry(1,.14,6,14,Math.PI)
+const capGeo=(r,len)=>{const k=r+'|'+len;let g=capCache.get(k);if(!g)capCache.set(k,g=new T.CapsuleGeometry(r,len,4,10));return g}
+function limb(parent,m,r,len,x,y,z,rx=0,rz=0){const q=new T.Mesh(capGeo(r,len),m);q.position.set(x,y,z);q.rotation.set(rx,0,rz);q.castShadow=true;parent?.add(q);return q}
+function cone(parent,m,r,h,x,y,z,rx=0,rz=0){const q=new T.Mesh(unitCone,m);q.scale.set(r,h,r);q.position.set(x,y,z);q.rotation.set(rx,0,rz);q.castShadow=true;parent?.add(q);return q}
+function shard(parent,m,sx,sy,sz,x,y,z,rx=0,ry=0,rz=0){const q=new T.Mesh(shardGeo,m);q.scale.set(sx,sy,sz);q.position.set(x,y,z);q.rotation.set(rx,ry,rz);q.castShadow=true;parent?.add(q);return q}
+function orb(parent,m,r,x,y,z,sx=1,sy=1,sz=1){const q=new T.Mesh(unitSphere,m);q.scale.set(r*sx,r*sy,r*sz);q.position.set(x,y,z);parent?.add(q);return q}
+let boneM=null,eyeM=null,glowM=null,fleshS=null
+const boneMat=()=>boneM??=new T.MeshStandardMaterial({color:0xd6cdb4,roughness:.45,metalness:.1})
+const eyeMat=()=>eyeM??=new T.MeshBasicMaterial({color:0xff2a14,toneMapped:false})
+const glowMat=()=>glowM??=new T.MeshBasicMaterial({color:0xffa23a,toneMapped:false})
+function fleshStatic(){
+ if(!fleshS){fleshS=new T.MeshStandardMaterial({color:0xcaa8a0,roughness:.6,metalness:.05,map:texture('flesh')});rimLight(fleshS,[.9,.3,.2],2.4,.5)}
+ return fleshS
+}
+function creatureMats(){
+ const flesh=new T.MeshStandardMaterial({color:0xd2b2aa,roughness:.6,metalness:.05,map:texture('flesh'),emissive:0xff7a3a,emissiveIntensity:0})
+ const plate=new T.MeshStandardMaterial({color:0xbab6ae,roughness:.5,metalness:.7,map:texture('plate'),emissive:0xff7a3a,emissiveIntensity:0})
+ rimLight(flesh,[.95,.3,.2],2.3,.8);rimLight(plate,[.55,.65,.9],2.8,.6)
+ return {flesh,plate,core:new T.MeshStandardMaterial({color:0x300808,emissive:0xff4a18,emissiveIntensity:1.6,roughness:.4})}
+}
+// Bio-mechanical horrors. The rifle role is a hunched clawed stalker that spits
+// bolts from a bone cannon; the heavy role is a hulking armored brute.
+function soldierModel(role,u){
+ const heavy=role==='heavy',m=creatureMats();u.mats=m
+ const {flesh,plate}=m,bone=boneMat(),eyes=[]
+ const g=new T.Group(),body=new T.Group();body.scale.setScalar(heavy?1.18:1);g.add(body)
+ const hw=heavy?.2:.14
  const legs=[-1,1].map(s=>{
-  const l=new T.Group();l.position.set(s*.13,.92,0);body.add(l)
-  B(palette.uniform(),.17,.5,.2,0,-.25,0,l);B(palette.dark(),.19,.45,.28,0,-.7,.03,l);return l
+  const l=new T.Group();l.position.set(s*hw,.88,0);body.add(l)
+  limb(l,flesh,heavy?.12:.085,.4,0,-.2,.07,.45)
+  const kn=new T.Group();kn.position.set(0,-.38,.15);l.add(kn)
+  limb(kn,flesh,heavy?.095:.065,.44,0,-.22,-.06,-.5)
+  shard(kn,plate,heavy?.1:.07,.12,.05,0,-.02,.07,.2)
+  for(const cx of [-1,0,1])cone(kn,bone,.024,.2,cx*.04,-.44,.12,Math.PI/2+.45)
+  return l
  })
- B(palette.vest(),.5,.62,.3,0,1.27,0,body);B(palette.uniform(),.46,.28,.26,0,.99,0,body)
- B(palette.band(),.1,.16,.32,-.28,1.35,0,body)
- S(palette.skin(),.12,0,1.72,0,body);const hel=S(palette.vest(),.15,0,1.77,0,body);hel.scale.y=.7
+ const upper=new T.Group();upper.position.set(0,.88,0);upper.rotation.x=heavy?.18:.34;body.add(upper)
+ const tw=heavy?.27:.17
+ limb(upper,flesh,tw,heavy?.4:.46,0,.34,0)
+ for(let i=0;i<4;i++){const r=new T.Mesh(ribGeo,bone);r.rotation.x=Math.PI/2;r.scale.set(tw*1.04,tw*1.04,tw*.95);r.position.set(0,.2+i*.1,.0);upper.add(r)}
+ for(let i=0;i<5;i++)cone(upper,bone,heavy?.055:.035,(heavy?.3:.18)*(1-i*.1),0,.12+i*.12,-tw*.95,-1.1)
+ const sx=heavy?.4:.27
+ for(const s of [-1,1]){
+  orb(upper,flesh,heavy?.2:.11,s*sx,.62,0)
+  shard(upper,plate,heavy?.22:.12,heavy?.12:.06,heavy?.2:.1,s*sx*1.02,.74,-.02,0,0,s*.35)
+ }
+ if(heavy)shard(upper,plate,.26,.3,.1,0,.4,tw*.85,.1)
+ shard(upper,plate,heavy?.2:.12,heavy?.26:.16,.05,0,.38,-tw*.8,-.15)
+ limb(upper,flesh,.07,.16,0,.74,.05,.4)
+ const head=new T.Group();head.position.set(0,.86,.11);upper.add(head)
+ orb(head,flesh,.1,0,0,.03,1,.95,1.6)
+ for(let k=-2;k<=2;k++)cone(head,bone,.013,.055,k*.026,-.075,.13,Math.PI)
+ for(const s of [-1,1]){const e=orb(head,eyeMat(),.024,s*.055,.02,.14);eyes.push(e)}
+ if(heavy)for(const s of [-1,1])cone(head,bone,.04,.28,s*.08,.1,-.01,-.5,s*-.5)
  const arms=[-1,1].map(s=>{
-  const a=new T.Group();a.position.set(s*.3,1.5,0);body.add(a)
-  B(palette.uniform(),.12,.5,.13,0,-.22,0,a);return a
+  const a=new T.Group();a.position.set(s*(heavy?.37:.27),.62,0);upper.add(a)
+  limb(a,flesh,heavy?.08:.05,.3,0,-.17,0)
+  const el=new T.Group();el.position.set(0,-.34,0);a.add(el);a.userData.el=el
+  limb(el,flesh,heavy?.075:.045,.32,0,-.18,.02,-.1)
+  if(s<0){cone(el,bone,heavy?.04:.03,heavy?1:.82,0,-.66,.07,Math.PI+.1);shard(el,plate,.06,.1,.05,0,-.1,.05)}
+  else for(const cx of [-1,0,1])cone(el,bone,.018,.16,cx*.035,-.46,.03,Math.PI+.2)
+  return a
  })
- const rifle=new T.Group();rifle.position.set(0,1.28,.3);body.add(rifle)
- B(palette.dark(),.08,.1,role==='heavy'?.95:.75,0,0,.18,rifle)
- if(role==='heavy'){B(palette.steel(),.5,.55,.18,0,1.3,-.17,body);B(palette.dark(),.2,.22,.2,0,.2,.35,rifle)}
- return {group:g,body,legs,arms,rifle}
+ // Bone cannon grown from the right forearm: points where the arm points.
+ const rifle=new T.Group();rifle.position.set(0,-.3,.04);arms[1].userData.el.add(rifle)
+ limb(rifle,plate,heavy?.09:.05,heavy?.36:.28,0,-.2,.02)
+ orb(rifle,glowMat(),heavy?.06:.035,0,-(heavy?.46:.38),.02)
+ orb(rifle,flesh,.07,.05,-.12,.04,1,1.2,1)
+ if(heavy)for(let i=0;i<3;i++){const c=new T.Mesh(new T.TorusGeometry(.1,.025,6,12),glowMat());c.rotation.x=Math.PI/2;c.position.set(0,-.12-i*.1,.02);rifle.add(c)}
+ const core=orb(upper,m.core,heavy?.07:.05,0,.46,tw*.92)
+ return {group:g,body,upper,legs,arms,rifle,eyes,core,head}
+}
+function animateCreature(u,w,dt){
+ const m=u.model,f=u.flash=max(0,u.flash-dt*6)
+ u.mats.flesh.emissiveIntensity=f*1.4;u.mats.plate.emissiveIntensity=f*1.1
+ u.mats.core.emissiveIntensity=1.3+.9*sin(w.time*5+u.id)+f*3
+ m.upper.scale.y=1+.018*sin(w.time*2.2+u.id)
 }
 export function soldier(w,x,z,o={}){
  const role=o.role||'rifle',R=ROLES[role]
  const u=base(w,'soldier',{w,hp:R.hp,radius:.45*(R.scale||1),height:1.9*(R.scale||1),role,R})
- const model=soldierModel(role);u.model=model;u.group.add(model.group)
+ const model=soldierModel(role,u);u.model=model;u.group.add(model.group)
  place(u,x,z,o.yaw||0)
  Object.assign(u,{state:'idle',route:o.route||null,leg:o.route?1:0,wait:rnd(0,2),seen:0,look:rnd(0,.3),
   burst:0,fireT:0,rest:rnd(.4,1.2),last:new V(),strafe:rnd(0,1)<.5?-1:1,strafeT:rnd(1,2.5),walk:0,stuck:0,fall:0,raise:0,hold:o.hold||false,
@@ -194,10 +279,12 @@ function soldierAI(u,w,dt){
   u.fall=min(1,u.fall+dt*2.2)
   m.group.rotation.x=-1.45*u.fall;m.group.position.y=.18*u.fall
   u.deadAge+=dt
+  if(!u.eyesOff){u.eyesOff=true;for(const e of m.eyes)e.visible=false;u.mats.core.emissiveIntensity=0;u.mats.flesh.emissiveIntensity=0;u.mats.plate.emissiveIntensity=0}
   if(u.deadAge>11)u.group.visible=false
   return
  }
  u.age+=dt
+ animateCreature(u,w,dt)
  if(w.dormant)return
  const toP=new V().subVectors(w.player,u.pos);toP.y=0;const dist=toP.length()
  const face=aimFlat(u.pos,w.player)
@@ -396,6 +483,26 @@ export function door(w,x,z,{width=7,h=4.6,yaw=0,name='Steel door',hp=150}={}){
  return u
 }
 
+
+function growths(group,list){
+ for(const [x,y,z,sx,sy,sz] of list)orb(group,fleshStatic(),1,x,y,z,sx,sy,sz)
+}
+function dressApc(u,body,tur){
+ const bone=boneMat()
+ for(const [x,z,k] of [[-.9,1.3,1],[.95,1.1,.9],[-.85,-1.7,1.1],[.9,-2,.8],[0,-2.5,1],[0,.2,.8]])cone(body,bone,.12,.8*k,x,2.35,z,(x*.1),(-x*.15))
+ for(const s of [-1,1]){cone(body,bone,.13,1.2,s*1.15,.95,3.3,Math.PI/2-.55);cone(body,bone,.09,.9,s*1.55,1.4,2.2,0,s*-.7)}
+ growths(body,[[-1.25,1.5,.4,.55,.35,.9],[1.25,1.4,-.6,.5,.4,.8],[0,1.15,3.1,.9,.35,.3],[1.5,.9,-2.4,.45,.5,.6],[-1.5,.9,-1.8,.5,.4,.7]])
+ for(const s of [-1,1])orb(body,eyeMat(),.13,s*.7,1.5,3.15)
+ orb(tur,glowMat(),.12,0,.5,.7)
+}
+function dressTank(u,hull,tur){
+ const bone=boneMat()
+ for(let i=0;i<9;i++){const a=i/9*Math.PI*2;cone(tur,bone,.13,.85+(i%3)*.25,Math.cos(a)*1.2,1.35,Math.sin(a)*1.3-.2,Math.sin(a)*.4,-Math.cos(a)*.4)}
+ for(const s of [-1,1]){cone(hull,bone,.16,1.6,s*1.4,1.1,4.3,Math.PI/2-.45);cone(hull,bone,.12,1,s*2.3,1.9,2,0,s*-.6)}
+ growths(hull,[[-1.6,2.2,1.4,.8,.5,1.1],[1.7,2.3,.2,.7,.5,1],[0,2.4,-3.4,1.1,.35,.8],[-1.9,1.7,-2.4,.55,.6,.9],[1.8,1.6,2.6,.5,.5,.8]])
+ growths(tur,[[1.1,.6,.9,.6,.4,.7],[-1.2,.55,-.6,.7,.4,.8]])
+ for(const s of [-1,1])orb(tur,eyeMat(),.16,s*.7,.6,1.82)
+}
 // ---- Armoured personnel carrier -------------------------------------------------------
 export function apc(w,x,z,o={}){
  const u=base(w,'apc',{w,hp:300,radius:3,height:2.8,blocks:true,blastMul:.8,name:'Armored carrier',
@@ -410,6 +517,7 @@ export function apc(w,x,z,o={}){
  const tur=new T.Group();tur.position.set(0,2.4,-.6);body.add(tur);u.tur=tur
  B(palette.olive(),1.3,.55,1.4,0,.15,0,tur);C(palette.dark(),.09,1.6,0,.2,1.0,tur).rotation.x=PI/2
  B(palette.band(),.9,.3,.05,0,.1,.7,tur)
+ dressApc(u,body,tur)
  u.update=dt=>apcAI(u,w,dt)
  u.onHit=()=>{u.alert=true}
  u.onDeath=()=>{
@@ -498,6 +606,7 @@ export function tank(w,x,z,yaw=0){
   if(u.armorNote!==(k<.5)){u.armorNote=k<.5}
   return k
  }
+ dressTank(u,hull,tur)
  u.update=dt=>tankAI(u,w,dt)
  u.onHit=info=>{
   const fr=u.hp/u.maxHp

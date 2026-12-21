@@ -175,7 +175,7 @@ export const escape01={
   else if(!S.bossOn){
    for(const d of S.depots)if(d.alive)w.mark(new V(d.pos.x,w.floor+5,d.pos.z),'DEPOT','main')
    const a=S.apcs.filter(v=>v.alive).sort((p,q)=>p.pos.distanceTo(pl)-q.pos.distanceTo(pl))[0]
-   if(a)w.mark(new V(a.pos.x,w.floor+3,a.pos.z),'CARRIER','main')
+   if(a)w.mark(new V(a.pos.x,w.floor+3,a.pos.z),'ARMED CARRIER','main')
    if(S.tower.alive&&S.tower.pos.distanceTo(pl)<90)w.mark(new V(S.tower.pos.x,w.floor+22,S.tower.pos.z),'RADIO','side')
   }
   if(S.escapeOn&&!w.obj('escape').done)w.mark(S.escapePos.clone().setY(w.floor+4),'EXIT','main')

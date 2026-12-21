@@ -48,7 +48,7 @@ export function missionHud(camera){
  function paint(state){
   // state: {phaseLabel,time,objectives,prompt,alert,boss,marks,eye}
   panel.hidden=false
-  text(panel.firstElementChild.children[0],state.phaseLabel)
+  text(panel.firstElementChild.children[0],'OBJECTIVES  /  '+state.phaseLabel)
   const t=Math.floor(state.time);text(panel.firstElementChild.children[1],Math.floor(t/60)+':'+String(t%60).padStart(2,'0'))
   for(const o of state.objectives)row(o.kind==='main'?mainList:sideList,o)
   sideList.hidden=!state.objectives.some(o=>o.kind!=='main'&&!o.hidden)
