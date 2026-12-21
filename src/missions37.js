@@ -1,0 +1,456 @@
+import * as T from 'three'
+import {missionHud} from './missions37-hud.js'
+import {escape01} from './missions37-m01.js'
+const V=T.Vector3
+const {sin,cos,atan2,hypot,min,max,abs,sqrt,random}=Math
+const clamp=(x,a,b)=>max(a,min(x,b))
+const UP=new V(0,1,0)
+
+// Add new missions here. Each entry is a self-contained definition; the world,
+// objective tracking, HUD, persistence and transitions are shared.
+export const registry=[escape01]
+
+const KEY='aegis.missions37'
+function loadProgress(){
+ try{const p=JSON.parse(globalThis.localStorage?.getItem(KEY)||'null');if(p&&typeof p==='object')return {unlocked:p.unlocked|0||1,best:p.best||{}}}catch{}
+ return {unlocked:1,best:{}}
+}
+function saveProgress(p){try{globalThis.localStorage?.setItem(KEY,JSON.stringify(p))}catch{}}
+
+// ---- Geometry helpers -------------------------------------------------------
+function rayBox(o,d,limit,mn,mx,r){
+ if(mx.x<mn.x||mx.y<mn.y||mx.z<mn.z)return null
+ let t0=0,t1=limit,entered=false,nx=0,ny=0,nz=0
+ for(let i=0;i<3;i++){
+  const k=i===0?'x':i===1?'y':'z',oi=o[k],di=d[k],lo=mn[k]-r,hi=mx[k]+r
+  if(abs(di)<1e-9){if(oi<lo||oi>hi)return null;continue}
+  let ta=(lo-oi)/di,tb=(hi-oi)/di,s=-1
+  if(ta>tb){const q=ta;ta=tb;tb=q;s=1}
+  if(ta>t0){t0=ta;entered=true;nx=ny=nz=0;if(i===0)nx=s;else if(i===1)ny=s;else nz=s}
+  if(tb<t1)t1=tb
+  if(t0>t1)return null
+ }
+ return entered?{t:t0,n:new V(nx,ny,nz)}:null
+}
+function rayCyl(o,d,limit,cx,cz,rad,y0,y1){
+ const ox=o.x-cx,oz=o.z-cz,a=d.x*d.x+d.z*d.z
+ let t=Infinity,n=null
+ const c=ox*ox+oz*oz-rad*rad
+ if(a>1e-9){
+  const b=ox*d.x+oz*d.z,disc=b*b-a*c
+  if(c<=0&&o.y>=y0&&o.y<=y1)return null
+  if(disc>=0){
+   const t0=(-b-sqrt(disc))/a
+   if(t0>=0&&t0<=limit){
+    const y=o.y+d.y*t0
+    if(y>=y0&&y<=y1){t=t0;n=new V(ox+d.x*t0,0,oz+d.z*t0).multiplyScalar(1/rad)}
+   }
+  }
+ }
+ if(d.y<0&&o.y>y1){
+  const tc=(y1-o.y)/d.y
+  if(tc>=0&&tc<t&&tc<=limit){
+   const x=ox+d.x*tc,z=oz+d.z*tc
+   if(x*x+z*z<=rad*rad){t=tc;n=UP.clone()}
+  }
+ }
+ return n&&t<=limit?{t,n}:null
+}
+function segDist(a,b,p){
+ const ab=b.clone().sub(a),l2=ab.lengthSq()
+ const t=l2?clamp(p.clone().sub(a).dot(ab)/l2,0,1):0
+ return a.clone().addScaledVector(ab,t).distanceTo(p)
+}
+
+export function makeMissions(scene,hooks){
+ const root=new T.Group();root.name='Missions';root.visible=false;scene.add(root)
+ const hud=missionHud(hooks.camera)
+ const progress=loadProgress()
+ const player=new V(),chestV=new V()
+ const w={
+  root,hooks,units:[],solids:[],effects:[],rubble:[],marks:[],objectives:[],nextId:1,floor:0,time:0,
+  player,origin:new V(),bounds:{x0:-1e9,x1:1e9,z0:-1e9,z1:1e9},
+  dormant:false,phase:'',prompt:null,alertLevel:0,stats:null,boss:null,onBossPhase:null
+ }
+ let def=null,index=0,state='idle',intro=0,end=null,ending=0,blastId=0
+ const bolts=[],puffs=[],decals=[],blasts=new Map(),timers=[]
+ const boltMat=color=>new T.MeshBasicMaterial({color,toneMapped:false})
+
+ // ---- World building blocks -------------------------------------------------
+ w.addSolid=(x0,y0,z0,x1,y1,z1,o={})=>{
+  const s={min:new V(x0,y0,z0),max:new V(x1,y1,z1),walk:o.walk!==false,mesh:o.mesh,ground:!!o.ground,owner:o.owner}
+  w.solids.push(s);return s
+ }
+ w.at=(x,y,z)=>new V(x,y,z).add(w.origin)
+ w.chest=()=>chestV.set(player.x,player.y+1.1,player.z)
+ w.later=(sec,fn)=>timers.push({t:sec,fn})
+ w.say=(text,sec=2.4)=>hooks.notify?.(text,sec)
+ w.mark=(pos,label,kind)=>{if(w.marks.length<6)w.marks.push({pos,label,kind})}
+ w.obj=id=>w.objectives.find(o=>o.id===id)
+ w.count=(type,dead=true)=>w.units.filter(u=>u.type===type&&u.alive===!dead).length
+ w.alive=type=>w.units.filter(u=>u.alive&&(!type||u.type===type))
+ w.progress=(id,n)=>{const o=w.obj(id);if(!o||o.done)return;o.count=clamp(n,0,o.max);if(o.count>=o.max)w.complete(id)}
+ w.reveal=id=>{const o=w.obj(id);if(o&&o.hidden){o.hidden=false;if(o.announce!==false)w.say('New objective  /  '+o.text,2.4)}}
+ w.complete=id=>{
+  const o=w.obj(id);if(!o||o.done)return
+  o.done=true;o.count=o.max
+  if(o.kind==='main'){hooks.sound?.click?.();w.say('Objective complete  /  '+o.text,2.2)}
+  else{w.say('Bonus complete  /  '+o.text,2.6)}
+ }
+ w.fail=(reason)=>finish(false,reason)
+
+ // line of sight against static world only
+ w.los=(a,b)=>{
+  const d=b.clone().sub(a),l=d.length();if(l<.01)return true
+  d.multiplyScalar(1/l)
+  for(const s of w.solids){if(s.ground||s.max.y<a.y-.5&&s.max.y<b.y-.5)continue;if(rayBox(a,d,l-.1,s.min,s.max,0))return false}
+  return true
+ }
+ w.collide=(pos,r,self,hard=false)=>{
+  let pushed=false
+  const y=pos.y
+  for(const s of w.solids){
+   if(!s.walk||s.min.y>y+1.7||s.max.y<y+.3)continue
+   const cx=clamp(pos.x,s.min.x,s.max.x),cz=clamp(pos.z,s.min.z,s.max.z)
+   let dx=pos.x-cx,dz=pos.z-cz,d2=dx*dx+dz*dz
+   if(d2>=r*r)continue
+   pushed=true
+   if(d2>1e-8){const d=sqrt(d2),k=(r-d)/d;pos.x+=dx*k;pos.z+=dz*k}
+   else{
+    const l=pos.x-s.min.x,rr=s.max.x-pos.x,t=pos.z-s.min.z,b=s.max.z-pos.z,m=min(l,rr,t,b)
+    if(m===l)pos.x=s.min.x-r;else if(m===rr)pos.x=s.max.x+r;else if(m===t)pos.z=s.min.z-r;else pos.z=s.max.z+r
+   }
+  }
+  for(const u of w.units){
+   if(u===self||!u.blocks||u.solid||(!u.alive&&!u.wreck))continue
+   if(u.type==='barrel'&&self&&(self.type==='tank'||self.type==='apc'))continue
+   const dx=pos.x-u.pos.x,dz=pos.z-u.pos.z,d=hypot(dx,dz),rr=r+u.radius
+   if(d>=rr||d<1e-6)continue
+   pushed=true;const k=(rr-d)/d;pos.x+=dx*k;pos.z+=dz*k
+  }
+  const b=w.bounds
+  pos.x=clamp(pos.x,b.x0,b.x1);pos.z=clamp(pos.z,b.z0,b.z1)
+  return pushed
+ }
+ w.noise=(p,radius,src)=>{
+  for(const u of w.units){
+   if(!u.alive||u.type!=='soldier'||u===src||u.state==='engage'&&src?.state!=='engage')continue
+   if(u.state==='engage')continue
+   if(hypot(u.pos.x-p.x,u.pos.z-p.z)<radius){u.state='alert';u.alertT=7;u.last.copy(player);u.aggro=max(u.aggro,.7)}
+  }
+ }
+
+ // ---- Visual effects owned by the mission world ------------------------------
+ const puffGeo=new T.SphereGeometry(1,10,8),discGeo=new T.CircleGeometry(1,24).rotateX(-Math.PI/2)
+ function puff(p,size,color,life,rise=0,emissive=false){
+  let q=puffs.find(s=>!s.live)
+  if(!q){
+   if(puffs.length>120)return
+   const m=emissive?new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,toneMapped:false}):new T.MeshBasicMaterial({color,transparent:true,depthWrite:false})
+   q={mesh:new T.Mesh(puffGeo,m),live:false};puffs.push(q);root.add(q.mesh)
+  }
+  Object.assign(q,{live:true,t:0,life,size,rise})
+  q.mesh.material.color.setHex(color);q.mesh.position.copy(p);q.mesh.visible=true
+  return q
+ }
+ w.dust=p=>{if(random()<.5)puff(p,1.4+random()*.8,0xb59f78,1.1,.9)}
+ w.scorch=(p,r)=>{
+  if(decals.length>=36){const d=decals.shift();d.removeFromParent()}
+  const m=new T.Mesh(discGeo,new T.MeshBasicMaterial({color:0x0b0a09,transparent:true,opacity:.62,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
+  m.position.set(p.x,w.floor+.05,p.z);m.scale.setScalar(r);m.rotation.y=random()*6;root.add(m);decals.push(m)
+ }
+
+ // ---- Damage ---------------------------------------------------------------------
+ function kill(u,info){
+  u.alive=false;u.hp=0;u.deadAge=0
+  if(u.type==='soldier'){
+   w.stats.kills++
+   if(info?.blastId)blasts.set(info.blastId,(blasts.get(info.blastId)||0)+1)
+  }else if(u.type==='apc')w.stats.vehicles++
+  else if(u.type==='depot')w.stats.depots++
+  u.onDeath?.(info)
+  def?.onKill?.(w,u,info)
+ }
+ w.hurtUnit=(u,amount,info={})=>{
+  if(!u.alive||u.invuln||state==='complete'||state==='failed')return 0
+  const k=u.armor?u.armor(info,u):1
+  const a=amount*k*(info.blast&&!u.armor?u.blastMul:info.blast&&u.armor?u.blastMul:1)
+  u.hp-=a;u.flash=1
+  if(info.point&&hooks.fx&&!info.blast){hooks.fx.flash(info.point,k<.5?0x9ab0c0:0xffb060,k<.5?.8:1.1,.06)}
+  if(k<.45&&info.point&&u.boss&&w.time-(u.deflectT||-9)>2.5){u.deflectT=w.time;w.say('Armor deflects  /  Flank the tank',1.2)}
+  if(u.hp>0)u.onHit?.(info)
+  else kill(u,info)
+  return a
+ }
+ // Player weapons arrive here from breakAt. A shot that hits a unit carries it
+ // in `contact`; area attacks hit everything inside the radius.
+ function strike(point,r,dir,contact,sustained){
+  if(state!=='active'&&state!=='intro')return 0
+  let n=0
+  const direct=sustained?12*(r/5.15):25*(r/3.88)
+  const area=sustained?6*(r/2.4):30*(r/4)
+  const cu=contact?.unit
+  if(cu&&cu.alive){w.hurtUnit(cu,direct,{point,dir,source:'player'});n++}
+  for(const u of w.units){
+   if(!u.alive||u===cu)continue
+   if(contact&&!sustained&&!cu&&r>3)continue
+   const g=gap(u,point)
+   if(g>r*(contact?.35:.8))continue
+   w.hurtUnit(u,area*(1-g/(r+.01)*.5),{point,dir,source:'player'});n++
+  }
+  if(n){w.noise(player,38,null)}
+  return n
+ }
+ function gap(u,p){
+  if(u.shape==='box'){
+   const dx=max(u.min.x-p.x,0,p.x-u.max.x),dy=max(u.min.y-p.y,0,p.y-u.max.y),dz=max(u.min.z-p.z,0,p.z-u.max.z)
+   return hypot(dx,dy,dz)
+  }
+  const h=max(0,hypot(p.x-u.pos.x,p.z-u.pos.z)-u.radius)
+  const v=max(0,u.pos.y-p.y,p.y-(u.pos.y+u.height))
+  return hypot(h,v)
+ }
+ w.explode=(p,radius,dmg,o={})=>{
+  if(o.delay){w.later(o.delay,()=>w.explode(p,radius,dmg,{...o,delay:0}));return}
+  const id=++blastId;blasts.set(id,0)
+  hooks.fx?.flash(p,0xff9a3c,radius*.55,.32);hooks.fx?.wave(p,radius)
+  hooks.boom?.(p,UP,max(1.2,radius/5));hooks.sound?.impact?.(true)
+  hooks.kick?.(.14*min(1,40/max(8,p.distanceTo(player))),.22)
+  for(let i=0;i<5;i++)puff(new V(p.x+(random()-.5)*radius*.4,p.y+random()*radius*.2,p.z+(random()-.5)*radius*.4),radius*(.35+random()*.25),0xff9a2a,.55,radius*.5,true)
+  for(let i=0;i<4;i++)puff(new V(p.x+(random()-.5)*radius*.4,p.y+1,p.z+(random()-.5)*radius*.4),radius*(.4+random()*.3),0x2a2522,2.6,radius*.9)
+  for(const u of w.units){
+   if(!u.alive||u===o.skip)continue
+   const g=gap(u,p)
+   if(g>radius)continue
+   const f=1-g/radius
+   w.hurtUnit(u,dmg*(.3+.7*f),{point:p.clone(),blast:true,blastId:id,source:o.source})
+   if(u.type==='barrel'&&!u.alive)u.fuse=.07+g*.018
+  }
+  const d=p.distanceTo(chestV.set(player.x,player.y+1,player.z))
+  if(d<radius*1.05&&o.player!==0){
+   const dir=new V().subVectors(chestV,p).normalize()
+   const loss=hooks.hurt?.(Math.max(1,Math.round((o.player??dmg*.3)*(1-d/(radius*1.05)))),dir)
+   if(loss)w.stats.damage+=loss
+  }
+  w.later(.02,()=>{
+   const kills=blasts.get(id)||0
+   w.stats.bestBlast=max(w.stats.bestBlast,kills)
+   if(kills>0)def?.onBlast?.(w,{kills,radius,source:o.source})
+  })
+ }
+
+ // ---- Projectiles -------------------------------------------------------------------
+ w.fireBolt=(origin,dir,o)=>{
+  let b=bolts.find(q=>!q.live&&q.shell===!!o.shell)
+  if(!b){
+   if(bolts.length>96)return
+   const mesh=o.shell?new T.Mesh(new T.SphereGeometry(.38,10,8),boltMat(o.color)):new T.Mesh(new T.BoxGeometry(.07,.07,1.3),boltMat(o.color))
+   b={mesh,live:false,shell:!!o.shell,from:new V(),pos:new V(),vel:new V()};bolts.push(b);root.add(mesh)
+  }
+  b.mesh.material.color.setHex(o.color);b.live=true;b.age=0;b.life=o.life||2.2;b.dmg=o.dmg;b.owner=o.owner;b.blast=o.blast
+  b.pos.copy(origin);b.vel.copy(dir).multiplyScalar(o.speed)
+  b.mesh.visible=true;b.mesh.position.copy(origin)
+  return b
+ }
+ function updateBolts(dt){
+  for(const b of bolts){
+   if(!b.live)continue
+   b.age+=dt
+   const step=b.vel.length()*dt,dir=b.vel.clone().normalize()
+   const a=b.pos.clone(),e=a.clone().addScaledVector(dir,step)
+   let hit=null,t=step
+   for(const s of w.solids){
+    if(s.owner&&s.owner===b.owner)continue
+    const h=rayBox(a,dir,t,s.min,s.max,.04);if(h&&h.t<t){t=h.t;hit=h}
+   }
+   for(const u of w.units){
+    if(!u.blocks||u===b.owner||u.solid||(!u.alive&&!u.wreck))continue
+    const h=rayCyl(a,dir,t,u.pos.x,u.pos.z,u.radius+.05,u.pos.y,u.pos.y+u.height);if(h&&h.t<t){t=h.t;hit=h}
+   }
+   // The pilot is a vertical capsule.
+   const near=segDist(a,e,chestV.set(player.x,player.y+1,player.z))
+   const hitPlayer=near<(b.shell?1.5:.62)&&!(hit&&hit.t<.01)
+   if(hitPlayer){
+    b.live=false;b.mesh.visible=false
+    if(b.shell)w.explode(chestV.clone(),b.blast.r,b.blast.dmg,{source:'shell',player:b.blast.player})
+    else{
+     const loss=hooks.hurt?.(b.dmg,dir);if(loss)w.stats.damage+=loss
+     hooks.fx?.flash(chestV,0xff5421,1,.08)
+    }
+    continue
+   }
+   if(hit){
+    const p=a.clone().addScaledVector(dir,t)
+    b.live=false;b.mesh.visible=false
+    if(b.shell)w.explode(p,b.blast.r,b.blast.dmg,{source:'shell',player:b.blast.player})
+    else hooks.fx?.hit?.(p,hit.n,.25)
+    continue
+   }
+   b.pos.copy(e);b.mesh.position.copy(e)
+   if(!b.shell)b.mesh.lookAt(e.x+dir.x,e.y+dir.y,e.z+dir.z)
+   else b.mesh.rotation.y+=dt*8
+   if(b.age>b.life){
+    b.live=false;b.mesh.visible=false
+    if(b.shell)w.explode(e,b.blast.r,b.blast.dmg,{source:'shell',player:b.blast.player})
+   }
+  }
+ }
+
+ // ---- Ray casting for player weapons and the capsule sweep -----------------------------
+ function ray(o,d,limit=Infinity,r=0,body=false){
+  if(state==='idle'||!root.visible)return null
+  let best=null,t=limit
+  for(const s of w.solids){
+   if(s.mesh&&s.mesh.visible===false)continue
+   const h=rayBox(o,d,t,s.min,s.max,r);if(h&&h.t<=t){t=h.t;best={distance:h.t,normal:h.n,solid:s}}
+  }
+  for(const u of w.units){
+   if(u.group?.visible===false||(body&&u.solid))continue
+   const alive=u.alive
+   let h=null
+   if(u.shape==='box'){if(!alive)continue;h=rayBox(o,d,t+.02,u.min,u.max,r)}
+   else if(body){if(!u.blocks||(!alive&&!u.wreck))continue;h=rayCyl(o,d,t,u.pos.x,u.pos.z,u.radius+r,u.pos.y-r,u.pos.y+u.height+r)}
+   else{
+    if(!alive&&!(u.blocks&&u.wreck))continue
+    h=rayCyl(o,d,t+.02,u.pos.x,u.pos.z,u.radius+r,u.pos.y-r,u.pos.y+u.height+r)
+   }
+   if(h&&h.t<=t+.02){t=min(t,h.t);best={distance:h.t,normal:h.n,unit:alive&&!body?u:undefined}}
+  }
+  if(!best)return null
+  best.point=o.clone().addScaledVector(d,best.distance)
+  return best
+ }
+ function target(from,dir,len,cone=.52){
+  if(state!=='active')return null
+  let best=null,score=-Infinity
+  for(const u of w.units){
+   if(!u.alive||(u.type!=='soldier'&&u.type!=='apc'&&u.type!=='tank'))continue
+   const to=new V(u.pos.x,u.pos.y+u.height*.55,u.pos.z).sub(from),dist=to.length()
+   if(dist>len||dist<.01)continue
+   const dot=to.multiplyScalar(1/dist).dot(dir),s=dot*.7+.3*(1-dist/len)
+   if(dot<cone||s<=score)continue
+   if(!w.los(from,new V(u.pos.x,u.pos.y+u.height*.55,u.pos.z)))continue
+   best=new V(u.pos.x,u.pos.y+u.height*.55,u.pos.z);score=s
+  }
+  return best
+ }
+
+ // ---- Lifecycle -------------------------------------------------------------------------
+ function wipe(){
+  root.clear()
+  w.units.length=w.solids.length=w.effects.length=w.rubble.length=w.marks.length=w.objectives.length=0
+  bolts.length=puffs.length=decals.length=timers.length=0
+  blasts.clear()
+  w.boss=null;w.prompt=null;w.phase='';w.dormant=false;w.onBossPhase=null
+ }
+ function start(id,opts={}){
+  const i=registry.findIndex(m=>m.id===id);if(i<0)return null
+  wipe()
+  def=registry[i];index=i;state='intro';end=null;ending=0;blastId=0
+  w.time=0;w.nextId=1
+  w.stats={kills:0,vehicles:0,depots:0,damage:0,bestBlast:0,time:0}
+  w.origin.set(...def.origin)
+  w.floor=w.origin.y
+  w.objectives=def.objectives.map(o=>({count:0,max:1,hidden:false,...o,done:false,failed:false}))
+  root.visible=true
+  const spawn=def.build(w)
+  w.checkpoint=spawn
+  intro=opts.quick?2.6:def.introSeconds
+  w.dormant=true
+  hud?.begin(def,i)
+  hooks.notify?.('Mission '+String(i+1).padStart(2,'0')+'  /  '+def.title,3.2)
+  return spawn
+ }
+ function finish(success,reason){
+  if(state==='complete'||state==='failed')return
+  state=success?'complete':'failed'
+  w.stats.time=w.time
+  const secondary=w.objectives.filter(o=>o.kind==='side'),got=secondary.filter(o=>o.done).length
+  if(success){
+   const prev=progress.best[def.id]
+   const best={time:prev?min(prev.time,w.time):w.time,side:prev?max(prev.side,got):got}
+   progress.best[def.id]=best
+   progress.unlocked=max(progress.unlocked,index+2)
+   saveProgress(progress)
+  }
+  const t=Math.floor(w.time)
+  const rows=[['Time',Math.floor(t/60)+':'+String(t%60).padStart(2,'0')],['Enemies eliminated',w.stats.kills],['Vehicles destroyed',w.stats.vehicles]]
+  if(def.statRows)rows.push(...def.statRows(w))
+  rows.push(['Bonus objectives',got+' / '+secondary.length],['Damage taken',Math.round(w.stats.damage)])
+  const nextDef=registry[index+1]
+  const buttons=[]
+  if(success&&nextDef)buttons.push({label:'Next mission  /  '+nextDef.title,primary:true,run:()=>hooks.launch?.(nextDef.id)})
+  buttons.push({label:success?'Replay mission':'Retry mission',primary:!success||!nextDef,run:()=>hooks.launch?.(def.id)})
+  buttons.push({label:'Main menu',run:()=>hooks.exit?.()})
+  end={success,title:def.title,stats:rows,note:success?(def.outro||''):(reason||''),buttons}
+  hud?.finish(end,buttons)
+  hooks.notify?.(success?'Mission complete':'Mission failed',3)
+  w.prompt=null;w.marks.length=0
+  if(success&&typeof document!=='undefined')document.exitPointerLock?.()
+ }
+ function update(dt,pos){
+  if(state==='idle')return
+  dt=min(dt,.05)
+  player.copy(pos)
+  w.time+=dt
+  w.marks.length=0
+  const over=state==='complete'||state==='failed'
+  if(state==='intro'){
+   intro-=dt
+   if(intro<=0){state='active';w.dormant=false;def.onStart?.(w)}
+  }
+  if(!over){
+   for(const u of w.units)u.update?.(dt)
+   def.update?.(w,dt)
+   if(state==='active'&&def.isComplete?.(w))finish(true)
+   if(pos.y<w.floor-22&&w.checkpoint){hooks.teleport?.(w.checkpoint.pos,w.checkpoint.yaw);w.say('Out of bounds  /  Returning to the camp',2)}
+  }else{
+   for(const u of w.units)if(u.type==='soldier'||u.type==='barrel'||u.type==='depot'||u.type==='tower')u.update?.(dt)
+  }
+  updateBolts(dt)
+  for(const e of w.effects)e.update(dt,w.time)
+  for(const q of puffs){
+   if(!q.live)continue
+   q.t+=dt;const k=q.t/q.life
+   if(k>=1){q.live=false;q.mesh.visible=false;continue}
+   q.mesh.position.y+=q.rise*dt;q.mesh.scale.setScalar(q.size*(.5+k*1.1));q.mesh.material.opacity=(1-k)*(q.rise>3?.8:.55)
+  }
+  for(let i=timers.length-1;i>=0;i--){timers[i].t-=dt;if(timers[i].t<=0){const f=timers.splice(i,1)[0].fn;f()}}
+  // Alert level for the HUD: 0 hidden, 1 suspicious, 2 engaged.
+  let lvl=0
+  for(const u of w.units)if(u.alive&&u.type==='soldier')lvl=max(lvl,u.state==='engage'?2:u.state==='alert'?1:0)
+  w.alertLevel=lvl
+  if(hud&&!over){
+   const b=w.boss&&w.boss.alive?w.boss:null
+   hud.paint({
+    dt,time:w.time,phaseLabel:w.phase,objectives:w.objectives,prompt:state==='intro'?null:w.prompt,introSeconds:def.introSeconds,
+    alert:state==='active'&&lvl?{level:lvl,text:lvl===2?'ENGAGED':'SUSPICIOUS'}:null,
+    boss:b?{name:b.name,hp:b.hp/b.maxHp,phase:b.phase,hint:b.hint?.(w)||def.bossHint?.(w,b)||''}:null,
+    marks:w.marks,eye:new V(player.x,player.y+1.6,player.z)
+   })
+  }
+ }
+ function clear(){
+  if(state==='idle')return
+  state='idle';def=null;wipe();root.visible=false;hud?.clear()
+ }
+ function openSelect(){
+  hud?.list(registry.map((m,i)=>({id:m.id,title:m.title,location:m.location,locked:i>=progress.unlocked,
+   best:progress.best[m.id]?'Best '+Math.floor(progress.best[m.id].time/60)+':'+String(Math.floor(progress.best[m.id].time%60)).padStart(2,'0'):''})),
+   id=>hooks.launch?.(id))
+ }
+ return {
+  start,update,clear,ray,target,openSelect,progress,
+  damage:(p,r,d,contact,sustained)=>strike(p,r,d,contact,sustained),
+  get active(){return state!=='idle'},
+  get fighting(){return state==='intro'||state==='active'},
+  get state(){return state},
+  get id(){return def?.id},
+  get world(){return w},
+  get spawn(){return w.checkpoint},
+  get selecting(){return !!hud?.open},
+  stats:()=>({state,id:def?.id,phase:w.phase,time:w.time,...w.stats,objectives:w.objectives.map(o=>({id:o.id,done:o.done,count:o.count,max:o.max,hidden:o.hidden})),
+   enemies:w.units.filter(u=>u.alive&&u.type==='soldier').length,alert:w.alertLevel,boss:w.boss?{hp:w.boss.hp,phase:w.boss.phase,act:w.boss.act}:null}),
+  dispose(){clear();root.removeFromParent();hud?.dispose()}
+ }
+}
