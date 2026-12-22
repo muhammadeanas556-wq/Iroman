@@ -17,3 +17,12 @@ damage (`breakAt`), hurt gating (`externalFight`), restart (`reset`), exit (`men
 The ±895 m world clamp is skipped while a mission is active.
 
 Test: `node test/missions37.mjs` plays Mission 1 through its logic without a browser.
+
+## Supplied assets (Mission 1)
+
+Optimised with glTF-Transform (webp textures capped at 1024 px, meshopt geometry) and embedded as data URLs
+through `src/assets37-urls.js` (build uses esbuild's `.glb` dataurl loader). `src/missions37-assets.js` loads them
+once; `missions37-monsters.js` mounts the five skinned monsters (Idle/Walk/Run/Attack/Roar/Die) with their own
+AI; `missions37-prison.js` places the prison compound, hides its terrain/trees/gatehouse/centre cell block, and
+turns walls, towers, cell blocks, admin/kitchen blocks, water tower, booth and van into collision solids.
+Without the assets (Node tests) the mission falls back to the procedural creatures and walls.

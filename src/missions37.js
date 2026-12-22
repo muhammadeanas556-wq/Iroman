@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {missionHud} from './missions37-hud.js'
 import {escape01} from './missions37-m01.js'
+import {loadMissionAssets} from './missions37-assets.js'
 const V=T.Vector3
 const {sin,cos,atan2,hypot,min,max,abs,sqrt,random}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
@@ -66,6 +67,8 @@ export function makeMissions(scene,hooks){
  const root=new T.Group();root.name='Missions';root.visible=false;scene.add(root)
  const hud=missionHud(hooks.camera)
  const progress=loadProgress()
+ let assetsOk=typeof document==='undefined'
+ const ready=loadMissionAssets().then(r=>{assetsOk=true;return r})
  const player=new V(),chestV=new V()
  const w={
   root,hooks,units:[],solids:[],effects:[],rubble:[],marks:[],objectives:[],nextId:1,floor:0,time:0,
@@ -462,7 +465,8 @@ export function makeMissions(scene,hooks){
    id=>hooks.launch?.(id))
  }
  return {
-  start,update,clear,ray,target,openSelect,progress,
+  start,update,clear,ray,target,openSelect,progress,ready,
+  get assetsReady(){return assetsOk},
   damage:(p,r,d,contact,sustained)=>strike(p,r,d,contact,sustained),
   get active(){return state!=='idle'},
   get fighting(){return state==='intro'||state==='active'},

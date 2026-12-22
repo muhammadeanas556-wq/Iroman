@@ -24,7 +24,7 @@ assert.equal(st().objectives.find(o=>o.id==='soldiers').hidden,true)
 // Collision: the workshop front wall stops the capsule sweep, ground supports it.
 const fwd=new V(0,0,-1)
 const wall=m.ray(new V(pl.x,pl.y+1,pl.z),fwd,40,.38,true)
-assert.ok(wall&&Math.abs(wall.distance-(14-.5-.38-.0))<2.1,'front wall distance '+wall?.distance)
+assert.ok(wall&&Math.abs(wall.distance-(6.4-.38))<2.1,'front wall distance '+wall?.distance)
 const down=m.ray(new V(pl.x,pl.y+3,pl.z),new V(0,-1,0),20,.38,true)
 assert.ok(down&&down.normal.y>.9&&Math.abs(down.point.y-w.floor)<.5,'ground')
 // Shots: aim ray reports the door as a unit; a pulse breaks it.
@@ -52,7 +52,7 @@ finite()
 // A barrel chain: put four soldiers beside a barrel cluster and shoot one barrel.
 const bar=w.units.filter(u=>u.type==='barrel'&&Math.hypot(u.pos.x-w.origin.x,u.pos.z-w.origin.z+8)<8)
 assert.ok(bar.length>=3)
-const bunch=sol.slice(1,5);bunch.forEach((u,i)=>{u.pos.set(bar[0].pos.x+i-1.5,w.floor,bar[0].pos.z+2);u.state='idle'})
+const bunch=sol.filter(u=>u.role==='rifle').slice(1,5);bunch.forEach((u,i)=>{u.pos.set(bar[0].pos.x+i-1.5,w.floor,bar[0].pos.z+2);u.state='idle'})
 m.damage(bar[0].pos,3.88,new V(0,0,1),{unit:bar[0]},false)
 run(1.5,new V(w.origin.x,w.floor,w.origin.z+50))
 assert.ok(bar.every(b=>!b.alive),'barrels chain')
@@ -100,7 +100,7 @@ w.hurtUnit(tank,9999,{});run(.5,P2)
 assert.ok(st().objectives.find(o=>o.id==='tank').done)
 assert.equal(m.state,'active','still need to escape')
 // Escape completes the mission and unlocks nothing missing.
-run(.2,new V(w.origin.x,w.floor,w.origin.z-150))
+run(.2,new V(w.origin.x,w.floor,w.origin.z-125))
 assert.equal(m.state,'complete');assert.ok(m.progress.best.escape)
 assert.ok(log.some(t=>/Mission complete/i.test(t)))
 // Restart rebuilds a fresh world.

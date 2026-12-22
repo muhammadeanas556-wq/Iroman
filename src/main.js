@@ -289,6 +289,7 @@ async function launch(){
  }
  function launchMission(id){
    if(mode==='boot')return
+   if(!missions.assetsReady){notify('Loading mission assets...',2);missions.ready.then(()=>launchMission(id));return}
    if(mode!=='play')play()
    actions.clear();course.clear()
    if(invasion.active)invasion.reset()
