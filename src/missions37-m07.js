@@ -21,7 +21,7 @@ export const arctic07={
   {id:'aa',kind:'main',text:'Destroy 10 Arctic AA defenses',max:10},
   {id:'reactors',kind:'main',text:'Destroy the 3 weapon power reactors',max:3},
   {id:'cannon',kind:'main',text:'Destroy the Tatyana siege weapon',hidden:true},
-  {id:'rival',kind:'main',text:'Defeat Cobalt Titan',hidden:true},
+  {id:'rival',kind:'main',text:'Defeat Frost Brute Overlord',hidden:true},
   {id:'plant_hp',kind:'side',text:'Keep Nuclear Plant above 75% integrity'}
  ],
  statRows:w=>[
@@ -29,7 +29,7 @@ export const arctic07={
   ['Power reactors down',w.s.reactors.filter(r=>!r.alive).length+' / 3'],
   ['Plant integrity',Math.max(0,Math.round(100*w.s.plant.hp/w.s.plant.maxHp))+'%']
  ],
- bossHint:(w,b)=>b.act==='charge'?'Cobalt Titan charging plasma blast  /  Evade!':'Match his altitude and punish between volleys',
+ bossHint:(w,b)=>'Heavy monster overlord — dodge his molten throws and strike from the air!',
 
  build(w){
   const [ox,oz]=[w.origin.x,w.origin.z]
@@ -39,7 +39,7 @@ export const arctic07={
   w.bounds={x0:ox-280,x1:ox+280,z0:oz-290,z1:oz+260}
 
   K2.snowGround(w,680,680,ox,oz)
-  buildCompound(w,'snow',{scale:1.9,offsetZ:-35,hideGround:true})
+  buildCompound(w,'snow',{scale:1.0,offsetZ:-35})
   // Real animated 3D Ice Dragon guarding the frozen ridge!
   K2.dragon(w,ox+65,34,oz-70,{kind:'ice',name:'Arctic Ice Dragon',hp:320,center:new V(ox,w.floor,oz-55),radius:95,alt:34})
 
@@ -72,11 +72,10 @@ export const arctic07={
    onFire:()=>{w.fail('The Tatyana Siege Weapon fired and obliterated the Boreal Nuclear Plant!')}
   })
 
-  // Ground garrison & battlesuits
+  // Ground monster garrison & armored tanks (NO boxy robots!)
   const M=(kind,x,z)=>Monsters.monster(w,kind,...P(x,z))||K.soldier(w,...P(x,z))
-  M('brute',-90,15);M('cyclops',90,15);M('gargoyle',-40,-135);M('demon',40,-135)
-  K2.battlesuit(w,ox-55,22,oz-75,{name:'Arctic Battlesuit 1',hp:175})
-  K2.battlesuit(w,ox+55,22,oz-75,{name:'Arctic Battlesuit 2',hp:175})
+  M('brute',-70,15);M('cyclops',70,15);M('gargoyle',-40,-105);M('demon',40,-105);M('lurker',-25,-55);M('demon',25,-55)
+  K.apc(w,...P(-45,-45),{route:[P(-45,-45),P(45,-45)]})
 
   w.phase='Staging assault'
   return {pos:new V(ox,w.floor,oz+105),yaw:0}
@@ -110,20 +109,20 @@ export const arctic07={
    w.complete('cannon')
   }
 
-  // Once the giant cannon is destroyed, Cobalt Titan arrives as the boss!
+  // Once the giant cannon is destroyed, Frost Brute Overlord (giant animated 3D Lava Brute!) arrives!
   if(!S.cannon.alive&&!S.bossOn){
    S.bossOn=true
    w.reveal('rival')
-   w.phase='Cobalt Titan'
-   w.say('WARNING! Armored rival COBALT TITAN entering the Arctic valley!',3.5)
+   w.phase='Overlord'
+   w.say('WARNING! FROST BRUTE OVERLORD emerging from the snow ridge!',3.2)
    const [ox,oz]=[w.origin.x,w.origin.z]
-   const boss=K2.rivalBoss(w,ox,26,oz-120,{name:'Cobalt Titan',hp:1050,center:new V(ox,w.floor,oz-40),radius:75})
+   const boss=Monsters.bossMonster(w,'brute',ox,oz-90,{name:'Frost Brute Overlord',hp:850,scale:2.2})
    boss.hint=world=>arctic07.bossHint(world,boss)
    S.boss=boss;w.boss=boss
   }
   if(S.bossOn&&S.boss&&!S.boss.alive&&!w.obj('rival').done){
    w.complete('rival');w.boss=null
-   w.say('Cobalt Titan defeated!',2.8)
+   w.say('Frost Brute Overlord defeated!',2.6)
   }
 
   if(arctic07.isComplete(w)&&S.plant.hp/S.plant.maxHp>=.75&&!w.obj('plant_hp').done){
@@ -131,7 +130,7 @@ export const arctic07={
   }
 
   // Waypoints
-  if(S.boss?.alive)w.mark(S.boss.pos.clone().add(new V(0,4,0)),'COBALT TITAN','main')
+  if(S.boss?.alive)w.mark(S.boss.pos.clone().add(new V(0,5,0)),'OVERLORD','main')
   for(const r of S.reactors.filter(u=>u.alive))w.mark(new V(r.pos.x,w.floor+9,r.pos.z),'REACTOR','main')
   if(S.cannonOpen&&S.cannon.alive)w.mark(new V(S.cannon.pos.x,w.floor+16,S.cannon.pos.z),'SIEGE CANNON','main')
   const nearAA=S.aa.filter(u=>u.alive).sort((a,b)=>a.pos.distanceTo(pl)-b.pos.distanceTo(pl)).slice(0,2)

@@ -1,23 +1,23 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
+import * as Monsters from './missions37-monsters.js'
 import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
-// Mission 5 / Airfield Fortress (Flying Fortress)
-// Real 3D Military Airfield (hangars, control tower, parked jets, fuel farm) under assault
-// by a moving airborne Flying Fortress and a real animated Fire Dragon!
+// Mission 5 / Airfield Fortress
+// Real 3D Military Airfield grounded 1:1 with Fire Dragon, Ice Dragon, Monsters & Flying Fortress!
 export const fortress06={
  id:'flying-fortress',
  title:'Airfield Fortress',
  location:'Military Airfield  /  High-Altitude Corridor',
- assets:['airfield','fireDragon'],
+ assets:['airfield','fireDragon','iceDragon'],
  introSeconds:3.0,
  origin:[6200,0,9400],
  briefing:'The Syndicate has launched a massive Flying Fortress aimed straight at the valley town. Take flight immediately, dismantle its six exterior engines and gun batteries from above and below, and bring it down before it reaches the city!',
  outro:'The Flying Fortress broke apart well short of the valley town. Aerial dominance belongs to you.',
  objectives:[
-  {id:'escorts',kind:'main',text:'Shoot down fortress escort fighters',max:6},
+  {id:'escorts',kind:'main',text:'Defeat Dragons & airfield monsters',max:6},
   {id:'weakpoints',kind:'main',text:'Destroy all 6 fortress weak points',max:6},
   {id:'fortress',kind:'main',text:'Destroy the Flying Fortress'},
   {id:'safe_dist',kind:'side',text:'Destroy the fortress with 150m+ to spare'}
@@ -42,10 +42,8 @@ export const fortress06={
   w.bounds={x0:ox-360,x1:ox+360,z0:oz-360,z1:oz+400}
 
   K2.mountainGround(w,820,860,ox,oz+20)
-  // Real 3D Military Airfield complex on the runway below!
-  buildCompound(w,'airfield',{scale:1.95,offsetZ:95})
-  // Real animated 3D Fire Dragon escorting the fortress!
-  K2.dragon(w,ox-55,38,oz-120,{kind:'fire',name:'Airfield Fire Dragon',hp:300,center:new V(ox,w.floor,oz-40),radius:95,alt:36})
+  // Real 3D Military Airfield complex grounded 1:1 (offsetY: -1.0 -> zero floating!)
+  buildCompound(w,'airfield',{scale:1.0,offsetZ:70})
 
   // Moving Flying Fortress starting at oz - 220 advancing toward oz + 330 (~195s transit)
   const fort=K2.flyingFortress(w,ox,42,oz-220,{
@@ -55,13 +53,13 @@ export const fortress06={
   fort.hint=world=>fortress06.bossHint(world,fort)
   S.fort=fort;w.boss=fort
 
-  // Six aerial escorts: 4 hunter drones + 2 flying battlesuits
-  for(let i=0;i<4;i++){
-   S.escorts.push(K.drone(w,ox+(i-1.5)*36,46+(i%2)*8,oz-175,{name:'Fortress Drone '+(i+1),hp:100,speed:22}))
-  }
-  for(let i=0;i<2;i++){
-   S.escorts.push(K2.battlesuit(w,ox+(i?-42:42),44,oz-195,{name:'Sky Guard '+(i+1),hp:170,speed:22}))
-  }
+  // Six real 3D escorts: 2 animated Dragons (Fire & Ice) + 4 animated airfield Monsters (NO boxy robots!)
+  S.escorts.push(
+   K2.dragon(w,ox-55,38,oz-120,{kind:'fire',name:'Airfield Fire Dragon',hp:240,center:new V(ox,w.floor,oz-40),radius:95,alt:36}),
+   K2.dragon(w,ox+55,44,oz-120,{kind:'ice',name:'Airfield Ice Dragon',hp:240,center:new V(ox,w.floor,oz-40),radius:105,alt:44,phase:Math.PI})
+  )
+  const M=(kind,x,z)=>Monsters.monster(w,kind,ox+x,oz+z)||K.soldier(w,ox+x,oz+z)
+  S.escorts.push(M('demon',-30,10),M('brute',30,10),M('cyclops',-20,-35),M('gargoyle',20,-35))
 
   w.phase='Aerial pursuit'
   return {pos:new V(ox,w.floor,oz-85),yaw:Math.PI}

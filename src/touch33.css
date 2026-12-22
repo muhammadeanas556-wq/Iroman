@@ -32,6 +32,14 @@ body.touch33[data-mode=play]:not(.knocked) #touch33{
 #touch33 [data-touch="Pause"]{
  position:absolute;right:0;top:0;width:var(--edge);height:var(--edge);border-radius:50%
 }
+#touch33 #touchStorm{
+ position:absolute;right:0;bottom:calc(3 * var(--ts) + 3 * var(--tg));
+ border-radius:50%;border-color:#68ecffcc;
+ background:linear-gradient(145deg,#125678e6,#062038ee 70%);
+ box-shadow:0 0 14px #33d8ff66,inset 0 0 0 2px #8cf2ff38
+}
+#touch33 #touchStorm svg{color:#8ff6ff}
+.touch33.riding #touch33 #touchStorm{display:none!important}
 #touch33 [data-touch="Pause"] svg{stroke-width:3.5;width:52%;height:52%}
 #touch33 [data-touch="Pause"] span{display:none}
 #touch33 [data-touch^="@"]{background:linear-gradient(135deg,#244561de,#0c233add);border-color:#9bdffc9e}

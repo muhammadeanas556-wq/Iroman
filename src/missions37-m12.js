@@ -1,6 +1,7 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
+import * as Monsters from './missions37-monsters.js'
 import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
@@ -38,7 +39,7 @@ export const tether12={
   w.bounds={x0:ox-280,x1:ox+280,z0:oz-280,z1:oz+280}
 
   K.ground(w,640,640,ox,oz)
-  buildCompound(w,'lab',{scale:1.95,hideGround:true})
+  buildCompound(w,'lab',{scale:1.0})
   K.canyonWall(w,...P(-240,-240),...P(-240,240),{h:46,th:28})
   K.canyonWall(w,...P(240,-240),...P(240,240),{h:46,th:28})
 
@@ -79,9 +80,9 @@ export const tether12={
    S.couplings.push(cp)
   }
 
-  // Defenders: battlesuits & APCs
-  K2.battlesuit(w,ox-55,32,oz-45,{name:'Orbital Guard 1',hp:175,speed:21})
-  K2.battlesuit(w,ox+55,32,oz+45,{name:'Orbital Guard 2',hp:175,speed:21})
+  // Defenders: real animated Monsters & armored APCs (NO boxy robots!)
+  const M=(kind,x,z)=>Monsters.monster(w,kind,ox+x,oz+z)||K.soldier(w,ox+x,oz+z)
+  M('cyclops',-45,-45);M('brute',45,45);M('demon',-45,45);M('gargoyle',45,-45)
   K.apc(w,...P(-50,55),{route:[P(-50,55),P(50,55)]})
   K.apc(w,...P(50,-55),{route:[P(50,-55),P(-50,-55)]})
 
@@ -113,10 +114,10 @@ export const tether12={
    w.reveal('controls')
    w.phase='Stage 2  /  Control centers'
    w.say('Collectors offline! Four Tether Control Centers are now vulnerable!',3.2)
-   // Reinforce skies with 2 battlesuits
+   // Reinforce with heavy monsters & a Warlord Tank!
    const [ox,oz]=[w.origin.x,w.origin.z]
-   K2.battlesuit(w,ox-70,38,oz,{name:'Orbital Guard 3',hp:180,speed:22})
-   K2.battlesuit(w,ox+70,38,oz,{name:'Orbital Guard 4',hp:180,speed:22})
+   const M=(kind,x,z)=>Monsters.monster(w,kind,ox+x,oz+z)||K.soldier(w,ox+x,oz+z)
+   M('brute',-55,0);M('cyclops',55,0)
   }
 
   // Unlock Stage 3 (Countdown!) when all 4 control centers fall

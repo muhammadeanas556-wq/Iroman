@@ -31,7 +31,8 @@ import {flightMoves} from './stunts.js'
 import {maneuvers} from './aero.js'
 import {assemblyDuration,latches} from './assembly.js'
 import {prepare19} from './assets19.js'
-import {prepareMark85} from './mark85.js'
+import {prepareMark85, STORMBREAKER_SUIT} from './mark85.js'
+import {createStormbreaker} from './stormbreaker.js'
 import {hangar} from './hangar.js'
 import {createCrowd} from './pedestrians.js'
 const V=T.Vector3,clamp=T.MathUtils.clamp,by=id=>document.getElementById(id)
@@ -102,7 +103,7 @@ async function launch(){
  const launchTip='Hold W + Shift   /   Lean and launch',jumpTip='Take off with Space, then tap U'
  const padLaunch='Left stick ↑ + RB   /   Lean and launch',psLaunch=padLaunch.replace('RB','R1')
  const padJump='Take off with A, then LB + LT',psJump='Take off with ✕, then L1 + L2'
- let touch,carrier,deckFight,invasion,missions,encounterVisible=false
+ let touch,carrier,deckFight,invasion,missions,stormbreaker,encounterVisible=false
  const hintFor=(keys,ps,xbox)=>touch?.enabled?(keys===launchTip?'Push the stick fully forward to launch':'Tap Lift, then Moves'): document.body.dataset.input==='gamepad'?document.body.dataset.pad==='ps'?ps:xbox:keys
  let practiceStart=false,padOpen=true,nextPadCheck=0
  let brace=0,braceTimer=0,preload=0,lastGust=-20
@@ -213,6 +214,15 @@ async function launch(){
      detail.querySelector('dt').textContent=kit.spec
      detail.querySelector('dd').textContent=kit.tip||''
    }
+   stormbreaker?.reset?.()
+   syncStormUI()
+ }
+ function syncStormUI(){
+   const on=suit===STORMBREAKER_SUIT
+   const hudBtn=by('stormSkill')
+   if(hudBtn)hudBtn.hidden=!on
+   const touchBtn=by('touchStorm')
+   if(touchBtn)touchBtn.hidden=!on
  }
  function trace(o,d,max,r=0,terrain=false,body=false,skipInvasion=false){
    let hit=blocks.ray(o,d,max,r)
@@ -253,6 +263,18 @@ async function launch(){
    sound.impact(false,'salvo')
    shake=Math.max(shake,.062*Math.min(1,45/Math.max(1,pos.distanceTo(target))))
  })
+ stormbreaker=createStormbreaker(scene,{hero,fx,sound,aimTrace:actions.aimTrace,breakAt,debris,incidents:actions.incidents,
+   kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
+ function throwStormbreaker(){
+   if(mode!=='play'||actions.dead||pier.riding||suit!==STORMBREAKER_SUIT)return
+   const axis=invasion.active?camera.getWorldDirection(new V()):heading
+   const sight=actions.sight(camera.position,axis,420)
+   stormbreaker.trigger(eye(),axis,sight?sight.point:null)
+ }
+ if(by('stormSkill')){
+   by('stormSkill').addEventListener('pointerdown',e=>e.stopPropagation())
+   by('stormSkill').addEventListener('click',e=>{e.stopPropagation();throwStormbreaker()})
+ }
  carrier=carrier33(scene,{notify,ground:land.ground,lots:city.lots,roof:(o,d,l)=>blocks.ray(o,d,l),
    collapse:(p,r,d,lot)=>{
      const n=blocks.damage(p,r,d,{id:lot.id},true)
@@ -328,7 +350,7 @@ async function launch(){
    if(invasion.active)invasion.reset()
    encounterVisible=false;document.body.classList.remove('encounter33')
    stats.flush()
-   projectiles.clear();actions.reset();gear.clear(true);clearMotion()
+   projectiles.clear();stormbreaker?.reset?.();actions.reset();gear.clear(true);clearMotion()
    power=1;lockedOut=false;shotDelay=shockCD=ruptureCD=0;rupture=null
    if(jump){
      if(missions.active){
@@ -419,7 +441,7 @@ async function launch(){
    else if(patrol&&!actions.incidents.active){course.clear();streetStart();pitch=-.075;actions.start(yaw)}
    else if(mode==='home'&&!renew)startFreeFlight()
    if(mode==='home')setLighting(lighting)
-   mode='play';document.body.dataset.mode=mode;stats.anchor()
+   mode='play';document.body.dataset.mode=mode;stats.anchor();syncStormUI()
    if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
    if(!actions.dead)requestLock()
  }
@@ -571,6 +593,21 @@ async function launch(){
    sound.click()
  }
  by('weatherMode').onclick=changeWeather
+ const qOrder=['low','medium','high','ultra']
+ function syncQualityBtn(){
+   const el=by('qualityMode');if(!el)return
+   const p=model.video.preset||'ultra'
+   const lbl=p[0].toUpperCase()+p.slice(1)
+   el.querySelector('span').textContent=lbl
+   el.title='Graphics quality · '+lbl+' (click to switch Low / Medium / High / Ultra)'
+ }
+ syncQualityBtn()
+ if(by('qualityMode'))by('qualityMode').onclick=()=>{
+   const cur=qOrder.indexOf(model.video.preset)
+   const next=qOrder[(cur+1)%qOrder.length]
+   options.preset(next);syncQualityBtn();sound.click()
+   if(mode==='play')notify('Graphics · '+next[0].toUpperCase()+next.slice(1),1.5)
+ }
  by('sound').onclick=mute
  document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&mode==='play'&&!actions.dead)pause()})
  addEventListener('blur',()=>{clearKeys();pause()})
@@ -646,6 +683,7 @@ async function launch(){
    }
    keys.add(k)
    if(k==='Digit5'){gear.shield();return}
+   if((k==='Digit0'||k==='Numpad0')&&suit===STORMBREAKER_SUIT){throwStormbreaker();return}
    if(k==='Digit6'){
      if(!actions.holding&&!actions.busy&&!diving&&!acro.name&&gear.attach()){
         if(!flying&&landed){fx.wash(pos,kit.color,.55,false);pos.y+=.045;vel.y=Math.max(vel.y,5)}
@@ -1275,6 +1313,12 @@ async function launch(){
    setText(by('burst').lastElementChild,shockCD>0?shockCD.toFixed(1):'Q')
    by('rift').classList.toggle('hot',!!rupture)
    setText(by('rift').lastElementChild,ruptureCD>0?ruptureCD.toFixed(1):'X')
+   if(suit===STORMBREAKER_SUIT){
+     const sb=by('stormSkill'),tb=by('touchStorm')
+     const label=stormbreaker.state==='out'?'REC':stormbreaker.state==='return'?'RET':stormbreaker.cooldown>0?stormbreaker.cooldown.toFixed(1):'0'
+     if(sb){sb.classList.toggle('hot',stormbreaker.active);setText(sb.lastElementChild,label)}
+     if(tb){tb.classList.toggle('charged',stormbreaker.active);setText(tb.lastElementChild,label==='0'?'Storm':label)}
+   }
    scene.userData.speedLines=boost*boost;by('flash').style.opacity=glare
    by('reticle').style.opacity=String((1-plantView)*(1-orbit)*(1-tracking*(1-Math.max(aim,fire))))
    by('reticle').style.transform='translate(-50%,-50%) scale('+(1-.34*aim)+')'
@@ -1361,7 +1405,7 @@ async function launch(){
      }
      if(mode==='play'){
        const stepState={kit,flying,beam:rmb,yaw,pitch}
-       gear.tick(dt);projectiles.update(dt)
+       gear.tick(dt);projectiles.update(dt);stormbreaker.update(dt)
        actions.update(dt,stepState);yaw=stepState.yaw;pitch=stepState.pitch
        let left=dt
        while(left>1e-6){
@@ -1412,7 +1456,7 @@ async function launch(){
    if(!stepping)requestAnimationFrame(frame)
  }
  addEventListener('resize',()=>{if(mode==='pause')view.render(time,pos)})
- if(DEBUG)window.pilot={missions,launchMission,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit,city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
+ if(DEBUG)window.pilot={missions,launchMission,stormbreaker,throwStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit,city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping)requestAnimationFrame(frame)
 }

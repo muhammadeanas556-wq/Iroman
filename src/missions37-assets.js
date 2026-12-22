@@ -6,7 +6,7 @@ import {clone} from 'three/examples/jsm/utils/SkeletonUtils.js'
 // Loading only the assets required by the active mission keeps startup instant
 // and GPU memory low on both mobile phones and laptops.
 export const models={}
-const pending=new Map()
+const pending=new Map(),settled=new Set()
 let urlMap=null,loader=null
 const CORE=['demon','cyclops','gargoyle','lurker','brute']
 
@@ -25,8 +25,9 @@ export function loadOne(k){
    const g=await loader.loadAsync(u)
    g.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=!o.isSkinnedMesh}})
    models[k]=g
+   settled.add(k)
    return g
-  }catch(e){console.warn('mission asset failed',k,e);return null}
+  }catch(e){console.warn('mission asset failed',k,e);settled.add(k);return null}
  })()
  pending.set(k,p)
  return p
@@ -37,6 +38,7 @@ export function loadMissionAssets(keys=CORE){
  return Promise.all(list.map(loadOne)).then(()=>models)
 }
 export const hasModel=k=>!!models[k]
+export const isSettled=k=>settled.has(k)||!!models[k]
 // A skinned clone with its own materials, so hit flashes stay per unit.
 export function instance(k){
  const src=models[k];if(!src)return null

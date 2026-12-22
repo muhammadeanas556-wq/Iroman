@@ -19,7 +19,7 @@ export const compound05={
  objectives:[
   {id:'perimeter',kind:'main',text:'Destroy 10 perimeter defenses',max:10},
   {id:'silos',kind:'main',text:'Stop all 3 launch silos before liftoff',max:3},
-  {id:'suits',kind:'main',text:'Defeat patrolling enemy battlesuits',max:3},
+  {id:'suits',kind:'main',text:'Defeat jungle monster champions',max:3},
   {id:'reactor',kind:'main',text:'Destroy the mansion weapons reactor',hidden:true},
   {id:'fast_silos',kind:'side',text:'Neutralize all silos with 60s+ remaining'}
  ],
@@ -37,7 +37,7 @@ export const compound05={
   w.bounds={x0:ox-250,x1:ox+250,z0:oz-250,z1:oz+250}
 
   K2.mountainGround(w,580,580,ox,oz)
-  buildCompound(w,'jungle',{scale:1.75,hideGround:true})
+  buildCompound(w,'jungle',{scale:1.0})
 
   // Ten perimeter defenses (6 AA turrets + 4 armored vehicles / towers)
   const turretCoords=[[-96,64],[96,64],[-96,-20],[96,-20],[-96,-102],[96,-102]]
@@ -62,12 +62,10 @@ export const compound05={
    K.barrel(w,...P(x-9,z+7));K.barrel(w,...P(x+9,z+7))
   }
 
-  // Three patrolling aerial enemy battlesuits + ground monsters
-  for(let i=0;i<3;i++){
-   S.suits.push(K2.battlesuit(w,ox+(i-1)*55,18,oz-25,{name:'Guard Battlesuit '+(i+1),hp:175,speed:21}))
-  }
+  // Three elite animated jungle monsters (NO boxy robots!) + ground garrison
   const M=(kind,x,z)=>Monsters.monster(w,kind,...P(x,z))||K.soldier(w,...P(x,z))
-  M('cyclops',-26,18);M('brute',26,18);M('gargoyle',-18,-32);M('demon',18,-32)
+  S.suits.push(M('cyclops',-45,-25),M('brute',0,-35),M('demon',45,-25))
+  M('gargoyle',-26,18);M('lurker',26,18);M('gargoyle',-18,-32);M('demon',18,-32)
 
   // Central weapons reactor (armored/hidden objective until silos are stopped)
   S.reactor=K2.reactor(w,ox,0,oz-55,{name:'Mansion Weapons Reactor',hp:360,color:0xff4c2c,radius:5.2,height:11})
@@ -113,7 +111,7 @@ export const compound05={
 
   for(const s of S.silos.filter(u=>u.alive))w.mark(new V(s.pos.x,w.floor+16,s.pos.z),'SILO '+Math.ceil(s.timer)+'s','main')
   if(S.reactorOpen&&S.reactor.alive)w.mark(new V(S.reactor.pos.x,w.floor+10,S.reactor.pos.z),'REACTOR','main')
-  for(const b of S.suits.filter(u=>u.alive).slice(0,2))w.mark(b.pos.clone().add(new V(0,3,0)),'BATTLESUIT','main')
+  for(const b of S.suits.filter(u=>u.alive).slice(0,2))w.mark(b.pos.clone().add(new V(0,3,0)),'CHAMPION','main')
   const nearP=S.perimeter.filter(u=>u.alive).sort((a,b)=>a.pos.distanceTo(pl)-b.pos.distanceTo(pl))[0]
   if(nearP)w.mark(nearP.pos.clone().add(new V(0,5,0)),'DEFENSE','side')
  },

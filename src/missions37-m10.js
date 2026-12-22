@@ -1,12 +1,11 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
+import * as Monsters from './missions37-monsters.js'
 import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
-// Mission 9 / Offshore Oil Rig (Reactor Siege — pure combat, zero rings/laps!)
-// Built around the real 3D Offshore Oil Rig over the ocean with hostage rescue,
-// an animated Fire Dragon, and three escalating siege waves!
+// Mission 9 / Offshore Rig Siege (pure combat, grounded 1:1, real monsters + Fire Dragon + Gunship!)
 export const rescue10={
  id:'reactor-siege',
  title:'Offshore Rig Siege',
@@ -14,12 +13,12 @@ export const rescue10={
  assets:['oilrig','fireDragon'],
  introSeconds:3.0,
  origin:[19000,0,9400],
- briefing:'Hostile forces have seized the Offshore Oil Rig and locked down a VIP hostage on the platform. Shatter the lockdown generator, slay the Fire Dragon circling the derrick, and repel all three aerial siege waves.',
+ briefing:'Hostile monsters, armored gunships, and a Fire Dragon have seized the Offshore Oil Rig. Shatter the hostage lockdown generator, slay the Fire Dragon, and repel all three siege waves!',
  outro:'The hostage is extracted and the offshore rig is clear of hostiles.',
  objectives:[
   {id:'rescue',kind:'main',text:'Destroy the hostage lockdown generator'},
-  {id:'wave1',kind:'main',text:'Repel Wave 1: Aerial gunship & drones',max:5},
-  {id:'wave2',kind:'main',text:'Repel Wave 2: Battlesuits & armored APCs',max:5,hidden:true},
+  {id:'wave1',kind:'main',text:'Repel Wave 1: Gunship & deck monsters',max:5},
+  {id:'wave2',kind:'main',text:'Repel Wave 2: Heavy monsters & APCs',max:5,hidden:true},
   {id:'wave3',kind:'main',text:'Defeat the Siege Command Gunship',hidden:true},
   {id:'dragon',kind:'side',text:'Slay the Offshore Fire Dragon'},
   {id:'plant_hp',kind:'side',text:'Keep Offshore Rig above 70% integrity'}
@@ -35,31 +34,30 @@ export const rescue10={
   const P=(x,z)=>[ox+x,oz+z]
   const S={
    plant:null,lockPod:null,dragon:null,wave1:[],wave2:[],boss:null,
-   wave2On:false,wave3On:false,waveCleared:0,promptT:0
+   wave2On:false,wave3On:false,waveCleared:0
   }
   w.s=S
-  w.bounds={x0:ox-280,x1:ox+280,z0:oz-280,z1:oz+280}
+  w.bounds={x0:ox-260,x1:ox+260,z0:oz-260,z1:oz+260}
 
   K.ground(w,420,420,ox,oz)
   K2.waterPlane(w,860,860,ox,oz,0x123e5c)
-  buildCompound(w,'oilrig',{scale:1.75})
+  // Real 3D Offshore Oil Rig grounded 1:1 (offsetY: -13.0 -> sits solidly in the ocean!)
+  buildCompound(w,'oilrig',{scale:1.0})
 
-  // Central Offshore Reactor Core to defend
   S.plant=K2.nuclearPlant(w,...P(0,0),{name:'Offshore Reactor Core',hp:1600})
-  S.lockPod=K2.reactor(w,ox+42,0,oz+34,{name:'Hostage Lockdown Generator',hp:190,color:0xffaa2a,radius:3.6,height:7.5})
+  S.lockPod=K2.reactor(w,ox+38,0,oz+32,{name:'Hostage Lockdown Generator',hp:190,color:0xffaa2a,radius:3.6,height:7.5})
 
-  // Real animated Fire Dragon circling the oil rig derrick!
-  S.dragon=K2.dragon(w,ox+68,34,oz-55,{kind:'fire',name:'Offshore Fire Dragon',hp:300,center:new V(ox,w.floor,oz),radius:88,alt:34})
+  S.dragon=K2.dragon(w,ox+68,36,oz-55,{kind:'fire',name:'Offshore Fire Dragon',hp:280,center:new V(ox,w.floor,oz),radius:88,alt:36})
 
-  // Wave 1: 1 assault gunship + 4 hunter drones targeting the rig
-  S.wave1.push(K.gunship(w,ox-90,34,oz-115,{name:'Siege Gunship 1',hp:360,boss:false,center:new V(ox,w.floor,oz),radius:85,alt:34,targetFn:()=>S.plant}))
-  for(let i=0;i<4;i++){
-   const a=i*Math.PI/2+.4
-   S.wave1.push(K.drone(w,ox+Math.cos(a)*110,24,oz+Math.sin(a)*110,{name:'Siege Drone '+(i+1),hp:95,speed:19,targetFn:()=>S.plant}))
-  }
+  // Wave 1: 1 assault gunship + 4 real animated monsters (ZERO boxy robots/drones!)
+  const M=(kind,x,z)=>Monsters.monster(w,kind,ox+x,oz+z)||K.soldier(w,ox+x,oz+z)
+  S.wave1.push(
+   K.gunship(w,ox-90,34,oz-115,{name:'Siege Gunship 1',hp:360,boss:false,center:new V(ox,w.floor,oz),radius:85,alt:34,targetFn:()=>S.plant}),
+   M('demon',-45,45),M('gargoyle',45,45),M('lurker',-45,-45),M('demon',45,-45)
+  )
 
   w.phase='Wave 1'
-  return {pos:new V(ox,w.floor,oz+135),yaw:0}
+  return {pos:new V(ox,w.floor,oz+115),yaw:0}
  },
 
  onStart(w){
@@ -85,12 +83,13 @@ export const rescue10={
    S.wave2On=true;S.waveCleared=1
    w.reveal('wave2')
    w.phase='Wave 2'
-   w.say('Wave 2 inbound!',2.6)
+   w.say('Wave 2 inbound! Heavy monsters & armored APCs!',2.6)
    const [ox,oz]=[w.origin.x,w.origin.z]
-   for(let i=0;i<3;i++)S.wave2.push(K2.battlesuit(w,ox+(i-1)*75,26,oz-120,{name:'Siege Battlesuit '+(i+1),hp:175,speed:21}))
+   const M=(kind,x,z)=>Monsters.monster(w,kind,ox+x,oz+z)||K.soldier(w,ox+x,oz+z)
    S.wave2.push(
-    K.apc(w,ox-115,oz+10,{route:[[ox-115,oz+10],[ox-45,oz+10]]}),
-    K.apc(w,ox+115,oz+10,{route:[[ox+115,oz+10],[ox+45,oz+10]]})
+    M('cyclops',-55,-65),M('brute',0,-70),M('brute',55,-65),
+    K.apc(w,ox-95,oz+10,{route:[[ox-95,oz+10],[ox-45,oz+10]]}),
+    K.apc(w,ox+95,oz+10,{route:[[ox+95,oz+10],[ox+45,oz+10]]})
    )
   }
   if(S.wave2On){
@@ -102,8 +101,8 @@ export const rescue10={
     w.phase='Final Wave'
     w.say('Siege Command Gunship incoming!',2.8)
     const [ox,oz]=[w.origin.x,w.origin.z]
-    const boss=K.gunship(w,ox,42,oz-165,{
-     name:'Siege Command Gunship',hp:1180,boss:true,
+    const boss=K.gunship(w,ox,42,oz-145,{
+     name:'Siege Command Gunship',hp:1120,boss:true,
      center:new V(ox,w.floor,oz),radius:86,alt:34,
      targetFn:(world,g)=>g.phase===1&&world.player.distanceTo(g.pos)>130?S.plant:null
     })

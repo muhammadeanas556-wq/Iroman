@@ -12,7 +12,7 @@ import {rescue10} from './missions37-m10.js'
 import {island11} from './missions37-m11.js'
 import {tether12} from './missions37-m12.js'
 import {doom13} from './missions37-m13.js'
-import {loadMissionAssets,hasModel} from './missions37-assets.js'
+import {loadMissionAssets,hasModel,isSettled} from './missions37-assets.js'
 const V=T.Vector3
 const {sin,cos,atan2,hypot,min,max,abs,sqrt,random}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
@@ -87,7 +87,7 @@ export function makeMissions(scene,hooks){
  }
  function hasAssetsFor(id){
   if(typeof document==='undefined')return true
-  return assetsFor(id).every(k=>hasModel(k))
+  return assetsFor(id).every(k=>isSettled(k))
  }
  function ensureAssets(id){
   if(typeof document==='undefined')return Promise.resolve()

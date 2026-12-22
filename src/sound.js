@@ -35,7 +35,11 @@ const suits=[
   voice(1.07, 'blade',25,.88, .69, 1.59,.42, .017), // Eclipse
   voice(1.13, 'glass',32,.84,1.08,1.64,.73,.079),
   voice(.73, 'iron',43,1.26,.83,1.24,.39,-.1),
-  voice(1.06, 'arc',  31,1.04,1.16,1.54,.82, .088) // Mark 85
+  voice(1.06, 'arc',  31,1.04,1.16,1.54,.82, .088), // Mark 85
+  voice(.62,  'iron', 48,1.34,.74, 1.12,.26,-.112), // Hulkbuster
+  voice(1.02, 'arc',  34,1.02,1.06,1.44,.68, .058), // Mark VII
+  voice(1.22, 'blade',24,.82, 1.18,1.66,1.05,.108), // Mark 50
+  voice(1.09, 'arc',  29,1.12,1.24,1.62,.94, .118)  // Mark 85 Stormbreaker
 ]
 
 export function audio(){

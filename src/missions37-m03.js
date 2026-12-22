@@ -43,11 +43,10 @@ export const arsenal03={
   w.s=S
   w.bounds={x0:ox-310,x1:ox+310,z0:oz-340,z1:oz+290}
 
-  // Real 3D Desert Outpost compound replacing blocky bunkers & watchtowers.
+  // Real 3D Desert Outpost compound grounded 1:1 (offsetY: -5.0 via COMPOUND_OFFSETS -> zero floating!)
   K.ground(w,740,760,ox,oz-20)
   K.road(w,...P(0,260),...P(0,-300),12)
-  K.rocks(w,50,{x0:ox-280,x1:ox+280,z0:oz-300,z1:oz+260},19)
-  buildCompound(w,'desert',{scale:2.1,offsetZ:-40,hideGround:true})
+  buildCompound(w,'desert',{scale:1.0,offsetZ:-40,hidePattern:/^Rock_/i})
   K.canyonWall(w,...P(-245,-300),...P(-245,240),{h:44,th:32})
   K.canyonWall(w,...P(245,-300),...P(245,240),{h:44,th:32})
 

@@ -209,7 +209,7 @@ console.log('PASS missions37 mission 3')
  for(const r of w.s.reactors)w.hurtUnit(r,9999,{})
  run(.2,p);assert.equal(w.s.cannon.shielded,false,'cannon unshielded')
  w.hurtUnit(w.s.cannon,9999,{});run(.2,p)
- assert.ok(w.boss&&w.boss.name==='Cobalt Titan','cobalt titan spawns')
+ assert.ok(w.boss&&w.boss.name==='Frost Brute Overlord','frost brute overlord spawns')
  w.hurtUnit(w.boss,9999,{});run(.2,p)
  assert.equal(m.state,'complete','mission 7 completes')
  console.log('PASS missions37 mission 7')
@@ -227,16 +227,18 @@ console.log('PASS missions37 mission 3')
  console.log('PASS missions37 mission 8')
 }
 
-// ---- Mission 9: On Defense ------------------------------------------------------------
+// ---- Mission 8: City Defense (In Real City, Alpha Cyclops Overlord & Monsters) --------
 {
  const sp=m.start('on-defense',{quick:true});assert.ok(sp&&m.id==='on-defense')
+ assert.equal(m.inCity,true,'city defense runs inside real Free-Flight City')
  const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
  assert.equal(w.s.stations.length,4)
+ assert.ok(w.boss&&w.boss.name==='Alpha Cyclops Overlord','alpha cyclops overlord boss')
  for(const u of w.s.support)w.hurtUnit(u,9999,{})
  w.hurtUnit(w.boss,9999,{});run(.2,p)
- assert.equal(m.state,'complete','mission 9 completes')
+ assert.equal(m.state,'complete','city defense completes')
  assert.ok(st().objectives.find(o=>o.id==='grid_intact').done,'all 4 substations intact')
- console.log('PASS missions37 mission 9')
+ console.log('PASS missions37 city defense')
 }
 
 // ---- Mission 9: Offshore Rig Siege (pure combat, zero rings/laps!) --------------------
@@ -262,10 +264,10 @@ console.log('PASS missions37 mission 3')
  const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
  for(const c of w.s.couplings)w.hurtUnit(c,9999,{})
  for(const j of w.s.jets)w.hurtUnit(j,9999,{})
- run(.2,p);assert.equal(w.s.cannon.shielded,false);assert.ok(w.boss&&w.boss.name==='Commander Vane')
- // Test Commander Vane friendly-fire bonus on cannon
- w.hurtUnit(w.s.cannon,100,{source:'commander_beam'})
- assert.ok(st().objectives.find(o=>o.id==='bait_shot').done,'commander beam bait bonus')
+ run(.2,p);assert.equal(w.s.cannon.shielded,false);assert.ok(w.boss&&w.boss.name==='Crimson Demon Warlord')
+ // Test Island Fire Dragon side objective
+ w.hurtUnit(w.s.dragon,9999,{});run(.1,p)
+ assert.ok(st().objectives.find(o=>o.id==='bait_shot').done,'island fire dragon bonus')
  w.hurtUnit(w.s.cannon,9999,{});w.hurtUnit(w.boss,9999,{});run(.2,p)
  assert.equal(m.state,'complete','mission 11 completes')
  console.log('PASS missions37 mission 11')
@@ -293,7 +295,8 @@ console.log('PASS missions37 mission 3')
  assert.ok(doom&&doom.name==='VICTOR VON DOOM','victor von doom boss present')
  assert.equal(doom.maxHp,100,'victor von doom has exact 100 HP')
  assert.equal(w.s.dragons.length,2,'both Fire & Ice Dragons present in the city')
- assert.equal(w.s.invaders.length,10,'city monsters & aerial drones present')
+ assert.equal(w.s.invaders.length,10,'city monsters & armor present')
+ assert.equal(w.units.filter(u=>u.type==='battlesuit'||u.type==='rival'||u.type==='drone').length,0,'zero boxy robots/drones in final mission')
  // Push Doom to Phase 2 (<66% HP) -> raises Aura of Haazareth + summons reinforcements
  w.hurtUnit(doom,90,{});run(.2,p)
  assert.equal(doom.phase,2,'doom enters phase 2')

@@ -1,17 +1,17 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
+import * as Monsters from './missions37-monsters.js'
 import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
 // Mission 10 / Island Attack
-// Fortified island air/naval base built with real 3D Military Airfield structures,
-// 4 power couplings, enemy interceptors, central giant cannon, and Commander Vane!
+// Fortified island airbase grounded 1:1 with real animated Crimson Demon Warlord boss & Fire Dragon!
 export const island11={
  id:'island-attack',
  title:'Island Attack',
  location:'Obsidian Atoll  /  Island Airbase',
- assets:['airfield'],
+ assets:['airfield','fireDragon'],
  introSeconds:3.0,
  origin:[6200,0,12600],
  briefing:'A fortified island base has built a giant long-range cannon aimed at coastal cities. Knock out all four power coupling stations, clear the interceptor squadron, and defeat Commander Vane — lure his heavy blasts into the cannon to shatter it fast!',
@@ -20,15 +20,15 @@ export const island11={
   {id:'couplings',kind:'main',text:'Destroy 4 island power couplings',max:4},
   {id:'jets',kind:'main',text:'Shoot down enemy interceptor jets',max:3},
   {id:'cannon',kind:'main',text:'Destroy the Island Giant Cannon'},
-  {id:'commander',kind:'main',text:'Defeat Commander Vane',hidden:true},
-  {id:'bait_shot',kind:'side',text:'Lure Commander Vane\'s blast onto the cannon'}
+  {id:'commander',kind:'main',text:'Defeat Crimson Demon Warlord',hidden:true},
+  {id:'bait_shot',kind:'side',text:'Slay the Island Fire Dragon'}
  ],
  statRows:w=>[
   ['Power couplings down',w.s.couplings.filter(c=>!c.alive).length+' / 4'],
   ['Interceptors downed',w.s.jets.filter(j=>!j.alive).length+' / 3'],
   ['Cannon destroyed',!w.s.cannon.alive?'Yes':'No']
  ],
- bossHint:(w,b)=>w.s.cannon.alive?'Bait Commander Vane\'s charged blast toward the Giant Cannon for massive damage!':'Commander Vane exposed  /  Finish him!',
+ bossHint:(w,b)=>'Crimson Demon Warlord charging — stay mobile and unleash beams!',
 
  build(w){
   const [ox,oz]=[w.origin.x,w.origin.z]
@@ -37,10 +37,11 @@ export const island11={
   w.s=S
   w.bounds={x0:ox-310,x1:ox+310,z0:oz-310,z1:oz+310}
 
-  // Real 3D Military Airfield island fortress ringed by open sea
+  // Real 3D Military Airfield island grounded 1:1 (offsetY: -1.0 -> zero floating!)
   K.ground(w,420,420,ox,oz)
   K2.waterPlane(w,860,860,ox,oz,0x104c6e)
-  buildCompound(w,'airfield',{scale:1.7})
+  buildCompound(w,'airfield',{scale:1.0})
+  S.dragon=K2.dragon(w,ox-65,38,oz-60,{kind:'fire',name:'Island Fire Dragon',hp:260,center:new V(ox,w.floor,oz),radius:95,alt:38})
 
   // Four island bases with power coupling stations + defensive AA turrets
   const bases=[
@@ -97,18 +98,19 @@ export const island11={
   w.progress('couplings',cDown)
   w.progress('jets',jDown)
 
-  // Spawn Commander Vane once 2+ couplings fall so player can bait his blasts into the cannon!
+  // Spawn giant real animated Crimson Demon Warlord once 2+ couplings fall (NO boxy robot!)
   if(cDown>=2&&!S.bossOn){
    S.bossOn=true
    w.reveal('commander')
-   w.phase='Commander Vane'
-   w.say('COMMANDER VANE entering combat! Lure his heavy blasts into the central cannon!',3.6)
+   w.phase='Demon Warlord'
+   w.say('CRIMSON DEMON WARLORD emerging at the island center!',3.2)
    const [ox,oz]=[w.origin.x,w.origin.z]
-   const boss=K2.rivalBoss(w,ox,28,oz-60,{
-    name:'Commander Vane',hp:1100,center:new V(ox,w.floor,oz),radius:58,beamSource:'commander_beam'
-   })
+   const boss=Monsters.bossMonster(w,'demon',ox,oz-45,{name:'Crimson Demon Warlord',hp:850,scale:2.2})
    boss.hint=world=>island11.bossHint(world,boss)
    S.boss=boss;w.boss=boss
+  }
+  if(S.dragon&&!S.dragon.alive&&!w.obj('bait_shot').done){
+   w.complete('bait_shot')
   }
   if(cDown>=4&&S.cannon.shielded){
    S.cannon.shielded=false

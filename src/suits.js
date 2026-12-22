@@ -32,7 +32,11 @@ const manifest=[
   ['Eclipse', 'Night raid',    43,149,.98, .192,[.87,1.55,.93]],
   ['Seraph','Solar wings',44,141,.94,.13,[.88,1.39,.83]],
   ['Barrage','Cascade drive',32,101,1.14,.18,[1.38,.83,1.42]],
-  ['Mark 85','Nano alloy',45,156,1.25,.135,[.92,1.48,1.65]]
+  ['Mark 85','Nano alloy',45,156,1.25,.135,[.92,1.48,1.65]],
+  ['Hulkbuster','Heavy siege',31,98,1.65,.145,[1.58,.86,.74]],
+  ['Mark VII','Classic armor',42,144,1.18,.155,[.96,1.32,1.48]],
+  ['Mark 50','Bleeding edge',47,162,1.22,.128,[.82,1.54,1.88]],
+  ['Mark 85 Stormbreaker','Thunder god',46,160,1.45,.124,[.98,1.52,2.05]]
 ]
 
 // Gaskets, graphite, shell, edge, accent, underplate, vents, light pipe,
@@ -65,7 +69,11 @@ export const finishes=[
  [0x08070b,0x26202e,0x231e33,0x75647d,0xeb1249,0x180d1a,0x050309,0xff1754,0xffc7d7,0xa90d46,0x480d28,0x632438],
  [0x152438,0x344961,0xf1eddd,0xd7d8be,0xe89d4e,0xbfb8ab,0x102034,0x68edff,0xfbffff,0xc17a29,0xffba57,0x92745f],
  [0x0d1113,0x222931,0x485763,0x8a9ca8,0xda702b,0x3e4148,0x080808,0xff9d55,0xffebcc,0xaf552d,0xff6935,0x1e313a],
- [0x09080c,0x3a373e,0x9e0b14,0xc8a44d,0xc2141e,0x5e0910,0x06050a,0x7ceeff,0xe8fcff,0xd4b054,0xfff0b0,0x94793a]
+ [0x09080c,0x3a373e,0x9e0b14,0xc8a44d,0xc2141e,0x5e0910,0x06050a,0x7ceeff,0xe8fcff,0xd4b054,0xfff0b0,0x94793a],
+ [0x0d090a,0x3e2d2c,0x8c1215,0xd4a94f,0xb8221e,0x520b0d,0x090606,0xffe066,0xfff7cc,0xc99c42,0xffea94,0x876a2e],
+ [0x0a080b,0x34323a,0xae0d18,0xc4c8d0,0xd41a24,0x66080f,0x07060a,0x54d6ff,0xdcf8ff,0xc8a349,0xfce29a,0x8d7238],
+ [0x09090e,0x373440,0xb3101b,0xd4af54,0xd91c28,0x6a0912,0x06050a,0x9cf4ff,0xf0feff,0xdfb85a,0xfff2b8,0x9b7e3c],
+ [0x060a12,0x2a3346,0x9e0b14,0xd0ac54,0x1ac8ff,0x580a14,0x050810,0x28e4ff,0xd8fcff,0xd8b65c,0xfff2b4,0x6a8ca8]
 ]
 // These drives affect gameplay independently of optional high-detail geometry.
 const hardware={
@@ -77,7 +85,11 @@ const hardware={
   Manta:{carry:.86,tip:'Release Shift and hold W to glide at speed.'},
   Citadel:{gauntlet:1.35,guard:.09,tip:'Punches hit 35% harder. Guard blocks 91% of damage.'},
   Comet:{throttle:7.8,run:5.4,sprint:9.45,tip:'Reach full thrust faster. Sprint speed is 25% lower.'},
-  'Mark 85':{tip:'High-output nano-alloy frame with balanced speed and impact.'}
+  'Mark 85':{tip:'High-output nano-alloy frame with balanced speed and impact.'},
+  Hulkbuster:{gauntlet:1.5,guard:.08,run:6.4,sprint:11.4,tip:'Heavy siege armor with +50% melee impact and 92% guard.'},
+  'Mark VII':{tip:'Classic Avengers armor with rapid thrust and combat output.'},
+  'Mark 50':{carry:.78,tip:'Nanotech bleeding-edge armor with high speed and glide carry.'},
+  'Mark 85 Stormbreaker':{gauntlet:1.3,guard:.12,tip:'Press [0] or tap Storm to hurl Thor\'s lightning axe and summon it back.'}
 }
 export const suits=manifest.map(([title,spec,cruise,boost,damage,charge,jet],i)=>({
  title,spec,cruise,boost,damage,charge,jet,color:finishes[i][7],
@@ -393,7 +405,7 @@ function flightPack(index,{limbs,spine},part){
 }
 
 function buildAccessories(index,bones){
-  if(index===27)return []
+  if(index>=27)return []
   const {head,spine,limbs,hip}=bones
   const kit=panelSet(index)
   const {part,modules}=kit
@@ -755,7 +767,7 @@ const drives=[
   [5,-2.14,.36,.086,26],[4,.74,.49,.30,-8],[8,1.07,.28,.126,15],
   [2,-.63,.32,.32,-7],[6,.16,.09,.38,9],[3,2.32,.08,.102,28],
   [4,-1.16,.41,.13,-13],[6,-.54,.48,.17,16],[8,1.91,.15,.092,-19],[3,-1.69,.23,.23,-12], [7,1.73,.11,.14,18], [5,-.32,.19,.32,-24],
-  [4,.85,.18,.15,16]
+  [4,.85,.18,.15,16],[7,-.45,.34,.26,-11],[3,1.22,.16,.19,14],[6,-1.48,.12,.14,22],[8,.64,.24,.22,-26]
 ]
 function ribbonsGeometry(){
   const p=[],indices=[]
@@ -877,7 +889,11 @@ const movement=[
   [ .31, .33, .19, .48, .11, .02, 4.7,-.09, .136],
   [ .64,-.22, .02, .22, .26, .21, 3.1,-.28, .065],
   [.17,.21,.65,.16,.13,.087,3.54,.21,.124], [.43,.56,.18,.41,.13,.18,4.35,-.18,.19],
-  [.14,.18,.12,.16,.14,.04,4.2,.16,.09]
+  [.14,.18,.12,.16,.14,.04,4.2,.16,.09],
+  [.36,.42,.08,.54,.22,.05,2.4,.12,.21],
+  [.11,.15,.19,.24,.16,-.06,3.7,-.15,.11],
+  [-.09,.24,.28,.12,.18,.11,5.9,.22,.07],
+  [.26,.34,.22,.28,.19,.08,4.9,-.21,.14]
 ]
 export function suitRig(rig){
   const {spine,head,limbs}=rig
@@ -1003,6 +1019,11 @@ export function suitRig(rig){
           case 25: arm.rotation.z+=s*.32*follow;elbow.rotation.x-=.22*rev;break
           case 26: wrist.rotation.z+=s*.25*follow;arm.rotation.x+=.32*rev;break
           case 24: arm.rotation.z-=s*.29*rev;arm.rotation.x+=.54*follow;wrist.rotation.y-=s*.31*release;break
+          case 27: arm.rotation.z+=s*.27*follow;elbow.rotation.x+=.28*rev;break
+          case 28: arm.rotation.x+=.46*rev;elbow.rotation.x+=.52*follow;wrist.rotation.z+=s*.19*returnArc;break
+          case 29: arm.rotation.z-=s*.24*rev;elbow.rotation.x+=.34*follow;wrist.rotation.y+=s*.22*release;break
+          case 30: arm.rotation.z+=s*.42*follow;wrist.rotation.z-=s*.38*rev;break
+          case 31: arm.rotation.x+=.36*follow;arm.rotation.z+=s*.33*rev;wrist.rotation.y+=s*.41*cycle;break
         }
       }
     }

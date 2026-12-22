@@ -11,8 +11,8 @@ const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 function statues(hero,suits){
   const cache=new Map()
   const result=suits.map((kit,i)=>{
-    if(i===27){
-      const m=hero.mark85?.statue?.()
+    if(i>=27){
+      const m=hero.mark85?.statue?.(i)
       if(m)return m
     }
     const mannequin=new T.Group()
@@ -422,16 +422,17 @@ export function hangar(world,hero,suits){
     const span=portrait?.18:.089
     const bottom=short?.646:.693
     const pedestal=portrait?Math.min(.0275,.083*ratio):Math.min(short?.06:.069,.041*ratio)
+    const pCols=Math.ceil(n/5)
     for(let i=0;i<n;i++){
       const column=stands[i]
       const front=!portrait&&i>=16
-      const row=portrait?Math.floor(i/6):front?2:Math.floor(i/8)
+      const row=portrait?Math.floor(i/pCols):front?2:Math.floor(i/8)
       const wing=portrait||front?0:i%8<4?-1:1
-      const cols=portrait?6:front?n-16:4
+      const cols=portrait?pCols:front?n-16:4
       const shelf=portrait?row:front?4:row*2+(wing>0?1:0)
       const slot=front?i-16:i%cols
       const layoutY=portrait?.457+.078*row:front?bottom:short?.215+.202*row:.222+.215*row
-      const stride=front?.964/cols:portrait?.157:span
+      const stride=front?.964/cols:portrait?.94/pCols:span
       const depth=portrait?8.23-row*.345:front?6.6:11.86-.46*row
       const view=depth*tangent
       const scale=view*pedestal

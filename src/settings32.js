@@ -28,7 +28,11 @@ const selectOptions={
 }
 export function readOptions(){
  const s=fresh()
- if(globalThis.matchMedia?.('(pointer:coarse)').matches)Object.assign(s.video,defaults('medium'))
+ const coarse=globalThis.matchMedia?.('(pointer:coarse)').matches
+ const cores=globalThis.navigator?.hardwareConcurrency||8
+ if(coarse)Object.assign(s.video,defaults(cores<=4?'low':'medium'))
+ else if(cores<=4)Object.assign(s.video,defaults('low'))
+ else if(cores<=6)Object.assign(s.video,defaults('medium'))
  try{
   const d=JSON.parse(localStorage.getItem(key))
   if(!d)return s

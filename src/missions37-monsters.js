@@ -25,6 +25,34 @@ export const KINDS={
 }
 export const available=kind=>hasModel(KINDS[kind].model)
 
+// Giant boss-scale real animated 3D monster (replaces boxy robot bosses!)
+export function bossMonster(w,kind,x,z,{name='Overlord',hp=950,scale=2.2,onPhase=null}={}){
+ const u=monster(w,kind,x,z,{yaw:0})
+ if(!u){
+  // Procedural fallback for Node tests only (no DOM/GLB)
+  const g=new T.Group();w.root.add(g)
+  const fb={type:'soldier',team:'enemy',alive:true,hp,maxHp:hp,pos:new V(x,w.floor,z),yaw:0,group:g,id:w.nextId++,
+   flash:0,age:0,armor:null,blastMul:1,radius:1.8,height:5.2,shape:'cyl',w,kind,boss:true,name,phase:1,act:'fight',
+   update(){},onHit(){}}
+  w.units.push(fb);return fb
+ }
+ u.boss=true;u.name=name;u.hp=hp;u.maxHp=hp;u.phase=1
+ u.radius*=scale*.85;u.height*=scale;u.model.scale.setScalar(u.K.scale*scale)
+ u.bossLabel=()=>name+'  —  '+Math.max(0,Math.ceil(u.hp))+' / '+u.maxHp+' HP'
+ const prevHit=u.onHit
+ u.onHit=info=>{
+  prevHit?.(info)
+  const f=u.hp/u.maxHp
+  if(u.phase===1&&f<.65){u.phase=2;u.play('Roar',.12,1.6,true);w.say(name+' enraged!',2.2);onPhase?.(2,u)}
+  else if(u.phase===2&&f<.3){u.phase=3;u.play('Roar',.12,1.8,true);w.say(name+' critical!',2.2);onPhase?.(3,u)}
+ }
+ u.onDeath=()=>{
+  u.play('Die',.12,1,true);u.leapOn=false
+  w.explode(u.pos.clone().add(new V(0,3,0)),16,60,{source:'boss',player:14})
+ }
+ return u
+}
+
 function dealToPlayer(u,w,n,dir){
  const loss=w.hooks.hurt?.(n,dir);if(loss)w.stats.damage+=loss
 }

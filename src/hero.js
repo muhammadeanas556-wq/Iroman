@@ -11,7 +11,7 @@ import {makeAssembly} from './assembly.js';
 import {makeMotion} from './motion.js';
 import {fitTitan} from './titan19.js';
 import {armor25} from './armor25.js';
-import {attachMark85, MARK85_SUIT} from './mark85.js';
+import {attachMark85, isCustomSuit} from './mark85.js';
 
 function armorMaterial() {
   const detail={value:0},finishMap={value:null};
@@ -1709,7 +1709,7 @@ export function createHero(scene) {
     assembly.close();
     armor.set(suit);
     wardrobe.set(suit);
-    mark85.setActive(suit===MARK85_SUIT);
+    mark85.setActive(suit);
     if(suit===20)auxiliary??=fitAuxiliaryJets(limbs);
   }
   function update(dt,state){
@@ -1744,7 +1744,7 @@ export function createHero(scene) {
     if(suit===20)for(const fire of auxiliary)fire(state);
     assembly.update(state.assembly);
     root.updateMatrixWorld(true);
-    if(suit===MARK85_SUIT)mark85.sync(state);
+    if(isCustomSuit(suit))mark85.sync(state);
   }
   update(0,{suit:0});
   const jetTaps=new Set();

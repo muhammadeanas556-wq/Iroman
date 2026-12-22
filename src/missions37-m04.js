@@ -19,7 +19,7 @@ export const factories04={
  objectives:[
   {id:'defenses',kind:'main',text:'Eliminate factory perimeter defenses',max:8},
   {id:'factories',kind:'main',text:'Destroy all 4 Syndicate factories',max:4},
-  {id:'retaliation',kind:'main',text:'Eliminate Syndicate response drones',max:4,hidden:true},
+  {id:'retaliation',kind:'main',text:'Eliminate Syndicate monster response pack',max:4,hidden:true},
   {id:'zero_civ',kind:'side',text:'Keep all 4 civilian transports alive'},
   {id:'clean_order',kind:'side',text:'Clear perimeter defenses before bombing each factory'}
  ],
@@ -39,7 +39,7 @@ export const factories04={
   K2.mountainGround(w,620,620,ox,oz)
   K.road(w,...P(-190,0),...P(190,0),10)
   K.road(w,...P(0,-190),...P(0,190),10)
-  buildCompound(w,'army',{scale:1.75,hideGround:true})
+  buildCompound(w,'army',{scale:1.0})
   const civRoute=[P(-52,-52),P(52,-52),P(52,52),P(-52,52)]
   for(let i=0;i<4;i++){
    const p=civRoute[i]
@@ -70,8 +70,8 @@ export const factories04={
       S.reckless++
       w.say('WARNING! '+name+' fell while defenses were active  /  Syndicate retaliating on civilians!',3.6)
       for(let k=0;k<2;k++){
-       const dr=K.drone(w,ox+x+k*14,26,oz+z,{name:'Retaliation Drone',hp:95,speed:19,targetFn:()=>S.civs.find(c=>c.alive)||null})
-       S.raiders.push(dr)
+       const m=Monsters.monster(w,k?'demon':'gargoyle',ox+x+k*10,oz+z)||K.soldier(w,ox+x+k*10,oz+z)
+       S.raiders.push(m)
       }
      }else{
       w.say(name+' neutralized cleanly  /  Civilians remain safe',2.4)
@@ -111,11 +111,11 @@ export const factories04={
    w.phase='Town defense'
    w.say('Syndicate response drones inbound on Valdoria Town!',3.2)
    const [ox,oz]=[w.origin.x,w.origin.z]
+   const kinds=['demon','gargoyle','brute','cyclops']
    for(let i=0;i<4;i++){
     const a=i*Math.PI/2
-    S.raiders.push(K.drone(w,ox+Math.cos(a)*115,30,oz+Math.sin(a)*115,{
-     name:'Syndicate Drone '+(i+1),hp:105,speed:18,targetFn:()=>S.civs.find(c=>c.alive)||null
-    }))
+    const m=Monsters.monster(w,kinds[i],ox+Math.cos(a)*85,oz+Math.sin(a)*85)||K.soldier(w,ox+Math.cos(a)*85,oz+Math.sin(a)*85)
+    S.raiders.push(m)
    }
   }
   if(S.raiderWave){

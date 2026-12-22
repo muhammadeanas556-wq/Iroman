@@ -35,10 +35,10 @@ export const destroyer08={
   w.s=S
   w.bounds={x0:ox-300,x1:ox+300,z0:oz-300,z1:oz+280}
 
-  // Real 3D Naval Dockyard surrounded by frozen Arctic sea
+  // Real 3D Naval Dockyard grounded 1:1 (offsetY: -12.0 via COMPOUND_OFFSETS -> zero floating!)
   K2.snowGround(w,720,720,ox,oz)
   K2.waterPlane(w,260,660,ox,oz,0x103852)
-  buildCompound(w,'dockyard',{scale:1.8,offsetY:-1.8})
+  buildCompound(w,'dockyard',{scale:1.0})
 
   // Four enemy coastal bases with Energy-Field Jammer Generators
   const basePos=[
