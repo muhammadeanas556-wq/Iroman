@@ -3,6 +3,16 @@ import {missionHud} from './missions37-hud.js'
 import {escape01} from './missions37-m01.js'
 import {firstFlight02} from './missions37-m02.js'
 import {arsenal03} from './missions37-m03.js'
+import {factories04} from './missions37-m04.js'
+import {compound05} from './missions37-m05.js'
+import {fortress06} from './missions37-m06.js'
+import {arctic07} from './missions37-m07.js'
+import {destroyer08} from './missions37-m08.js'
+import {defense09} from './missions37-m09.js'
+import {rescue10} from './missions37-m10.js'
+import {island11} from './missions37-m11.js'
+import {tether12} from './missions37-m12.js'
+import {doom13} from './missions37-m13.js'
 import {loadMissionAssets} from './missions37-assets.js'
 const V=T.Vector3
 const {sin,cos,atan2,hypot,min,max,abs,sqrt,random}=Math
@@ -11,7 +21,7 @@ const UP=new V(0,1,0)
 
 // Add new missions here. Each entry is a self-contained definition; the world,
 // objective tracking, HUD, persistence and transitions are shared.
-export const registry=[escape01,firstFlight02,arsenal03]
+export const registry=[escape01,firstFlight02,arsenal03,factories04,compound05,fortress06,arctic07,destroyer08,defense09,rescue10,island11,tether12,doom13]
 
 const KEY='aegis.missions37'
 function loadProgress(){
@@ -179,11 +189,11 @@ export function makeMissions(scene,hooks){
  function kill(u,info){
   u.alive=false;u.hp=0;u.deadAge=0
   if(u.team!=='ally'){
-   if(u.type==='soldier'||u.type==='drone'||u.type==='turret'){
+   if(u.type==='soldier'||u.type==='drone'||u.type==='turret'||u.type==='battlesuit'||u.type==='dragon'){
     w.stats.kills++
     if(info?.blastId)blasts.set(info.blastId,(blasts.get(info.blastId)||0)+1)
-   }else if(u.type==='apc'||u.type==='convoy'||u.type==='gunship')w.stats.vehicles++
-   else if(u.type==='depot')w.stats.depots++
+   }else if(u.type==='apc'||u.type==='convoy'||u.type==='gunship'||u.type==='jet'||u.type==='submarine'||u.type==='fortress')w.stats.vehicles++
+   else if(u.type==='depot'||u.type==='factory'||u.type==='silo'||u.type==='reactor'||u.type==='jammer')w.stats.depots++
   }
   u.onDeath?.(info)
   def?.onKill?.(w,u,info)
@@ -194,7 +204,7 @@ export function makeMissions(scene,hooks){
   const a=amount*k*(info.blast&&!u.armor?u.blastMul:info.blast&&u.armor?u.blastMul:1)
   u.hp-=a;u.flash=1
   if(info.point&&hooks.fx&&!info.blast){hooks.fx.flash(info.point,k<.5?0x9ab0c0:0xffb060,k<.5?.8:1.1,.06)}
-  if(k<.45&&info.point&&u.boss&&w.time-(u.deflectT||-9)>2.5){u.deflectT=w.time;w.say('Armor deflects  /  Flank the tank',1.2)}
+  if(k<.45&&info.point&&u.boss&&u.type==='tank'&&w.time-(u.deflectT||-9)>2.5){u.deflectT=w.time;w.say('Armor deflects  /  Flank the tank',1.2)}
   if(u.hp>0)u.onHit?.(info)
   else kill(u,info)
   return a
@@ -265,7 +275,7 @@ export function makeMissions(scene,hooks){
    const mesh=o.shell?new T.Mesh(new T.SphereGeometry(.38,10,8),boltMat(o.color)):new T.Mesh(new T.BoxGeometry(.07,.07,1.3),boltMat(o.color))
    b={mesh,live:false,shell:!!o.shell,from:new V(),pos:new V(),vel:new V()};bolts.push(b);root.add(mesh)
   }
-  b.mesh.material.color.setHex(o.color);b.live=true;b.age=0;b.life=o.life||2.2;b.dmg=o.dmg;b.owner=o.owner;b.blast=o.blast;b.team=o.team||o.owner?.team||'enemy'
+  b.mesh.material.color.setHex(o.color);b.live=true;b.age=0;b.life=o.life||2.2;b.dmg=o.dmg;b.owner=o.owner;b.blast=o.blast;b.source=o.source||null;b.team=o.team||o.owner?.team||'enemy'
   b.pos.copy(origin);b.vel.copy(dir).multiplyScalar(o.speed)
   b.mesh.visible=true;b.mesh.position.copy(origin)
   return b
@@ -295,17 +305,18 @@ export function makeMissions(scene,hooks){
    const hitPlayer=near<(b.shell?1.5:.62)&&!(hit&&hit.t<.01)
    if(hitPlayer){
     b.live=false;b.mesh.visible=false
-    if(b.shell)w.explode(chestV.clone(),b.blast.r,b.blast.dmg,{source:'shell',player:b.blast.player})
+    const sh=w.s?.shieldT>0?.28:1
+    if(b.shell)w.explode(chestV.clone(),b.blast.r,b.blast.dmg,{source:'shell',player:Math.round((b.blast.player??18)*sh)})
     else{
-     const loss=hooks.hurt?.(b.dmg,dir);if(loss)w.stats.damage+=loss
-     hooks.fx?.flash(chestV,0xff5421,1,.08)
+     const loss=hooks.hurt?.(Math.max(1,Math.round(b.dmg*sh)),dir);if(loss)w.stats.damage+=loss
+     hooks.fx?.flash(chestV,w.s?.shieldT>0?0x4cf0ff:0xff5421,1,.08)
     }
     continue
    }
    if(hit){
     const p=a.clone().addScaledVector(dir,t)
     b.live=false;b.mesh.visible=false
-    if(b.shell)w.explode(p,b.blast.r,b.blast.dmg,{source:b.team==='ally'?'ally':'shell',player:b.team==='ally'?0:b.blast.player})
+    if(b.shell)w.explode(p,b.blast.r,b.blast.dmg,{source:b.source||(b.team==='ally'?'ally':'shell'),player:b.team==='ally'?0:b.blast.player})
     else{
      if(hitUnit&&hitUnit.alive&&hitUnit.team!==b.team)w.hurtUnit(hitUnit,b.dmg,{point:p,dir,source:b.team})
      hooks.fx?.hit?.(p,hit.n,.25)
@@ -466,7 +477,7 @@ export function makeMissions(scene,hooks){
    hud.paint({
     dt,time:w.time,phaseLabel:w.phase,objectives:w.objectives,prompt:state==='intro'?null:w.prompt,introSeconds:def.introSeconds,
     alert:state==='active'&&lvl?{level:lvl,text:lvl===2?'ENGAGED':'SUSPICIOUS'}:null,
-    boss:b?{name:b.name,hp:b.hp/b.maxHp,phase:b.phase,hint:b.hint?.(w)||def.bossHint?.(w,b)||''}:null,
+    boss:b?{name:b.bossLabel?b.bossLabel():b.name,hp:b.hp/b.maxHp,phase:b.phase,hint:b.hint?.(w)||def.bossHint?.(w,b)||''}:null,
     marks:w.marks,eye:new V(player.x,player.y+1.6,player.z)
    })
   }
@@ -481,8 +492,13 @@ export function makeMissions(scene,hooks){
    best:progress.best[m.id]?'Best '+Math.floor(progress.best[m.id].time/60)+':'+String(Math.floor(progress.best[m.id].time%60)).padStart(2,'0'):''})),
    id=>hooks.launch?.(id))
  }
+ function unlockAll(){
+  progress.unlocked=max(progress.unlocked,registry.length)
+  saveProgress(progress)
+  if(hud?.open)openSelect()
+ }
  return {
-  start,update,clear,ray,target,openSelect,progress,ready,
+  start,update,clear,ray,target,openSelect,unlockAll,progress,ready,
   get assetsReady(){return assetsOk},
   damage:(p,r,d,contact,sustained)=>strike(p,r,d,contact,sustained),
   get active(){return state!=='idle'},

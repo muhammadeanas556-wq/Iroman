@@ -24,7 +24,7 @@
 #ms37 .ms-prompt{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);padding:10px 22px;background:rgba(7,11,15,.78);border:1px solid rgba(255,118,37,.5);font-size:15px;letter-spacing:.08em;text-align:center;max-width:88vw}
 #ms37 .ms-alert{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:5px 16px;font-size:12px;letter-spacing:.3em;font-weight:800;background:rgba(7,11,15,.7);border:1px solid #ffc04a;color:#ffc04a}
 #ms37 .ms-alert[data-level="2"]{border-color:#ff4a3a;color:#ff4a3a;animation:ms-pulse .8s infinite}
-#ms37 .ms-boss{position:absolute;left:24px;top:92px;width:min(360px,44vw);text-align:left}
+#ms37 .ms-boss{position:absolute;left:24px;top:92px;width:min(380px,46vw);text-align:left;padding:10px 14px;background:rgba(7,11,15,.8);border:1px solid rgba(255,118,37,.42);border-left:3px solid #ff7625;z-index:3}
 #ms37 .ms-boss span{font-size:12px;letter-spacing:.3em;text-transform:uppercase;font-weight:800;color:#ff9a5a}
 #ms37 .ms-boss i{display:block;height:9px;margin:5px 0;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25)}
 #ms37 .ms-boss u{display:block;height:100%;background:linear-gradient(90deg,#ff4a3a,#ff9a3a);transition:width .12s linear}

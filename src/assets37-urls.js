@@ -6,4 +6,5 @@ import gargoyle from './assets37/gargoyle.glb'
 import lurker from './assets37/deep-lurker.glb'
 import brute from './assets37/lava-brute.glb'
 import prison from './assets37/prison-compound.glb'
-export default {demon,cyclops,gargoyle,lurker,brute,prison}
+import doom from './assets37/doom.glb'
+export default {demon,cyclops,gargoyle,lurker,brute,prison,doom}

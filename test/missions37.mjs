@@ -10,7 +10,7 @@ const m=makeMissions(scene,hooks),w=m.world
 const run=(sec,pl,dt=1/30)=>{for(let t=0;t<sec;t+=dt)m.update(dt,pl)}
 const finite=()=>{for(const u of w.units){assert.ok(Number.isFinite(u.pos.x+u.pos.y+u.pos.z),u.type+' position')}}
 
-assert.equal(registry.length,3);assert.equal(m.active,false)
+assert.equal(registry.length,13);assert.equal(m.active,false)
 const spawn=m.start('escape')
 assert.ok(spawn&&m.active&&m.fighting)
 const pl=spawn.pos.clone()
@@ -88,7 +88,7 @@ let d1=false,d2=false
 for(let t=0;t<180&&!(shells>=2&&phase.has(2)&&seen.has('aim')&&seen.has('rev')&&seen.has('charge')&&seen.has('stun'));t+=1/30){
  m.update(1/30,P2);seen.add(tank.act);phase.add(tank.phase)
  if(t>10&&!d1&&(d1=true))w.hurtUnit(tank,220,{point:new V(tank.pos.x-sin(tank.yaw)*4,tank.pos.y+2.4,tank.pos.z-cos(tank.yaw)*4)})
- if(t>25&&!d2&&(d2=true))w.hurtUnit(tank,220,{point:new V(tank.pos.x-sin(tank.yaw)*4,tank.pos.y+2.4,tank.pos.z-cos(tank.yaw)*4)})
+ if(t>25&&!d2&&(d2=true))w.hurtUnit(tank,110,{point:new V(tank.pos.x-sin(tank.yaw)*4,tank.pos.y+2.4,tank.pos.z-cos(tank.yaw)*4)})
 }
 function sin(a){return Math.sin(a)}function cos(a){return Math.cos(a)}
 console.log('tank acts',[...seen].join(','),'phases',[...phase].join(','),'shells',shells,'hits on player',hits.length-hp0)
@@ -203,3 +203,179 @@ run(.1,p3)
 assert.equal(m.state,'failed','losing both allied pilots fails mission 3')
 m.clear();assert.equal(m.active,false)
 console.log('PASS missions37 mission 3')
+
+// ---- Mission 4: Syndicate Factories ---------------------------------------------------
+{
+ const sp=m.start('factories',{quick:true});assert.ok(sp&&m.id==='factories')
+ const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
+ assert.equal(w.s.factories.length,4);assert.equal(w.s.civs.length,4)
+ // Clear perimeter defenses first so clean_order bonus earns!
+ for(const d of w.s.defenses)w.hurtUnit(d,9999,{})
+ for(const f of w.s.factories)w.hurtUnit(f,9999,{})
+ run(.3,p);assert.equal(w.s.raiderWave,true)
+ for(const r of w.s.raiders)w.hurtUnit(r,9999,{})
+ run(.2,p);assert.equal(m.state,'complete','mission 4 completes')
+ assert.ok(st().objectives.find(o=>o.id==='clean_order').done,'clean order bonus')
+ assert.ok(st().objectives.find(o=>o.id==='zero_civ').done,'zero civilian loss bonus')
+ // Verify reckless factory bombing spawns retaliation drones
+ m.start('factories',{quick:true});run(3.2,p)
+ w.hurtUnit(w.s.factories[0],9999,{});run(.2,p)
+ assert.equal(w.s.reckless,1,'reckless factory destruction triggers retaliation')
+ console.log('PASS missions37 mission 4')
+}
+
+// ---- Mission 5: Fortress Compound -----------------------------------------------------
+{
+ const sp=m.start('compound',{quick:true});assert.ok(sp&&m.id==='compound')
+ const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
+ assert.equal(w.s.perimeter.length,10);assert.equal(w.s.silos.length,3)
+ for(const d of w.s.perimeter)w.hurtUnit(d,9999,{})
+ for(const s of w.s.silos)w.hurtUnit(s,9999,{})
+ for(const b of w.s.suits)w.hurtUnit(b,9999,{})
+ run(.2,p);assert.equal(w.s.reactorOpen,true,'reactor opens after silos')
+ w.hurtUnit(w.s.reactor,9999,{});run(.2,p)
+ assert.equal(m.state,'complete','mission 5 completes')
+ console.log('PASS missions37 mission 5')
+}
+
+// ---- Mission 6: Flying Fortress -------------------------------------------------------
+{
+ const sp=m.start('flying-fortress',{quick:true});assert.ok(sp&&m.id==='flying-fortress')
+ const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
+ const z0=w.s.fort.pos.z;run(1,p);assert.ok(w.s.fort.pos.z>z0,'fortress moves forward')
+ for(const e of w.s.escorts)w.hurtUnit(e,9999,{})
+ for(const wp of w.s.fort.weakPoints)w.hurtUnit(wp,9999,{})
+ run(.2,p);assert.equal(st().objectives.find(o=>o.id==='weakpoints').done,true)
+ w.hurtUnit(w.s.fort,9999,{});run(.2,p)
+ assert.equal(m.state,'complete','mission 6 completes')
+ console.log('PASS missions37 mission 6')
+}
+
+// ---- Mission 7: Arctic Battle ---------------------------------------------------------
+{
+ const sp=m.start('arctic-battle',{quick:true});assert.ok(sp&&m.id==='arctic-battle')
+ const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
+ assert.equal(w.s.cannon.shielded,true)
+ for(const a of w.s.aa)w.hurtUnit(a,9999,{})
+ for(const r of w.s.reactors)w.hurtUnit(r,9999,{})
+ run(.2,p);assert.equal(w.s.cannon.shielded,false,'cannon unshielded')
+ w.hurtUnit(w.s.cannon,9999,{});run(.2,p)
+ assert.ok(w.boss&&w.boss.name==='Cobalt Titan','cobalt titan spawns')
+ w.hurtUnit(w.boss,9999,{});run(.2,p)
+ assert.equal(m.state,'complete','mission 7 completes')
+ console.log('PASS missions37 mission 7')
+}
+
+// ---- Mission 8: Lost Destroyer --------------------------------------------------------
+{
+ const sp=m.start('lost-destroyer',{quick:true});assert.ok(sp&&m.id==='lost-destroyer')
+ const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
+ for(const j of w.s.jammers)w.hurtUnit(j,9999,{})
+ for(const t of w.s.turrets)w.hurtUnit(t,9999,{})
+ run(.2,p);assert.ok(w.boss&&w.boss.type==='submarine','leviathan submarine spawns')
+ w.hurtUnit(w.boss,9999,{});run(.2,p)
+ assert.equal(m.state,'complete','mission 8 completes')
+ console.log('PASS missions37 mission 8')
+}
+
+// ---- Mission 9: On Defense ------------------------------------------------------------
+{
+ const sp=m.start('on-defense',{quick:true});assert.ok(sp&&m.id==='on-defense')
+ const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
+ assert.equal(w.s.stations.length,4)
+ for(const u of w.s.support)w.hurtUnit(u,9999,{})
+ w.hurtUnit(w.boss,9999,{});run(.2,p)
+ assert.equal(m.state,'complete','mission 9 completes')
+ assert.ok(st().objectives.find(o=>o.id==='grid_intact').done,'all 4 substations intact')
+ console.log('PASS missions37 mission 9')
+}
+
+// ---- Mission 10: Reactor Siege --------------------------------------------------------
+{
+ const sp=m.start('reactor-siege',{quick:true});assert.ok(sp&&m.id==='reactor-siege')
+ const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
+ // Fly through a Tesla Shield Gate -> activates shieldT
+ p.copy(w.s.gates[0].pos);run(.1,p)
+ assert.ok(w.s.shieldT>10,'tesla shield activated')
+ assert.ok(st().objectives.find(o=>o.id==='tesla_use').done)
+ w.hurtUnit(w.s.lockPod,9999,{})
+ for(const u of w.s.wave1)w.hurtUnit(u,9999,{})
+ run(.2,p);assert.equal(w.s.wave2On,true)
+ for(const u of w.s.wave2)w.hurtUnit(u,9999,{})
+ run(.2,p);assert.equal(w.s.wave3On,true);assert.ok(w.boss)
+ w.hurtUnit(w.boss,9999,{});run(.2,p)
+ assert.equal(m.state,'complete','mission 10 completes')
+ console.log('PASS missions37 mission 10')
+}
+
+// ---- Mission 11: Island Attack --------------------------------------------------------
+{
+ const sp=m.start('island-attack',{quick:true});assert.ok(sp&&m.id==='island-attack')
+ const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
+ for(const c of w.s.couplings)w.hurtUnit(c,9999,{})
+ for(const j of w.s.jets)w.hurtUnit(j,9999,{})
+ run(.2,p);assert.equal(w.s.cannon.shielded,false);assert.ok(w.boss&&w.boss.name==='Commander Vane')
+ // Test Commander Vane friendly-fire bonus on cannon
+ w.hurtUnit(w.s.cannon,100,{source:'commander_beam'})
+ assert.ok(st().objectives.find(o=>o.id==='bait_shot').done,'commander beam bait bonus')
+ w.hurtUnit(w.s.cannon,9999,{});w.hurtUnit(w.boss,9999,{});run(.2,p)
+ assert.equal(m.state,'complete','mission 11 completes')
+ console.log('PASS missions37 mission 11')
+}
+
+// ---- Mission 12: Space Tether ---------------------------------------------------------
+{
+ const sp=m.start('space-tether',{quick:true});assert.ok(sp&&m.id==='space-tether')
+ const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
+ for(const c of w.s.collectors)w.hurtUnit(c,9999,{})
+ run(.2,p);assert.equal(w.s.stage,2)
+ for(const f of w.s.controls)w.hurtUnit(f,9999,{})
+ run(.2,p);assert.equal(w.s.stage,3);assert.equal(w.s.spireTimerOn,true)
+ for(const cp of w.s.couplings)w.hurtUnit(cp,9999,{})
+ run(.2,p);assert.equal(m.state,'complete','mission 12 completes')
+ console.log('PASS missions37 mission 12')
+}
+
+// ---- Mission 13: Victor Von Doom (200 HP, Dragon & Doombots) --------------------------
+{
+ const sp=m.start('showdown',{quick:true});assert.ok(sp&&m.id==='showdown')
+ const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
+ const doom=w.boss
+ assert.ok(doom&&doom.name==='VICTOR VON DOOM','victor von doom boss present')
+ assert.equal(doom.maxHp,200,'victor von doom has exact 200 HP')
+ assert.ok(w.s.dragon&&w.s.dragon.alive,'doomfire dragon present')
+ assert.equal(w.s.vanguard.length,6,'6 vanguard doombots/drones present')
+ // Verify mystic armor makes 200 HP genuinely tough & triggers Phase 2 & 3 summons!
+ const hp0=doom.hp
+ w.hurtUnit(doom,100,{})
+ assert.ok(hp0-doom.hp<25,'mystic armor mitigates raw damage ('+(hp0-doom.hp)+')')
+ // Push Doom to Phase 2 (<66% HP) -> raises Aura of Haazareth + summons reinforcements
+ w.hurtUnit(doom,600,{});run(.2,p)
+ assert.equal(doom.phase,2,'doom enters phase 2')
+ assert.equal(doom.shieldOn,true,'aura of haazareth force field raised')
+ assert.equal(w.s.summons.length,2,'phase 2 summons drones')
+ // Shield mitigates damage heavily (0.03x)
+ const shHp=doom.hp;w.hurtUnit(doom,100,{});assert.ok(shHp-doom.hp<5,'mystic force field absorbs strike')
+ // Push Doom to Phase 3 (<34% HP) -> summons Phase 3 elite Doombots
+ doom.shieldOn=false;w.hurtUnit(doom,600,{});run(.2,p)
+ assert.equal(doom.phase,3,'doom enters phase 3')
+ assert.equal(w.s.summons.length,4,'phase 3 summons elite doombots')
+ // Exercise Doom AI & Dragon AI for several seconds
+ run(8,p);finite()
+ // Defeat vanguard, dragon, summons, and Victor Von Doom!
+ for(const u of w.s.vanguard)w.hurtUnit(u,9999,{})
+ for(const u of w.s.summons)w.hurtUnit(u,9999,{})
+ w.hurtUnit(w.s.dragon,9999,{})
+ doom.shieldOn=false;w.hurtUnit(doom,99999,{})
+ run(.2,p)
+ assert.equal(m.state,'complete','mission 13 completes')
+ assert.ok(st().objectives.find(o=>o.id==='summons').done,'summons bonus')
+ console.log('PASS missions37 mission 13 (Victor Von Doom 200 HP)')
+}
+
+// ---- Unlock All helper (used by secret cheat code) ------------------------------------
+m.progress.unlocked=1
+m.unlockAll()
+assert.equal(m.progress.unlocked,13,'unlockAll unlocks all 13 missions')
+m.clear();assert.equal(m.active,false)
+console.log('PASS missions37 all 13 missions + unlockAll')

@@ -573,8 +573,22 @@ async function launch(){
  document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&mode==='play'&&!actions.dead)pause()})
  addEventListener('blur',()=>{clearKeys();pause()})
  addEventListener('contextmenu',e=>e.preventDefault())
+ let cheatBuf=''
  addEventListener('keydown',e=>{
    let k=e.code
+   if(mode==='home'||missions?.selecting){
+     if(e.key&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key===e.key.toLowerCase()){
+       cheatBuf=(cheatBuf+e.key).slice(-12)
+       if(cheatBuf.endsWith('mrnobody12')){
+         cheatBuf='';missions?.unlockAll?.();sound.click()
+         if(missions?.selecting)return
+       }
+     }
+     if(missions?.selecting){
+       if(k==='Escape'){e.preventDefault();document.querySelector('#ms37 .ms-close')?.click()}
+       return
+     }
+   }
    if(options.visible){if(k==='Escape'){e.preventDefault();options.close()}return}
    if(k==='Comma'&&!stats.open&&!by('guide').open&&!e.repeat&&!e.ctrlKey&&!e.metaKey){
      e.preventDefault();options.open();return
