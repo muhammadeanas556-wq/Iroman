@@ -731,3 +731,417 @@ function fireShell(u,w){
  w.hooks.sound?.combat('hostile')
  u.locked=false;u.glow.visible=false
 }
+
+// ---- Urban & Canyon Scenery (Missions 2 & 3) -----------------------------------------
+const torusCache=new Map()
+const torusGeo=(r,t)=>{const k=r+'|'+t;let g=torusCache.get(k);if(!g)torusCache.set(k,g=new T.TorusGeometry(r,t,10,36));return g}
+
+export function cityGround(w,sx,sz,cx=0,cz=0){
+ const m=new T.Mesh(unitBox,triMat('urbanGround',0x8d9299,'asphalt',{scale:.09,rough:.92,metal:.05}))
+ m.scale.set(sx,40,sz);m.position.set(cx,w.floor-20,cz);m.receiveShadow=true;w.root.add(m)
+ w.addSolid(cx-sx/2,w.floor-40,cz-sz/2,cx+sx/2,w.floor,cz+sz/2,{walk:false,mesh:m,ground:true})
+ return m
+}
+
+export function skyline(w,x,z,sx,sz,h,{accent=0x4cc9ff,tone=0x2a3542}={}){
+ const g=new T.Group();w.root.add(g)
+ const shell=mat('sky_'+tone,tone,.42,.62)
+ const win=mat('win_'+accent,0x1d2b38,.2,.75,{emissive:accent,emissiveIntensity:.28})
+ B(shell,sx,h,sz,x,w.floor+h/2,z,g)
+ const bands=max(2,Math.floor(h/9))
+ for(let i=0;i<bands;i++){
+  const y=w.floor+5+i*(h-8)/bands
+  B(win,sx+.2,2.2,sz+.2,x,y,z,g)
+ }
+ B(palette.steel(),sx+.6,.5,sz+.6,x,w.floor+h+.25,z,g)
+ w.addSolid(x-sx/2,w.floor,z-sz/2,x+sx/2,w.floor+h+.5,z+sz/2,{walk:true,mesh:g})
+ return g
+}
+
+export function canyonWall(w,x0,z0,x1,z1,{h=34,th=18}={}){
+ const cx=(x0+x1)/2,cz=(z0+z1)/2,lx=abs(x1-x0)+th,lz=abs(z1-z0)+th
+ const m=triMat('redrock',0xaa6644,'sand',{scale:.09,rough:.98,metal:0})
+ const cap=triMat('redcap',0xc27b52,'sand',{scale:.12,rough:.98,metal:0})
+ const g=new T.Group();w.root.add(g)
+ B(m,lx,h,lz,cx,w.floor+h/2,cz,g)
+ B(cap,lx*.86,h*.28,lz*.86,cx,w.floor+h+h*.14,cz,g)
+ w.addSolid(cx-lx/2,w.floor,cz-lz/2,cx+lx/2,w.floor+h*1.28,cz+lz/2,{walk:true,mesh:g})
+ return g
+}
+
+export function bridge(w,x,z,sx,sz,h=10){
+ const g=new T.Group();w.root.add(g)
+ B(palette.conc(),sx,1.2,sz,x,w.floor+h,z,g)
+ B(palette.steel(),sx,.9,.5,x,w.floor+h+1.05,z-sz/2+.25,g)
+ B(palette.steel(),sx,.9,.5,x,w.floor+h+1.05,z+sz/2-.25,g)
+ for(const px of [-sx*.38,0,sx*.38])for(const pz of [-sz*.36,sz*.36])B(palette.conc(),2.2,h,2.2,x+px,w.floor+h/2,z+pz,g)
+ w.addSolid(x-sx/2,w.floor+h-.6,z-sz/2,x+sx/2,w.floor+h+.6,z+sz/2,{walk:true,mesh:g})
+ return g
+}
+
+// ---- Aerial navigation ring ----------------------------------------------------------
+export function ring(w,x,y,z,{r=9,yaw=0,color=0x5cf0ff}={}){
+ const g=new T.Group();g.position.set(x,w.floor+y,z);g.rotation.y=yaw;w.root.add(g)
+ const mOuter=new T.MeshBasicMaterial({color,transparent:true,opacity:.85,toneMapped:false})
+ const mInner=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.22,side:T.DoubleSide,depthWrite:false,toneMapped:false})
+ const tor=new T.Mesh(torusGeo(r,.42),mOuter);g.add(tor)
+ const disc=new T.Mesh(new T.CircleGeometry(r-.4,28),mInner);g.add(disc)
+ const item={
+  pos:new V(x,w.floor+y,z),r,group:g,passed:false,active:false,
+  setActive(on){
+   this.active=on;g.visible=!this.passed
+   mOuter.color.setHex(on?0x5cf0ff:0xffa040)
+   mOuter.opacity=on?.92:.28;mInner.opacity=on?.22:.04
+  },
+  pass(){
+   this.passed=true;this.active=false;g.visible=false
+   w.hooks.fx?.flash(this.pos,0x5cf0ff,6,.18);w.hooks.sound?.click?.()
+  }
+ }
+ w.effects.push({group:g,update(dt,t){
+  if(!g.visible)return
+  const sc=item.active?1+.05*sin(t*5):1
+  tor.scale.setScalar(sc);tor.rotation.z+=dt*(item.active?1.4:.3)
+ }})
+ item.setActive(false)
+ return item
+}
+
+// ---- Protectable HQ tower (allied structure) -----------------------------------------
+export function hqStructure(w,x,z,{name='Aegis Spire HQ',hp=1200,sx=24,sz=24,h=46}={}){
+ const u=base(w,'hq',{w,team:'ally',hp,maxHp:hp,radius:max(sx,sz)*.6,height:h,shape:'box',name,blocks:true,blastMul:.65})
+ place(u,x,z,0)
+ const coreMat=new T.MeshStandardMaterial({color:0x2b3e52,roughness:.32,metalness:.72})
+ const glowMat2=new T.MeshStandardMaterial({color:0x1b3044,emissive:0x4ce8ff,emissiveIntensity:1.1,roughness:.2,metalness:.5})
+ B(coreMat,sx,h,sz,0,h/2,0,u.group)
+ for(let i=0;i<5;i++)B(glowMat2,sx+.4,1.2,sz+.4,0,7+i*8,0,u.group)
+ B(palette.steel(),sx*.65,5,sz*.65,0,h+2.5,0,u.group)
+ C(glowMat2,.6,14,0,h+11,0,u.group)
+ u.min=new V(x-sx/2,w.floor,z-sz/2);u.max=new V(x+sx/2,w.floor+h,z+sz/2)
+ u.solid=w.addSolid(u.min.x,w.floor,u.min.z,u.max.x,u.max.y,u.max.z,{walk:true,owner:u})
+ u.glowMat=glowMat2
+ u.onHit=()=>{
+  if(w.time-(u.warnT||-9)>4){u.warnT=w.time;w.say(name+' taking fire  /  '+Math.max(0,Math.round(100*u.hp/u.maxHp))+'% integrity',2)}
+ }
+ u.update=dt=>{
+  if(!u.alive)return
+  const f=u.hp/u.maxHp
+  glowMat2.emissive.setHex(f<.35?0xff4a2a:f<.7?0xffb84a:0x4ce8ff)
+  glowMat2.emissiveIntensity=.8+.4*sin(w.time*4)+(u.flash||0)*2
+  u.flash=max(0,u.flash-dt*5)
+  if(f<.5&&!u.smokeA){u.smokeA=blaze(w,new V(x+sx*.3,w.floor+h*.5,z+sz*.3),{size:1.3})}
+ }
+ u.onDeath=()=>{
+  w.explode(new V(x,w.floor+16,z),24,0,{source:'hq',player:0})
+  blaze(w,new V(x,w.floor+8,z),{size:2.4})
+ }
+ return u
+}
+
+// ---- Civilian transport vehicle (allied) ---------------------------------------------
+export function civilianCar(w,x,z,{route=null,speed=6.5,hp=90,yaw=0,name='Civilian transport'}={}){
+ const u=base(w,'civilian',{w,team:'ally',hp,maxHp:hp,radius:2.2,height:1.9,blocks:true,blastMul:.7,name,route,leg:0,speed})
+ place(u,x,z,yaw)
+ const paint=mat('civ_'+u.id,[0xd8dfe6,0x4a7ea8,0xd6c39a][u.id%3],.38,.45)
+ B(paint,2.1,.85,4.8,0,.8,0,u.group);B(paint,1.9,.65,2.5,0,1.48,-.2,u.group)
+ B(palette.glass(),1.92,.45,2.3,0,1.46,-.15,u.group)
+ B(mat('hl',0xffffff,.2,0,{emissive:0xfff2cc,emissiveIntensity:1.5}),1.6,.18,.1,0,.78,2.42,u.group)
+ B(palette.lamp(),1.6,.16,.1,0,.78,-2.42,u.group)
+ for(const s of [-1,1])for(const z0 of [-1.45,1.45])C(palette.dark(),.36,.24,s*1.05,.36,z0,u.group).rotation.z=PI/2
+ u.update=dt=>{
+  if(!u.alive)return
+  u.age+=dt
+  if(w.dormant)return
+  if(u.route&&u.route.length){
+   const p=u.route[u.leg%u.route.length],dx=p[0]-u.pos.x,dz=p[1]-u.pos.z,d=hypot(dx,dz)
+   if(d<3)u.leg=(u.leg+1)%u.route.length
+   const h=atan2(dx,dz)
+   u.yaw=turn(u.yaw,h,dt*2.4)
+   u.pos.x+=sin(u.yaw)*u.speed*dt;u.pos.z+=cos(u.yaw)*u.speed*dt
+  }
+  u.pos.y=w.floor;u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
+ }
+ u.onDeath=()=>{
+  w.explode(new V(u.pos.x,u.pos.y+1,u.pos.z),7,0,{source:'civ',player:0})
+  burnOut(u,w,u.group);blaze(w,new V(u.pos.x,w.floor+.6,u.pos.z),{size:.9})
+ }
+ return u
+}
+
+// ---- Anti-aircraft / defensive turret ------------------------------------------------
+export function turret(w,x,y,z,{name='AA turret',hp=160,range=125,aa=true,fireRate=.14,dmg=6}={}){
+ const u=base(w,'turret',{w,hp,maxHp:hp,radius:2.2,height:3.2,blocks:true,targetable:true,blastMul:1,name,
+  range,aa,fireRate,dmg,rest:rnd(.8,1.8),burst:0,fireT:0})
+ u.pos.set(x,w.floor+y,z);u.group.position.copy(u.pos)
+ B(palette.conc(),3.6,1.2,3.6,0,.6,0,u.group)
+ const head=new T.Group();head.position.set(0,1.5,0);u.group.add(head);u.head=head
+ B(palette.olive(),2.1,1.1,2.4,0,.45,0,head)
+ B(palette.red(),1.2,.25,.15,0,.7,1.22,head)
+ for(const sx of [-.45,.45])C(palette.steel(),.13,3.2,sx,.55,1.8,head).rotation.x=PI/2
+ const tip=S(palette.lamp(),.24,0,.55,3.4,head);u.tip=tip
+ u.update=dt=>{
+  if(!u.alive)return
+  u.age+=dt;u.flash=max(0,u.flash-dt*5)
+  if(w.dormant)return
+  // Choose nearest aerial ally if AA, otherwise player.
+  let tgt=w.chest(),tgtUnit=null,bestD=u.pos.distanceTo(tgt)
+  if(u.aa){
+   for(const a of w.units){
+    if(!a.alive||a.team!=='ally'||a.type!=='ally')continue
+    const d=u.pos.distanceTo(a.pos)
+    if(d<u.range&&d<bestD*1.15){bestD=d;tgt=a.pos.clone().add(new V(0,1,0));tgtUnit=a}
+   }
+  }
+  const dx=tgt.x-u.pos.x,dz=tgt.z-u.pos.z,dy=tgt.y-(u.pos.y+2)
+  const h=atan2(dx,dz)
+  u.yaw=turn(u.yaw,h,dt*2.4);head.rotation.y=u.yaw
+  const dist=hypot(dx,dy,dz)
+  if(dist<u.range){
+   if(u.burst>0){
+    u.fireT-=dt
+    if(u.fireT<=0){
+     u.burst--;u.fireT=u.fireRate
+     const o=new V(u.pos.x+sin(u.yaw)*2.8,u.pos.y+2.1,u.pos.z+cos(u.yaw)*2.8)
+     const dir=tgt.clone().sub(o).normalize()
+     const sp=.035;dir.x+=rnd(-sp,sp);dir.y+=rnd(-sp,sp);dir.z+=rnd(-sp,sp);dir.normalize()
+     w.fireBolt(o,dir,{speed:84,dmg:u.dmg,owner:u,color:0xff763a,life:u.range/84+.3})
+     w.hooks.fx?.flash(o,0xff9640,1.4,.05);w.hooks.sound?.combat('hostile')
+     if(u.burst<=0)u.rest=rnd(1.5,2.4)
+    }
+   }else{u.rest-=dt;if(u.rest<=0){u.burst=4;u.fireT=.2}}
+  }
+ }
+ u.onDeath=()=>{
+  w.explode(new V(u.pos.x,u.pos.y+1.4,u.pos.z),10,45,{source:'turret',player:18})
+  burnOut(u,w,u.group);blaze(w,new V(u.pos.x,u.pos.y+1,u.pos.z),{size:1})
+ }
+ return u
+}
+
+// ---- Hunter drone (flying unit) ------------------------------------------------------
+export function drone(w,x,y,z,{name='Hunter drone',hp=95,targetFn=null,speed=16}={}){
+ const u=base(w,'drone',{w,hp,maxHp:hp,radius:1.4,height:1.4,blocks:false,targetable:true,blastMul:1.2,name,
+  targetFn,speed,rest:rnd(.6,1.4),bob:rnd(0,6)})
+ u.pos.set(x,w.floor+y,z);u.group.position.copy(u.pos)
+ const hull=new T.MeshStandardMaterial({color:0x363c44,roughness:.35,metalness:.75,emissive:0xff7a3a,emissiveIntensity:0})
+ B(hull,2.1,.7,2.4,0,.7,0,u.group)
+ for(const s of [-1,1]){B(palette.steel(),1.2,.2,.7,s*1.5,.75,-.1,u.group);C(palette.hot(),.22,.35,s*1.9,.55,-.1,u.group)}
+ S(palette.lamp(),.35,0,.72,1.22,u.group)
+ u.hullMat=hull
+ u.update=dt=>{
+  if(!u.alive)return
+  u.age+=dt;u.flash=max(0,u.flash-dt*6);hull.emissiveIntensity=u.flash*1.5
+  if(w.dormant)return
+  const ally=u.targetFn?.(w,u)
+  const tgt=ally&&ally.alive?new V(ally.pos.x,ally.pos.y+1.5,ally.pos.z):w.chest()
+  const desired=tgt.clone().add(new V(sin(w.time*1.4+u.bob)*9,ally?7:5,cos(w.time*1.4+u.bob)*9))
+  const to=desired.clone().sub(u.pos),d=to.length()
+  if(d>1){to.multiplyScalar(1/d);u.pos.addScaledVector(to,min(d,u.speed*dt))}
+  u.pos.y=max(w.floor+3,u.pos.y+sin(w.time*4+u.bob)*dt*1.2)
+  u.yaw=turn(u.yaw,aimFlat(u.pos,tgt),dt*4)
+  u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
+  u.rest-=dt
+  const dist=u.pos.distanceTo(tgt)
+  if(u.rest<=0&&dist<68){
+   u.rest=rnd(1.1,1.9)
+   const o=new V(u.pos.x+sin(u.yaw)*1.3,u.pos.y+.7,u.pos.z+cos(u.yaw)*1.3)
+   const dir=tgt.clone().sub(o).normalize()
+   w.fireBolt(o,dir,{speed:58,dmg:ally?7:5,owner:u,color:0xff4a3a,life:1.8})
+   w.hooks.fx?.flash(o,0xff5a3a,1.2,.06);w.hooks.sound?.combat('hostile')
+  }
+ }
+ u.onDeath=()=>{
+  w.explode(u.pos.clone().add(new V(0,.7,0)),8,32,{source:'drone',player:12})
+  u.group.visible=false
+ }
+ return u
+}
+
+// ---- Armored Gunship (aerial enemy / multi-phase boss) -------------------------------
+export function gunship(w,x,y,z,{name='Valkyrie Gunship',hp=1100,boss=true,center=null,radius=65,alt=28,targetFn=null,onPhase=null}={}){
+ const u=base(w,'gunship',{w,hp,maxHp:hp,radius:5.4,height:4.4,blocks:false,targetable:true,blastMul:.85,name,boss,
+  center:(center?center.clone():new V(x,w.floor,z)),orbitR:radius,orbitAlt:alt,angle:atan2(z-(center?.z??z),x-(center?.x??x)),
+  phase:1,act:'orbit',actT:2.2,burst:0,fireT:0,salvos:0,targetFn,onPhase,rotors:[]})
+ u.pos.set(x,w.floor+y,z);u.group.position.copy(u.pos)
+ const armorM=new T.MeshStandardMaterial({color:0x323b42,roughness:.38,metalness:.72,emissive:0xff7a3a,emissiveIntensity:0})
+ const podM=new T.MeshStandardMaterial({color:0xff6a1a,emissive:0xff4a10,emissiveIntensity:1.5,roughness:.3})
+ const hull=new T.Group();u.group.add(hull);u.hull=hull;u.armorMat=armorM;u.podMat=podM
+ B(armorM,4.2,2.4,11.5,0,2.2,0,hull)
+ B(palette.glass(),3.1,1.3,3.2,0,2.7,4.2,hull)
+ B(armorM,1.6,1.5,5.5,0,2.6,-6.8,hull)
+ B(palette.steel(),13.5,.5,2.8,0,2.4,.2,hull)
+ for(const s of [-1,1]){
+  B(armorM,1.6,1.4,3.4,s*6.4,2.4,.2,hull)
+  B(podM,1.3,1.0,2.2,s*4.2,1.45,1.2,hull)
+  const rot=new T.Group();rot.position.set(s*6.4,3.4,.2);hull.add(rot);u.rotors.push(rot)
+  B(palette.dark(),5.4,.12,.45,0,0,0,rot);B(palette.dark(),.45,.12,5.4,0,0,0,rot)
+ }
+ u.core=S(podM,1.05,0,1.0,-.4,hull)
+ u.armor=(info,u)=>{
+  const p=info?.point;if(!p)return 1
+  const dx=p.x-u.pos.x,dz=p.z-u.pos.z,dy=p.y-u.pos.y
+  const side=abs(dx*cos(u.yaw)-dz*sin(u.yaw))
+  // Glowing wing missile pods and belly reactor core take bonus damage.
+  if(side>2.8||dy<1.6)return u.act==='stagger'?2.2:1.65
+  return u.act==='stagger'?1.5:.75
+ }
+ u.onHit=()=>{
+  if(!u.boss)return
+  const f=u.hp/u.maxHp
+  if(u.phase===1&&f<.65){u.phase=2;u.act='stagger';u.actT=2.2;w.say(name+' damaged  /  Missile pods armed',2.6);u.onPhase?.(2,u)}
+  else if(u.phase===2&&f<.3){u.phase=3;u.act='stagger';u.actT=2.4;w.say(name+' critical  /  Reactor core exposed',2.6);u.onPhase?.(3,u)}
+ }
+ u.update=dt=>{
+  if(!u.alive)return
+  u.age+=dt;u.flash=max(0,u.flash-dt*5);armorM.emissiveIntensity=u.flash*1.4
+  podM.emissiveIntensity=(u.act==='lock'||u.act==='stagger'?2.6:1.2)+.5*sin(w.time*8)
+  for(const r of u.rotors)r.rotation.y+=dt*22
+  if(w.dormant)return
+  const ally=u.targetFn?.(w,u)
+  const tgt=ally&&ally.alive?new V(ally.pos.x,ally.pos.y+2,ally.pos.z):w.chest()
+  const rate=u.phase===3?.68:u.phase===2?.52:.4
+  u.angle+=dt*rate*(u.act==='stagger'?.25:1)
+  const wantAlt=u.act==='stagger'?max(14,u.orbitAlt-8):u.orbitAlt+sin(w.time*1.3)*4
+  const gx=u.center.x+cos(u.angle)*u.orbitR,gz=u.center.z+sin(u.angle)*u.orbitR,gy=w.floor+wantAlt
+  const to=new V(gx-u.pos.x,gy-u.pos.y,gz-u.pos.z),d=to.length()
+  const spd=u.boss?(u.phase===3?26:21):19
+  if(d>.5)u.pos.addScaledVector(to.multiplyScalar(1/d),min(d,spd*dt))
+  u.yaw=turn(u.yaw,aimFlat(u.pos,tgt),dt*2.4)
+  u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
+  hull.rotation.z=clamp(sin(u.angle)*.18,-.22,.22)
+  u.actT-=dt
+  if(u.act==='stagger'){
+   if(u.actT<=0){u.act='orbit';u.actT=2.5}
+   return
+  }
+  if(u.act==='orbit'){
+   u.fireT-=dt
+   if(u.fireT<=0&&u.pos.distanceTo(tgt)<160){
+    u.fireT=u.phase===3?.18:.26
+    const o=new V(u.pos.x+sin(u.yaw)*5.5,u.pos.y+1.8,u.pos.z+cos(u.yaw)*5.5)
+    const dir=tgt.clone().sub(o).normalize()
+    const sp=.04;dir.x+=rnd(-sp,sp);dir.y+=rnd(-sp,sp);dir.z+=rnd(-sp,sp);dir.normalize()
+    w.fireBolt(o,dir,{speed:78,dmg:ally?12:5,owner:u,color:0xffa040,life:2.4})
+    w.hooks.fx?.flash(o,0xff9a3a,1.8,.05);w.hooks.sound?.combat('hostile')
+   }
+   if(u.actT<=0){
+    u.act='lock';u.actT=u.phase===3?1.2:1.6;u.salvos=u.boss?(u.phase>=2?3:2):1
+    if(u.boss)w.hooks.sound?.combat('charge')
+   }
+  }else if(u.act==='lock'){
+   if(u.actT<=0){
+    for(let i=0;i<u.salvos;i++){
+     const side=(i%2?1:-1)*4.2
+     const o=new V(u.pos.x+cos(u.yaw)*side,u.pos.y+1.5,u.pos.z-sin(u.yaw)*side)
+     const spread=new V((i-(u.salvos-1)/2)*3.5,0,(i-(u.salvos-1)/2)*2)
+     const dir=tgt.clone().add(spread).sub(o).normalize()
+     w.fireBolt(o,dir,{speed:46,dmg:0,owner:u,color:0xff3c1a,shell:true,life:3.8,blast:{r:6.5,dmg:42,player:20}})
+    }
+    w.hooks.sound?.impact?.(true)
+    u.act='orbit';u.actT=u.phase===3?2.8:3.8
+   }
+  }
+ }
+ u.onDeath=()=>{
+  const c=u.pos.clone().add(new V(0,2,0))
+  w.explode(c,16,90,{source:'gunship',player:24})
+  w.explode(c.clone().add(new V(3,-1,-2)),11,45,{source:'gunship',delay:.22,player:10})
+  u.group.visible=false
+ }
+ return u
+}
+
+// ---- Moving weapons convoy truck -----------------------------------------------------
+export function convoyTruck(w,x,z,{route=[],speed=11.5,hp=210,name='Weapons convoy',onEscape=null}={}){
+ const u=base(w,'convoy',{w,hp,maxHp:hp,radius:3.2,height:3.2,blocks:true,targetable:true,blastMul:1.1,name,
+  route,leg:0,speed,escaped:false,onEscape,wheels:[],rest:1.2})
+ place(u,x,z,route.length?atan2(route[0][0]-x,route[0][1]-z):0)
+ const body=new T.Group();u.group.add(body)
+ B(palette.olive(),2.8,.45,7.8,0,.95,0,body)
+ B(palette.olive(),2.6,1.6,2.4,0,1.9,2.6,body);B(palette.glass(),2.4,.7,.1,0,2.3,3.82,body)
+ B(palette.crate(),2.4,1.6,4.6,0,2.0,-1.2,body)
+ B(palette.hot(),1.6,.45,3.8,0,2.95,-1.2,body)
+ for(const sx of [-1.25,1.25])for(const z0 of [-2.8,-.6,2.7]){
+  const wh=C(palette.dark(),.56,.42,sx,.56,z0,body);wh.rotation.z=PI/2;u.wheels.push(wh)
+ }
+ u.update=dt=>{
+  if(!u.alive||u.escaped)return
+  u.age+=dt;u.flash=max(0,u.flash-dt*5)
+  if(w.dormant)return
+  if(u.leg<u.route.length){
+   const p=u.route[u.leg],dx=p[0]-u.pos.x,dz=p[1]-u.pos.z,d=hypot(dx,dz)
+   if(d<4){
+    u.leg++
+    if(u.leg>=u.route.length){u.escaped=true;u.group.visible=false;u.onEscape?.(u);return}
+   }else{
+    u.yaw=turn(u.yaw,atan2(dx,dz),dt*2.4)
+    const mv=u.speed*dt
+    u.pos.x+=sin(u.yaw)*mv;u.pos.z+=cos(u.yaw)*mv
+    for(const wh of u.wheels)wh.rotation.x+=mv*1.8
+   }
+  }
+  u.pos.y=w.floor;u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
+  if(u.hp<u.maxHp*.55&&!u.burn){u.burn=blaze(w,new V(u.pos.x,w.floor+2.6,u.pos.z),{size:.8})}
+  if(u.burn)u.burn.group.position.set(u.pos.x,w.floor+2.6,u.pos.z)
+  u.rest-=dt
+  const dp=u.pos.distanceTo(w.player)
+  if(u.rest<=0&&dp<55){
+   u.rest=rnd(1.5,2.4)
+   const o=new V(u.pos.x,u.pos.y+2.9,u.pos.z)
+   const dir=w.chest().sub(o).normalize()
+   w.fireBolt(o,dir,{speed:56,dmg:4,owner:u,color:0xffb850,life:1.4})
+  }
+ }
+ u.onDeath=()=>{
+  w.explode(new V(u.pos.x,u.pos.y+1.6,u.pos.z),13,95,{source:'convoy',player:22})
+  w.scorch(u.pos,5);burnOut(u,w,body)
+  u.burn?.group.removeFromParent();blaze(w,new V(u.pos.x,w.floor+1.2,u.pos.z),{size:1.3})
+ }
+ return u
+}
+
+// ---- Allied fighter pilot (friendly jet orbiting canyon) -----------------------------
+export function allyJet(w,x,y,z,{name='Viper-1',center=null,radius=140,alt=48,phase=0,hp=260}={}){
+ const u=base(w,'ally',{w,team:'ally',hp,maxHp:hp,radius:3.5,height:2.2,blocks:false,blastMul:.6,name,
+  center:(center?center.clone():new V(x,w.floor,z)),orbitR:radius,orbitAlt:alt,angle:phase,rest:rnd(1.2,2.4)})
+ u.pos.set(x,w.floor+y,z);u.group.position.copy(u.pos)
+ const jetM=mat('allyJet',0xcad6e2,.35,.68)
+ const glow=mat('allyGlow',0x5cf0ff,.2,0,{emissive:0x5cf0ff,emissiveIntensity:2.2})
+ const hull=new T.Group();u.group.add(hull)
+ B(jetM,1.5,.9,8.4,0,1,0,hull)
+ B(jetM,8.6,.18,2.6,0,.95,-.5,hull)
+ B(jetM,.22,2.1,2.2,0,1.9,-3.4,hull)
+ B(palette.glass(),1.1,.55,2.2,0,1.5,1.6,hull)
+ C(glow,.42,.8,0,.95,-4.4,hull).rotation.x=PI/2
+ u.onHit=()=>{
+  if(w.time-(u.warnT||-9)>5){u.warnT=w.time;w.say(name+' taking fire  /  Clear AA & gunships',2.2)}
+ }
+ u.update=dt=>{
+  if(!u.alive)return
+  u.age+=dt;u.angle+=dt*.28
+  const nx=u.center.x+cos(u.angle)*u.orbitR,nz=u.center.z+sin(u.angle)*u.orbitR
+  const ny=w.floor+u.orbitAlt+sin(w.time*.9+phase)*5
+  const dx=nx-u.pos.x,dz=nz-u.pos.z
+  u.yaw=atan2(dx,dz)
+  u.pos.set(nx,ny,nz)
+  u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
+  hull.rotation.z=.32
+  if(w.dormant)return
+  u.rest-=dt
+  if(u.rest<=0){
+   u.rest=rnd(2.2,3.4)
+   const foe=w.units.find(e=>e.alive&&e.team!=='ally'&&(e.type==='gunship'||e.type==='turret'||e.type==='apc')&&e.pos.distanceTo(u.pos)<180)
+   if(foe){
+    const o=u.pos.clone().add(new V(0,.5,0))
+    const dir=foe.pos.clone().add(new V(0,1.5,0)).sub(o).normalize()
+    w.fireBolt(o,dir,{speed:95,dmg:14,owner:u,team:'ally',color:0x5cf0ff,life:2.2})
+   }
+  }
+ }
+ u.onDeath=()=>{
+  w.explode(u.pos.clone(),12,0,{source:'ally',player:0})
+  u.group.visible=false
+  w.say(name+' shot down!',2.8)
+ }
+ return u
+}

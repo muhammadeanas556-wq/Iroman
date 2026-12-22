@@ -27,7 +27,7 @@ function starterFiles() {
     files.set(file, read(file))
   }
   for (const name of ['hero', 'assets19', 'assembly', 'suits', 'motion', 'motion32', 'aero',
-                      'thrust32', 'gear30', 'wardrobe20', 'titan19-map', 'titan19', 'armor25']) {
+                      'thrust32', 'gear30', 'wardrobe20', 'titan19-map', 'titan19', 'armor25', 'mark85']) {
     const file = 'src/' + name + '.js'
     files.set(file, read(file))
   }

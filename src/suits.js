@@ -31,7 +31,8 @@ const manifest=[
   ['Halcyon', 'Twin turbine',  34,126,1.12,.122,[1.39,1.16,1.94]],
   ['Eclipse', 'Night raid',    43,149,.98, .192,[.87,1.55,.93]],
   ['Seraph','Solar wings',44,141,.94,.13,[.88,1.39,.83]],
-  ['Barrage','Cascade drive',32,101,1.14,.18,[1.38,.83,1.42]]
+  ['Barrage','Cascade drive',32,101,1.14,.18,[1.38,.83,1.42]],
+  ['Mark 85','Nano alloy',45,156,1.25,.135,[.92,1.48,1.65]]
 ]
 
 // Gaskets, graphite, shell, edge, accent, underplate, vents, light pipe,
@@ -63,7 +64,8 @@ export const finishes=[
  [0x121314,0x293445,0xb56637,0xf1bd8e,0x066e9d,0x653221,0x07121a,0xffebb2,0xfff9f1,0x169ba4,0x102e49,0x267d80],
  [0x08070b,0x26202e,0x231e33,0x75647d,0xeb1249,0x180d1a,0x050309,0xff1754,0xffc7d7,0xa90d46,0x480d28,0x632438],
  [0x152438,0x344961,0xf1eddd,0xd7d8be,0xe89d4e,0xbfb8ab,0x102034,0x68edff,0xfbffff,0xc17a29,0xffba57,0x92745f],
- [0x0d1113,0x222931,0x485763,0x8a9ca8,0xda702b,0x3e4148,0x080808,0xff9d55,0xffebcc,0xaf552d,0xff6935,0x1e313a]
+ [0x0d1113,0x222931,0x485763,0x8a9ca8,0xda702b,0x3e4148,0x080808,0xff9d55,0xffebcc,0xaf552d,0xff6935,0x1e313a],
+ [0x09080c,0x3a373e,0x9e0b14,0xc8a44d,0xc2141e,0x5e0910,0x06050a,0x7ceeff,0xe8fcff,0xd4b054,0xfff0b0,0x94793a]
 ]
 // These drives affect gameplay independently of optional high-detail geometry.
 const hardware={
@@ -74,7 +76,8 @@ const hardware={
   Pulsar:{tip:'Every third palm shot releases a double pulse.'},
   Manta:{carry:.86,tip:'Release Shift and hold W to glide at speed.'},
   Citadel:{gauntlet:1.35,guard:.09,tip:'Punches hit 35% harder. Guard blocks 91% of damage.'},
-  Comet:{throttle:7.8,run:5.4,sprint:9.45,tip:'Reach full thrust faster. Sprint speed is 25% lower.'}
+  Comet:{throttle:7.8,run:5.4,sprint:9.45,tip:'Reach full thrust faster. Sprint speed is 25% lower.'},
+  'Mark 85':{tip:'High-output nano-alloy frame with balanced speed and impact.'}
 }
 export const suits=manifest.map(([title,spec,cruise,boost,damage,charge,jet],i)=>({
  title,spec,cruise,boost,damage,charge,jet,color:finishes[i][7],
@@ -390,6 +393,7 @@ function flightPack(index,{limbs,spine},part){
 }
 
 function buildAccessories(index,bones){
+  if(index===27)return []
   const {head,spine,limbs,hip}=bones
   const kit=panelSet(index)
   const {part,modules}=kit
@@ -750,7 +754,8 @@ const drives=[
   [8,0,.28,.14,6],[4,-.78,.13,.22,19],[7,.98,.12,.08,-24],
   [5,-2.14,.36,.086,26],[4,.74,.49,.30,-8],[8,1.07,.28,.126,15],
   [2,-.63,.32,.32,-7],[6,.16,.09,.38,9],[3,2.32,.08,.102,28],
-  [4,-1.16,.41,.13,-13],[6,-.54,.48,.17,16],[8,1.91,.15,.092,-19],[3,-1.69,.23,.23,-12], [7,1.73,.11,.14,18], [5,-.32,.19,.32,-24]
+  [4,-1.16,.41,.13,-13],[6,-.54,.48,.17,16],[8,1.91,.15,.092,-19],[3,-1.69,.23,.23,-12], [7,1.73,.11,.14,18], [5,-.32,.19,.32,-24],
+  [4,.85,.18,.15,16]
 ]
 function ribbonsGeometry(){
   const p=[],indices=[]
@@ -871,7 +876,8 @@ const movement=[
   [ .27, .09, .38, .11, .19, .13, 5.2, .22, .074],
   [ .31, .33, .19, .48, .11, .02, 4.7,-.09, .136],
   [ .64,-.22, .02, .22, .26, .21, 3.1,-.28, .065],
-  [.17,.21,.65,.16,.13,.087,3.54,.21,.124], [.43,.56,.18,.41,.13,.18,4.35,-.18,.19]
+  [.17,.21,.65,.16,.13,.087,3.54,.21,.124], [.43,.56,.18,.41,.13,.18,4.35,-.18,.19],
+  [.14,.18,.12,.16,.14,.04,4.2,.16,.09]
 ]
 export function suitRig(rig){
   const {spine,head,limbs}=rig

@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {missionHud} from './missions37-hud.js'
 import {escape01} from './missions37-m01.js'
+import {firstFlight02} from './missions37-m02.js'
+import {arsenal03} from './missions37-m03.js'
 import {loadMissionAssets} from './missions37-assets.js'
 const V=T.Vector3
 const {sin,cos,atan2,hypot,min,max,abs,sqrt,random}=Math
@@ -9,7 +11,7 @@ const UP=new V(0,1,0)
 
 // Add new missions here. Each entry is a self-contained definition; the world,
 // objective tracking, HUD, persistence and transitions are shared.
-export const registry=[escape01]
+export const registry=[escape01,firstFlight02,arsenal03]
 
 const KEY='aegis.missions37'
 function loadProgress(){
@@ -73,6 +75,7 @@ export function makeMissions(scene,hooks){
  const w={
   root,hooks,units:[],solids:[],effects:[],rubble:[],marks:[],objectives:[],nextId:1,floor:0,time:0,
   player,origin:new V(),bounds:{x0:-1e9,x1:1e9,z0:-1e9,z1:1e9},
+  pilot:{flying:false,vel:new V(),boost:0,landed:true},
   dormant:false,phase:'',prompt:null,alertLevel:0,stats:null,boss:null,onBossPhase:null
  }
  let def=null,index=0,state='idle',intro=0,end=null,ending=0,blastId=0
@@ -97,7 +100,7 @@ export function makeMissions(scene,hooks){
  w.chest=()=>chestV.set(player.x,player.y+1.1,player.z)
  w.later=(sec,fn)=>timers.push({t:sec,fn})
  w.say=(text,sec=2.4)=>hooks.notify?.(text,sec)
- w.mark=(pos,label,kind)=>{if(w.marks.length<6)w.marks.push({pos,label,kind})}
+ w.mark=(pos,label,kind)=>{if(w.marks.length<8)w.marks.push({pos,label,kind})}
  w.obj=id=>w.objectives.find(o=>o.id===id)
  w.count=(type,dead=true)=>w.units.filter(u=>u.type===type&&u.alive===!dead).length
  w.alive=type=>w.units.filter(u=>u.alive&&(!type||u.type===type))
@@ -175,11 +178,13 @@ export function makeMissions(scene,hooks){
  // ---- Damage ---------------------------------------------------------------------
  function kill(u,info){
   u.alive=false;u.hp=0;u.deadAge=0
-  if(u.type==='soldier'){
-   w.stats.kills++
-   if(info?.blastId)blasts.set(info.blastId,(blasts.get(info.blastId)||0)+1)
-  }else if(u.type==='apc')w.stats.vehicles++
-  else if(u.type==='depot')w.stats.depots++
+  if(u.team!=='ally'){
+   if(u.type==='soldier'||u.type==='drone'||u.type==='turret'){
+    w.stats.kills++
+    if(info?.blastId)blasts.set(info.blastId,(blasts.get(info.blastId)||0)+1)
+   }else if(u.type==='apc'||u.type==='convoy'||u.type==='gunship')w.stats.vehicles++
+   else if(u.type==='depot')w.stats.depots++
+  }
   u.onDeath?.(info)
   def?.onKill?.(w,u,info)
  }
@@ -202,9 +207,9 @@ export function makeMissions(scene,hooks){
   const direct=sustained?12*(r/5.15):25*(r/3.88)
   const area=sustained?6*(r/2.4):30*(r/4)
   const cu=contact?.unit
-  if(cu&&cu.alive){w.hurtUnit(cu,direct,{point,dir,source:'player'});n++}
+  if(cu&&cu.alive&&cu.team!=='ally'){w.hurtUnit(cu,direct,{point,dir,source:'player'});n++}
   for(const u of w.units){
-   if(!u.alive||u===cu)continue
+   if(!u.alive||u===cu||u.team==='ally')continue
    if(contact&&!sustained&&!cu&&r>3)continue
    const g=gap(u,point)
    if(g>r*(contact?.35:.8))continue
@@ -232,6 +237,7 @@ export function makeMissions(scene,hooks){
   for(let i=0;i<4;i++)puff(new V(p.x+(random()-.5)*radius*.4,p.y+1,p.z+(random()-.5)*radius*.4),radius*(.4+random()*.3),0x2a2522,2.6,radius*.9)
   for(const u of w.units){
    if(!u.alive||u===o.skip)continue
+   if(o.source==='player'&&u.team==='ally')continue
    const g=gap(u,p)
    if(g>radius)continue
    const f=1-g/radius
@@ -259,7 +265,7 @@ export function makeMissions(scene,hooks){
    const mesh=o.shell?new T.Mesh(new T.SphereGeometry(.38,10,8),boltMat(o.color)):new T.Mesh(new T.BoxGeometry(.07,.07,1.3),boltMat(o.color))
    b={mesh,live:false,shell:!!o.shell,from:new V(),pos:new V(),vel:new V()};bolts.push(b);root.add(mesh)
   }
-  b.mesh.material.color.setHex(o.color);b.live=true;b.age=0;b.life=o.life||2.2;b.dmg=o.dmg;b.owner=o.owner;b.blast=o.blast
+  b.mesh.material.color.setHex(o.color);b.live=true;b.age=0;b.life=o.life||2.2;b.dmg=o.dmg;b.owner=o.owner;b.blast=o.blast;b.team=o.team||o.owner?.team||'enemy'
   b.pos.copy(origin);b.vel.copy(dir).multiplyScalar(o.speed)
   b.mesh.visible=true;b.mesh.position.copy(origin)
   return b
@@ -270,17 +276,22 @@ export function makeMissions(scene,hooks){
    b.age+=dt
    const step=b.vel.length()*dt,dir=b.vel.clone().normalize()
    const a=b.pos.clone(),e=a.clone().addScaledVector(dir,step)
-   let hit=null,t=step
+   let hit=null,hitUnit=null,t=step
    for(const s of w.solids){
     if(s.owner&&s.owner===b.owner)continue
-    const h=rayBox(a,dir,t,s.min,s.max,.04);if(h&&h.t<t){t=h.t;hit=h}
+    const h=rayBox(a,dir,t,s.min,s.max,.04);if(h&&h.t<t){t=h.t;hit=h;hitUnit=null}
    }
    for(const u of w.units){
-    if(!u.blocks||u===b.owner||u.solid||(!u.alive&&!u.wreck))continue
-    const h=rayCyl(a,dir,t,u.pos.x,u.pos.z,u.radius+.05,u.pos.y,u.pos.y+u.height);if(h&&h.t<t){t=h.t;hit=h}
+    if(u===b.owner||(!u.alive&&!u.wreck))continue
+    if(!u.blocks&&!(u.alive&&u.team!==b.team))continue
+    if(u.solid&&u.team===b.team)continue
+    let h=null
+    if(u.shape==='box')h=rayBox(a,dir,t,u.min,u.max,.08)
+    else h=rayCyl(a,dir,t,u.pos.x,u.pos.z,u.radius+.08,u.pos.y,u.pos.y+u.height)
+    if(h&&h.t<t){t=h.t;hit=h;hitUnit=u}
    }
-   // The pilot is a vertical capsule.
-   const near=segDist(a,e,chestV.set(player.x,player.y+1,player.z))
+   // The pilot is a vertical capsule (allied bolts never harm the pilot).
+   const near=b.team==='ally'?Infinity:segDist(a,e,chestV.set(player.x,player.y+1,player.z))
    const hitPlayer=near<(b.shell?1.5:.62)&&!(hit&&hit.t<.01)
    if(hitPlayer){
     b.live=false;b.mesh.visible=false
@@ -294,8 +305,11 @@ export function makeMissions(scene,hooks){
    if(hit){
     const p=a.clone().addScaledVector(dir,t)
     b.live=false;b.mesh.visible=false
-    if(b.shell)w.explode(p,b.blast.r,b.blast.dmg,{source:'shell',player:b.blast.player})
-    else hooks.fx?.hit?.(p,hit.n,.25)
+    if(b.shell)w.explode(p,b.blast.r,b.blast.dmg,{source:b.team==='ally'?'ally':'shell',player:b.team==='ally'?0:b.blast.player})
+    else{
+     if(hitUnit&&hitUnit.alive&&hitUnit.team!==b.team)w.hurtUnit(hitUnit,b.dmg,{point:p,dir,source:b.team})
+     hooks.fx?.hit?.(p,hit.n,.25)
+    }
     continue
    }
    b.pos.copy(e);b.mesh.position.copy(e)
@@ -314,7 +328,9 @@ export function makeMissions(scene,hooks){
   let best=null,t=limit
   for(const s of w.solids){
    if(s.mesh&&s.mesh.visible===false)continue
-   const h=rayBox(o,d,t,s.min,s.max,r);if(h&&h.t<=t){t=h.t;best={distance:h.t,normal:h.n,solid:s}}
+   let h=rayBox(o,d,t,s.min,s.max,r)
+   if(!h&&body&&s.ground&&d.y<0&&o.x>=s.min.x-r&&o.x<=s.max.x+r&&o.z>=s.min.z-r&&o.z<=s.max.z+r&&o.y<=s.max.y+r&&o.y>=s.max.y+r-.15)h={t:0,n:UP.clone()}
+   if(h&&h.t<=t){t=h.t;best={distance:h.t,normal:h.n,solid:s}}
   }
   for(const u of w.units){
    if(u.group?.visible===false||(body&&u.solid))continue
@@ -336,7 +352,7 @@ export function makeMissions(scene,hooks){
   if(state!=='active')return null
   let best=null,score=-Infinity
   for(const u of w.units){
-   if(!u.alive||(u.type!=='soldier'&&u.type!=='apc'&&u.type!=='tank'))continue
+   if(!u.alive||u.team==='ally'||!(u.targetable||u.type==='soldier'||u.type==='apc'||u.type==='tank'))continue
    const to=new V(u.pos.x,u.pos.y+u.height*.55,u.pos.z).sub(from),dist=to.length()
    if(dist>len||dist<.01)continue
    const dot=to.multiplyScalar(1/dist).dot(dir),s=dot*.7+.3*(1-dist/len)
@@ -400,10 +416,11 @@ export function makeMissions(scene,hooks){
   w.prompt=null;w.marks.length=0
   if(success&&typeof document!=='undefined')document.exitPointerLock?.()
  }
- function update(dt,pos){
+ function update(dt,pos,pilot){
   if(state==='idle')return
   dt=min(dt,.05)
   player.copy(pos)
+  if(pilot){w.pilot.flying=!!pilot.flying;w.pilot.boost=pilot.boost||0;w.pilot.landed=pilot.landed!==false;if(pilot.vel)w.pilot.vel.copy(pilot.vel)}
   w.time+=dt
   w.marks.length=0
   const over=state==='complete'||state==='failed'

@@ -18,7 +18,7 @@ export function missionHud(camera){
  const q=s=>root.querySelector(s)
  const intro=q('.ms-intro'),panel=q('.ms-panel'),prompt=q('.ms-prompt'),alertEl=q('.ms-alert'),boss=q('.ms-boss')
  const result=q('.ms-result'),select=q('.ms-select'),mainList=q('.ms-main'),sideList=q('.ms-side')
- const marks=Array.from({length:6},()=>{
+ const marks=Array.from({length:8},()=>{
   const m=document.createElement('div');m.className='ms-mark';m.hidden=true
   m.innerHTML='<i></i><span></span>';root.appendChild(m);return m
  })

@@ -20,7 +20,7 @@ const license=read('LICENSE','utf8')+'\n'+'three\n'+read('node_modules/three/LIC
 writeFileSync(name,html+'\n<!-- AEGIS Credits\n'+license+'\nSL UI Library\n'+read('src/sl/LICENSE','utf8').replaceAll('--','—')+'\n'+read('src/audio24/CREDITS.md','utf8').replaceAll('--','—')+'\n-->\n')
 console.log(name,Math.round(html.length/1024),'KiB')
 if(!test){
- const lab=await build({absWorkingDir,entryPoints:['src/lab.js'],bundle:true,format:'iife',platform:'browser',target:'es2022',legalComments:'inline',write:false,minify:true,define:embed19(['titan','wardrobe','rig23'],true)})
+ const lab=await build({absWorkingDir,entryPoints:['src/lab.js'],bundle:true,loader:{'.glb':'dataurl'},format:'iife',platform:'browser',target:'es2022',legalComments:'inline',write:false,minify:true,define:embed19(['titan','wardrobe','rig23'],true)})
  const page=template('src/lab.html').replace('/*STYLE*/',()=>embedFonts(read('src/lab.css','utf8'))).replace('//!LAB',()=>lab.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')).replace('SKY_TEXTURE',()=>asset('clouds'))
  writeFileSync('dist/Motion Lab.html',page+'\n<!--\n'+license+'\n-->\n')
 }

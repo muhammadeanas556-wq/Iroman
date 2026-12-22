@@ -87,7 +87,7 @@ function solveLeg(leg,body,st,loc,air){
   const l=leg.lock
   l.footRoll=footRoll
   const wX=root.position.x+x*c+z*r, wZ=root.position.z+z*c-x*r
-  if(st.skate<.02&&st.gather<.02&&contact&&run>.77&&loc.valid&&loc.ground>.97&&st.dodge<.1&&st.melee<.1){
+  if(st.skate<.02&&st.gather<.02&&contact&&run>.64&&loc.valid&&loc.ground>.95&&st.dodge<.1&&st.melee<.1){
     if(!l.on||step<l.step){
       l.x=wX;l.z=wZ;l.yaw=yaw+toeYaw;l.axis=l.yaw
     }
@@ -97,6 +97,14 @@ function solveLeg(leg,body,st,loc,air){
     const facing=yaw+toeYaw+clamp(atan2(sin(d),cos(d)),-.085,.085)
     l.x+=heel*(sin(l.axis)-sin(facing));l.z+=heel*(cos(l.axis)-cos(facing))
     l.axis=facing
+    // Clamp extreme foot-lock stretch during sudden acceleration or direction cuts
+    // without touching steady-state ground contact.
+    const rawDx=l.x-wX,rawDz=l.z-wZ,err=hypot(rawDx,rawDz)
+    if(err>.24){
+      const keepDist=.24+(err-.24)*Math.exp(-loc.dt*26)
+      const cap=min(.34,keepDist)/err
+      l.x=wX+rawDx*cap;l.z=wZ+rawDz*cap
+    }
     l.dx=l.x-wX;l.dz=l.z-wZ
     // If the body is catching up to the planted toe, keep it anchored longer.
     l.front=fade(l.dx*loc.dx+l.dz*loc.dz,.04*loc.moved,.3*loc.moved)
@@ -104,13 +112,14 @@ function solveLeg(leg,body,st,loc,air){
     l.on=true
   }else{
     l.on=false
-    l.release=loc.ground>.97&&loc.valid&&run>.12&&st.dodge<.1&&st.melee<.1&&st.gather<.02&&st.skate<.02?(l.release??1)+loc.dt*9.5:1
+    l.release=loc.ground>.95&&loc.valid&&run>.12&&st.dodge<.1&&st.melee<.1&&st.gather<.02&&st.skate<.02?(l.release??1)+loc.dt*9.5:1
   }
   // Carry the last world-space correction through the first 105 ms of swing.
   if(l.release<1){
     const mismatch=hypot(l.dx,l.dz)
     const ease=lerp((1-l.release)**1.39,1-fade(l.release,.09,1),l.front)
-    const keep=ease*(1-(.1-.03*l.front)*fade(mismatch,.16,.655))
+    const lockWeight=l.on?fade(run,.64,.77):1
+    const keep=ease*lockWeight*(1-(.1-.03*l.front)*fade(mismatch,.16,.655))
     x+=keep*(l.dx*c-l.dz*r);z+=keep*(l.dx*r+l.dz*c)
     toeYaw+=keep*l.turn
   }
@@ -383,7 +392,7 @@ export function makeMotion(rig){
   let phase=0,paceSpeed=0,prone=0,flying=0,boost=0,strafe=0,vertical=0,brake=0,lastFly=0
   let run=0,side=0,ahead=1,drift=0,dive=0,launch=0,landing=0,accelerate=0
   let cutX=0,cutZ=0,stopping=0,plantCut=0,cut=0,priorSpeed=0,priorHeading=0
-  let sprint=0,guard=0,bank=0,fall=0,heading=0,show=0,wasMenu=true
+  let sprint=0,guard=0,bank=0,fall=0,heading=0,show=0,wasMenu=true,ungrounded=0
   const unroll=new Quaternion(),outward=new Vector3(0,0,1)
   let bounding=false,bound=0,boundTime=0
   let thrust=0,jetGain=0,jetPitch=0,handPitch=0
@@ -405,7 +414,7 @@ export function makeMotion(rig){
     }
     const dx=root.position.x-previous.x,dz=root.position.z-previous.z
     previous.copy(root.position)
-    const moved=hypot(dx,dz),valid=moved>.000001&&moved<1.6&&!snap
+    const moved=hypot(dx,dz),maxStep=max(1.6,28*max(dt,1/60)),valid=moved>.000001&&moved<maxStep&&!snap
     const velocity=valid?moved/max(.0001,dt):0
     // Centripetal lean follows the travelled arc, independently of camera yaw.
     const facing=valid?atan2(dx,-dz):priorHeading
@@ -463,7 +472,9 @@ export function makeMotion(rig){
     launch*=Math.exp(-dt*5.2)*fly
     const airborne=fly&&!statue
     flying=damping(flying,+airborne,fly?12:26)
-    fall=damping(fall,!stable&&!fly&&!menu?1:0,stable?24:7)
+    ungrounded=stable||fly||menu||snap?0:ungrounded+dt
+    const falling=!stable&&!fly&&!menu&&(ungrounded>.065||vy<-2.4)
+    fall=damping(fall,falling?1:0,stable?24:7)
     boost=damping(boost,(state.boost||0)*fly,11)
     drift=damping(drift,clamp(state.drift||0,0,1)*fly,13)
     dive=damping(dive,clamp(state.dive||0,0,1)*fly,11)
@@ -571,7 +582,8 @@ export function makeMotion(rig){
     const pump=cos(TAU*(phase+.11))*walk
     const compress=cos(2*TAU*(phase-cycle*.42))*walk
     const weightShift=cos(TAU*(phase-cycle*.44))*walk
-    heading=damping(heading,-side*(1-2*reverse)*1.28*walk*(1-.475*deploying),16)
+    const turnRate=abs(side)>.3&&reverse>.1&&reverse<.9?11:16
+    heading=damping(heading,-side*(1-2*reverse)*1.28*walk*(1-.475*deploying),turnRate)
     const flightPitch=state.pathPitch??pitch
     const lean=(.144*prep+.012*float+.154*raise-.094*lower-.033*carve+.148*loadBack-.485*driveDown+.092*fan+.109*airWind-.472*airDrive+.223*airReturn+lerp(prone*(-1.511+flightPitch)-.058*hover+.41*stop-.14*launch,-3.067,dive))*(1-squat)
     const roll=(-.068*leanInto-.081*float+.568*slip+.054*raise-.37*breach+bank*(.43+.58*prone)*flying*(1-.81*carve)-.12*strafe*hover+.022*trim)*(1-plant)

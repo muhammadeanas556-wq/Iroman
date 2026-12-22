@@ -11,6 +11,7 @@ import {makeAssembly} from './assembly.js';
 import {makeMotion} from './motion.js';
 import {fitTitan} from './titan19.js';
 import {armor25} from './armor25.js';
+import {attachMark85, MARK85_SUIT} from './mark85.js';
 
 function armorMaterial() {
   const detail={value:0},finishMap={value:null};
@@ -1698,6 +1699,7 @@ export function createHero(scene) {
   const titan=fitTitan(rig,shutters,sections,armor,armor25());
   const assembly=titan?.assembly??makeAssembly(sections,armor);
   const wardrobe=suitRig(rig);
+  const mark85=attachMark85(rig);
   const motion=makeMotion(rig);
   let suit=-1,latch=0,auxiliary;
   function setSuit(i){
@@ -1707,6 +1709,7 @@ export function createHero(scene) {
     assembly.close();
     armor.set(suit);
     wardrobe.set(suit);
+    mark85.setActive(suit===MARK85_SUIT);
     if(suit===20)auxiliary??=fitAuxiliaryJets(limbs);
   }
   function update(dt,state){
@@ -1741,6 +1744,7 @@ export function createHero(scene) {
     if(suit===20)for(const fire of auxiliary)fire(state);
     assembly.update(state.assembly);
     root.updateMatrixWorld(true);
+    if(suit===MARK85_SUIT)mark85.sync(state);
   }
   update(0,{suit:0});
   const jetTaps=new Set();
@@ -1749,7 +1753,7 @@ export function createHero(scene) {
     const steps=({low:4,medium:5,high:7,ultra:9})[name]||9;
     for(const t of jetTaps)t.value=steps;
   }
-  return {...rig,update,setSuit,quality,assembly,material:armor.material,
+  return {...rig,update,setSuit,quality,assembly,mark85,material:armor.material,
     armorMaterial(i){const a=armorMaterial();a.set(i);return a.material},
     get stridePhase(){return motion.phase},
   };

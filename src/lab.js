@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {prepare19} from './assets19.js'
+import {prepareMark85} from './mark85.js'
 import {createHero} from './hero.js'
 import {ionFront} from './aero.js'
 import {effects} from './effects.js'
@@ -15,7 +16,7 @@ const scenes={
 }
 const times={punch:.365,cross:.435,kick:.58,uppercut:.593,parry:.405,dodge:.46,block:.87,hurt:.34,ko:1.04,shock:.63,fracture:1.02,launch:.5,slam:.6,chest:1.1,salvo:1.25,sweep:1.65,flame:1.2,beam:1}
 async function start(){
- await prepare19()
+ await Promise.all([prepare19(),prepareMark85(()=>import('./mark85-url.js').then(m=>m.default))])
  const canvas=$('view'),scene=new T.Scene(),camera=new T.PerspectiveCamera(33,1,.05,110)
  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.16

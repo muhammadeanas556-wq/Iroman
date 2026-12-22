@@ -16,7 +16,13 @@ Hooks into the game (all in `src/main.js`): ray/collision (`trace`), aim assist 
 damage (`breakAt`), hurt gating (`externalFight`), restart (`reset`), exit (`menu`), and the frame update.
 The ±895 m world clamp is skipped while a mission is active.
 
-Test: `node test/missions37.mjs` plays Mission 1 through its logic without a browser.
+Test: `node test/missions37.mjs` plays Missions 1, 2, and 3 through their logic without a browser.
+
+## Registered missions
+
+1. **Escape** (`src/missions37-m01.js`) — desert prison breakout, monster garrison, APCs, 3 weapons depots, radio tower bonus, Warlord Tank boss, and north-gate escape.
+2. **First Flight** (`src/missions37-m02.js`) — flight-calibration gate course over Aegis Spire HQ, sudden transport assault with HQ defense, hunter drones threatening civilian vehicles, and the multi-phase Valkyrie Gunship boss.
+3. **Stolen Arsenal** (`src/missions37-m03.js`) — Redrock Canyon multi-stage raid across 7 weapons caches, 6 AA batteries, evacuating weapons convoys, allied Viper fighter escorts, Syndicate assault gunships, and the Canyon Command Gunship boss.
 
 ## Supplied assets (Mission 1)
 

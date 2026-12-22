@@ -11,6 +11,10 @@ const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 function statues(hero,suits){
   const cache=new Map()
   const result=suits.map((kit,i)=>{
+    if(i===27){
+      const m=hero.mark85?.statue?.()
+      if(m)return m
+    }
     const mannequin=new T.Group()
     hero.setSuit(i)
     hero.update(1,{time:0,showcase:true,statue:true,inspection:0,fly:0,suit:i})

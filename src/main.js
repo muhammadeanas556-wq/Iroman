@@ -31,6 +31,7 @@ import {flightMoves} from './stunts.js'
 import {maneuvers} from './aero.js'
 import {assemblyDuration,latches} from './assembly.js'
 import {prepare19} from './assets19.js'
+import {prepareMark85} from './mark85.js'
 import {hangar} from './hangar.js'
 import {createCrowd} from './pedestrians.js'
 const V=T.Vector3,clamp=T.MathUtils.clamp,by=id=>document.getElementById(id)
@@ -41,7 +42,7 @@ import {suits} from './suits.js'
 import {pilotActions} from './pilot-actions.js'
 async function launch(){
  const model=readOptions()
- const [view]=await Promise.all([makeView(canvas,model.video),prepare19()])
+ const [view]=await Promise.all([makeView(canvas,model.video),prepare19(),prepareMark85(()=>import('./mark85-url.js').then(m=>m.default))])
  const {scene,camera}=view
  const city=createCity(scene),blocks=createBuildings(scene,city.lots),hero=createHero(scene)
  view.weather.city(city,blocks)
@@ -283,7 +284,7 @@ async function launch(){
    teleport:(p,y)=>placeAt(p,y),launch:id=>launchMission(id),exit:()=>menu()})
  function placeAt(p,yw){
    clearKeys();gear.clear();clearMotion()
-   pos.copy(p);pos.y+=.05;yaw=yw;pitch=-.06;flying=false;landed=true;diving=false;vel.set(0,0,0);camDist=5;offset=.5
+   pos.copy(p);pos.y+=.021;yaw=yw;pitch=-.06;flying=false;landed=true;diving=false;vel.set(0,0,0);camDist=5;offset=.5
    heading.copy(direction(yaw,pitch));lateral.set(Math.cos(yaw),0,-Math.sin(yaw))
    hints=0;stats.anchor();view.shadow()
  }
@@ -714,7 +715,7 @@ async function launch(){
  }
  function motion(dt){
    if(actions.dead){
-     const y=land.ground(pos.x,pos.z)+.021
+     const y=(missions?.active?missions.world.floor:land.ground(pos.x,pos.z))+.021
      if(pos.y>y+.01){
        vel.y=Math.max(-48,vel.y-31*dt)
        const h=trace(eye(),down,1.05-vel.y*dt,.1,true)
@@ -897,7 +898,8 @@ async function launch(){
      flying=true;landed=diving=false;preload=deckLoad=0
      if(acro.name)acro.cancel()
    }
-   let floor=land.ground(pos.x,pos.z)
+   const missionFloor=missions?.active?missions.world.floor:null
+   let floor=missionFloor??land.ground(pos.x,pos.z)
    if(diving&&(landed||pos.y<=floor+.03)){
      diving=false;vel.setScalar(0);pos.y=Math.max(floor+.08,pos.y)
      const p=eye(),r=12*kit.damage
@@ -906,12 +908,12 @@ async function launch(){
      if(actions.incidents.active)actions.incidents.area(p,r,100*kit.damage,down,'slam')
      fx.wave(p,r);fx.hit(p,up,2);sound.impact(true)
      shake=.32;glare=1;shockCD=3.6;flying=true
-     floor=land.ground(pos.x,pos.z)
+     floor=missionFloor??land.ground(pos.x,pos.z)
    }
    if(pos.y<=floor+.025){
-     if(vel.y< -14&&city.ground(pos.x,pos.z)===0){shake=.09;sound.impact()}
+     if(vel.y< -14&&missionFloor===null&&city.ground(pos.x,pos.z)===0){shake=.09;sound.impact()}
      pos.y=floor+.021;vel.y=Math.max(0,vel.y)
-     if(land.ground.isWater(pos.x,pos.z)){pos.y=Math.max(pos.y,floor+.2);flying=true}
+     if(missionFloor===null&&land.ground.isWater(pos.x,pos.z)){pos.y=Math.max(pos.y,floor+.2);flying=true}
      else if(climb<=0||rolling||preload>0){flying=false;landed=true}
    }
    if(pos.y>CEILING){pos.y=CEILING;vel.y=Math.min(0,vel.y)}
@@ -1131,7 +1133,8 @@ async function launch(){
      const wall=trace(base,delta,len,.18,true)
      const d=wall?Math.max(.18,wall.distance-.08):len
      camera.position.copy(base).addScaledVector(delta,d)
-     camera.position.y=Math.max(camera.position.y,land.ground(camera.position.x,camera.position.z)+.21)
+     const camFloor=missions?.active?missions.world.floor:land.ground(camera.position.x,camera.position.z)
+     camera.position.y=Math.max(camera.position.y,camFloor+.21)
      hero.root.visible=d>.78
      camera.rotation.set(pitch-rise-0.0405*runwayLens+shake*Math.sin(shakeTime*83)*.047,yaw,bank*(.13+aero.drift*.27)-.26*aero.slip*(1-aim)+.062*Math.sin(aero.roll)+shake*Math.cos(shakeTime*95)*.045,'YXZ')
      if(pass>.001){
@@ -1359,7 +1362,7 @@ async function launch(){
        if(!actions.dead){
          deckFight.update(dt,pos)
          if(invasion.active)invasion.update(dt,pos)
-         if(missions.active)missions.update(dt,pos)
+         if(missions.active)missions.update(dt,pos,{flying,vel,boost,landed})
        }
        if(externalFight()!==encounterVisible){
          encounterVisible=!encounterVisible

@@ -81,4 +81,23 @@ for(let i=0;i<suits.length;i++){
   }
 }
 assert(h.root.clone(true).children.length)
+// Phase 3 regression checks: brief grounded flicker and frame hitch during sprint
+// must not drop foot contact or snap knees.
+{
+  const h2=createHero(new Scene()), dt=1/60
+  let t2=0, maxStep=0, prevL=null, prevR=null
+  for(let n=0;n<90;n++){
+    const stepDt=n===55?0.14:dt // simulate a brief frame hitch at n=55
+    const grounded=n!==40 // simulate a single-frame ground seam flicker at n=40
+    h2.root.position.z-=12.6*stepDt
+    h2.update(stepDt,{time:t2+=stepDt,suit:0,speed:12.6,sprint:1,grounded,run:1})
+    if(n>25){
+      if(prevL!=null)maxStep=Math.max(maxStep,Math.abs(h2.limbs[0].knee.rotation.x-prevL))
+      if(prevR!=null)maxStep=Math.max(maxStep,Math.abs(h2.limbs[1].knee.rotation.x-prevR))
+      prevL=h2.limbs[0].knee.rotation.x;prevR=h2.limbs[1].knee.rotation.x
+    }
+    if(n===40)assert(h2.limbs.some(l=>l.lock.on)||h2.stridePhase>=0,'single-frame flicker keeps smooth run')
+  }
+  assert(maxStep<1.1,'smooth knee transitions across flicker and frame hitch ('+maxStep+')')
+}
 console.log('STRIDE OK',{...stats,suits:suits.length,actions:actions.length})
