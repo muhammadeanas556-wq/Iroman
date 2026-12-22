@@ -40,7 +40,7 @@ const V=T.Vector3,clamp=T.MathUtils.clamp,by=id=>document.getElementById(id)
 const damp=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-dt*k))
 const up=new V(0,1,0),down=new V(0,-1,0)
 const canvas=by('game')
-import {suits} from './suits.js'
+import {suits,roster,PLAYABLE} from './suits.js'
 import {pilotActions} from './pilot-actions.js'
 async function launch(){
  const model=readOptions()
@@ -66,7 +66,7 @@ async function launch(){
  // Direct keyboard/gamepad actions retain the normal init path.
  by('menu').addEventListener('pointerdown',()=>sound.init(),{once:true,passive:true})
  const debris=aftermath(scene,land,blocks,sound,city)
- const crowd=createCrowd(scene,city),aero=maneuvers(scene,sound),bay=hangar(scene,hero,suits)
+ const crowd=createCrowd(scene,city),aero=maneuvers(scene,sound),bay=hangar(scene,hero,roster)
  function alarm(p,r){pier.alarm(p,r);return crowd.alarm(p,r)}
  scene.userData.alarm=alarm
  let lighting=null
@@ -199,15 +199,15 @@ async function launch(){
    if(mode!=='home')return
    lockSuit()
    if(!init){sound.init();sound.click();poseFlash=1}
-   suit=(n+suits.length)%suits.length;kit=suits[suit]
-   hero.setSuit(suit);bay.select(suit);fx.tint(suit?kit.color:null,kit);sound.suit(suit)
+   const at=((n%PLAYABLE.length)+PLAYABLE.length)%PLAYABLE.length;suit=PLAYABLE[at];kit=suits[suit]
+   hero.setSuit(suit);bay.select(at);fx.tint(suit?kit.color:null,kit);sound.suit(suit)
    if(by('boostStat')){
      by('boostStat').textContent=Math.round(kit.boost*3.6)
      by('forceStat').textContent=kit.damage.toFixed(2)
      by('timeStat').textContent=(1/kit.charge).toFixed(1)
    }
    by('suitName').textContent=by('suitHud').textContent=kit.title.toUpperCase()
-   by('suitLabel').textContent=String(suit+1).padStart(2,'0')+' / '+suits.length
+   by('suitLabel').textContent=String(PLAYABLE.indexOf(suit)+1).padStart(2,'0')+' / '+PLAYABLE.length
    by('spec').textContent=kit.spec
    const detail=by('driveInfo')
    if(detail){
@@ -568,7 +568,7 @@ async function launch(){
  by('retry').onclick=()=>play(false,true)
  by('course').onclick=()=>{if(course.active){course.clear();play()}else play(true)}
  by('restart').onclick=()=>play(false,true)
- by('next').onclick=()=>setSuit(suit+1);by('prev').onclick=()=>setSuit(suit-1)
+ by('next').onclick=()=>setSuit(PLAYABLE.indexOf(suit)+1);by('prev').onclick=()=>setSuit(PLAYABLE.indexOf(suit)-1)
  by('hangar').onclick=menu
  function inspect(){
    if(mode!=='home')return
@@ -585,7 +585,7 @@ async function launch(){
    if(grab===null||gripTravel>5||mode!=='home')return
    if(!bay.isOverview)return
    const n=bay.pick(e.clientX,e.clientY,camera)
-   if(n>=0&&suit!==n)setSuit(n)
+   if(n>=0&&suit!==PLAYABLE[n])setSuit(n)
  }
  by('inspect').onlostpointercapture=()=>grab=null
  by('lightMode').onclick=()=>{setLighting(lighting==null?true:lighting?false:null);sound.click()}
@@ -671,9 +671,9 @@ async function launch(){
    if(mode==='home'&&k==='KeyY'){suitUp();return}
    if(mode==='home'&&(k==='KeyG'||k==='Escape'&&bay.isOverview)){overview(!bay.isOverview);return}
    if(mode==='home'&&bay.isOverview){
-     if(/^Digit[1-9]$/.test(k)){setSuit(Number(k.slice(-1))-1);return}
+     if(/^Digit[1-9]$/.test(k)){if(Number(k.slice(-1))<=PLAYABLE.length)setSuit(Number(k.slice(-1))-1);return}
      if(k==='ArrowLeft'||k==='ArrowRight'){
-       e.preventDefault();setSuit(suit+(k==='ArrowRight'?1:-1));return
+       e.preventDefault();setSuit(PLAYABLE.indexOf(suit)+(k==='ArrowRight'?1:-1));return
      }
      if(k==='Enter'&&(!document.activeElement?.matches('button')||document.activeElement.matches('#next,#prev,#gallery'))){
        e.preventDefault();confirmSuit();return
@@ -1482,7 +1482,7 @@ async function launch(){
    if(!stepping)requestAnimationFrame(frame)
  }
  addEventListener('resize',()=>{if(mode==='pause')view.render(time,pos)})
- if(DEBUG)window.pilot={missions,launchMission,stormbreaker,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit,city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
+ if(DEBUG)window.pilot={missions,launchMission,stormbreaker,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping)requestAnimationFrame(frame)
 }

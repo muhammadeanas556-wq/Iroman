@@ -24,7 +24,7 @@ const pages=[null,
  ],
  [
   ['Game',['H','Open this manual. Press H again to return.'],['Esc / P','Pause. Press P to resume. Esc closes this manual to the menu.'],['R','Return to the start or retry the encounter. Invasion restarts with a restored city.'],['M','Toggle game sound.'],['F3','Show FPS, frame time and drawing resolution.'],['N','Switch between daylight and sunset.'],['O','Weather · Auto, clear, cloudy, rain or mist.']],
-  ['Hangar',['G','Click a suit to preview it on the platform. G or Esc returns to the menu.'],['← / →','Browse 32 suits in the hangar. Press Enter to equip.'],['1 – 9','Preview one of the first nine suits in the hangar.'],['Drag','Rotate the suit on the platform. Double-click in the main menu to inspect it.'],['Y','Replay the suit assembly.']],
+  ['Hangar',['G','Click a suit to preview it on the platform. G or Esc returns to the menu.'],['← / →','Browse the 6 suits in the hangar. Press Enter to equip.'],['1 – 6','Preview one of the six suits in the hangar.'],['Drag','Rotate the suit on the platform. Double-click in the main menu to inspect it.'],['Y','Replay the suit assembly.']],
   ['Armor',['Seraph','Long wings unfold in flight. Release boost to glide.'],['Barrage','LMB fires a burst orb. Hold RMB for rapid shoulder fire.'],['Vector','Coast above 115 km/h for faster recharge.'],['Bastion','Hard landings repel nearby cars and enemies.'],['Pulsar','Every third palm shot fires twice.'],['Manta','Hold W and release Shift to glide. Release W to brake.'],['Citadel','Reinforced arms deliver 35% stronger punches. Hold K to absorb most frontal damage.'],['Comet','Jump jets accelerate faster. On foot the heavier legs cut sprint speed by 25%.']]
  ]
 ]

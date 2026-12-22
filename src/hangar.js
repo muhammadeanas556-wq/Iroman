@@ -10,7 +10,8 @@ const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 // once per distinct pose, never duplicate the full control rig or particle pools.
 function statues(hero,suits){
   const cache=new Map()
-  const result=suits.map((kit,i)=>{
+  const result=suits.map((kit,pos)=>{
+    const i=kit.slot
     if(i>=27&&hero.mark85?.loaded){
       // Defer cloning heavy skinned custom GLB statues until Hangar Overview is opened.
       const lazy=new T.Group()
