@@ -374,6 +374,46 @@ export function deck33(scene,carrier,hooks={}) {
     finish()
     return count
   }
+  function enemyWorldCenters() {
+    if(!active||carrier.falling||carrier.wrecked)return []
+    const out=[]
+    for(const a of foes) {
+      if(!a.hp||a.crew)continue
+      out.push({actor:a,point:carrier.world(a.p.clone().addScaledVector(T.Object3D.DEFAULT_UP,a.height))})
+    }
+    return out
+  }
+  function stormStrike({point,radius=0,origin,forward,coneCos=-1,closeR=3.4,hitSet,pct=.225}) {
+    if(!active||carrier.falling||carrier.wrecked)return {hits:0,damage:0}
+    const p=carrier.local(point)
+    let hits=0,total=0
+    for(const a of foes) {
+      if(!a.hp||a.crew||hitSet?.has(a))continue
+      const d=delta.copy(p).sub(a.p)
+      d.y-=max(.46*a.height,min(1.52*a.height,d.y))
+      const dist=max(0,d.length()-.46*a.height)
+      if(dist>radius)continue
+      const wCenter=carrier.world(a.p.clone().addScaledVector(T.Object3D.DEFAULT_UP,a.height))
+      if(coneCos>-0.999&&origin&&forward){
+        const to=wCenter.clone().sub(origin),len=to.length()
+        if(len>closeR&&(to.dot(forward)/max(.001,len))<coneCos)continue
+      }
+      hitSet?.add(a)
+      const dealt=min(a.hp,a.maxHp*pct)
+      a.hp=max(0,a.hp-dealt)
+      if(forward){
+        a.shove.copy(carrier.local(delta.copy(point).add(forward))).sub(p)
+        a.shove.y=0
+        a.shove.multiplyScalar(a.robot?2.1:5.2)
+      }
+      a.stun=.34;a.charge=0
+      if(a.hp<=0)drop(a)
+      hooks.spark?.(wCenter,0x66ebff)
+      hits++;total+=dealt
+    }
+    finish()
+    return {hits,damage:total}
+  }
   function stats() {
     return {
       active,visited,cleared,lost,visible:people.visible,
@@ -389,5 +429,5 @@ export function deck33(scene,carrier,hooks={}) {
     prepare(4)
     return people
   }
-  return {preflight,update,ray,damage,reset,get active(){return active},stats}
+  return {preflight,update,ray,damage,stormStrike,enemyWorldCenters,reset,get active(){return active},stats}
 }

@@ -53,36 +53,59 @@ const SUIT_CFG = {
   }
 }
 
+const FINGER_CHAINS = [
+  ['RightHandIndex1', 'RightHandIndex2', 'RightHandIndex3'],
+  ['RightHandMiddle1', 'RightHandMiddle2', 'RightHandMiddle3'],
+  ['RightHandRing1', 'RightHandRing2', 'RightHandRing3'],
+  ['RightHandPinky1', 'RightHandPinky2', 'RightHandPinky3']
+]
+const THUMB_CHAIN = ['RightHandThumb1', 'RightHandThumb2', 'RightHandThumb3']
+
 const templates = {}
 let loading = null
 
 function polishScene(scene, key) {
   scene.traverse(o => {
     if (!o.isMesh) return
-    o.castShadow = true
-    o.receiveShadow = true
+    const isDenseHandle = key === 'stormbreaker' && /base/i.test(o.name)
+    // Skip directional shadow-map & self-shadow rasterization on the 120k-triangle thin wooden handle
+    // while keeping full sharp Uru axe-head shadows and 100% close-up mesh detail.
+    o.castShadow = !isDenseHandle
+    o.receiveShadow = !isDenseHandle
     o.frustumCulled = !o.isSkinnedMesh
+    if (isDenseHandle) o.userData.mirrorSkip = true
     for (const m of [].concat(o.material)) {
+      if (!m) continue
+      if (!m.transparent) m.side = T.FrontSide
       if (key === 'mark85') {
-        if (m.name === 'Lights') {
+        if (m.name === 'Lights' || m.name === 'Arc_Reactor') {
           m.emissive = new T.Color(0x9af4ff)
-          m.emissiveIntensity = 2.6
+          m.emissiveIntensity = 2.8
           m.toneMapped = false
         } else if (m.name === 'Glass') {
           m.transparent = true
           m.opacity = 0.28
-          m.roughness = 0.08
-          m.metalness = 0.15
+          m.roughness = 0.06
+          m.metalness = 0.2
+        } else {
+          if ('envMapIntensity' in m) m.envMapIntensity = 1.34
+          if (typeof m.metalness === 'number' && m.metalness > 0.45 && typeof m.roughness === 'number') {
+            m.roughness = Math.min(m.roughness, 0.34)
+          }
+        }
+      } else if (key === 'stormbreaker') {
+        if (/metal|zinc|uru|hammer/i.test(m.name) || !isDenseHandle) {
+          if ('envMapIntensity' in m) m.envMapIntensity = 1.65
+          if (typeof m.metalness === 'number') m.metalness = Math.max(m.metalness, 0.88)
+          if (typeof m.roughness === 'number') m.roughness = Math.min(m.roughness, 0.26)
         } else if ('envMapIntensity' in m) {
           m.envMapIntensity = 1.15
         }
-      } else if (key === 'stormbreaker') {
-        if ('envMapIntensity' in m) m.envMapIntensity = 1.35
       } else {
-        if ('envMapIntensity' in m) m.envMapIntensity = 1.2
+        if ('envMapIntensity' in m) m.envMapIntensity = 1.3
         if (m.emissiveMap) {
           if (!m.emissive || m.emissive.getHex() === 0) m.emissive = new T.Color(0xffffff)
-          m.emissiveIntensity = Math.max(m.emissiveIntensity || 1, 2.2)
+          m.emissiveIntensity = Math.max(m.emissiveIntensity || 1, 2.35)
           m.toneMapped = false
         }
       }
@@ -90,11 +113,19 @@ function polishScene(scene, key) {
   })
 }
 
+export function registerMirrorSkip(rootObj, scene) {
+  const skip = scene?.userData?.mirrorSkip
+  if (!skip || !rootObj) return
+  rootObj.traverse(o => {
+    if (o.userData?.mirrorSkip && !skip.includes(o)) skip.push(o)
+  })
+}
+
 export function getStormbreakerTemplate() {
   return templates.stormbreaker || null
 }
 
-// Load all custom suit GLBs + Thor's Stormbreaker once with their original PBR maps.
+// Load custom suit GLBs + Thor's Stormbreaker once with their original PBR maps.
 // Under Node unit tests (no DOM), resolves cleanly so all 32-suit rig/motion assertions run.
 export function prepareMark85(urlLoader) {
   if (loading) return loading
@@ -124,7 +155,77 @@ export function prepareMark85(urlLoader) {
   return loading
 }
 
-function buildHeldStormbreaker(handBone, suitRoot, midBone, calibratedHandWorldQ) {
+// Build back-holstered Stormbreaker mounted on Spine1 around the back/waist area.
+// Calibrated against Mark 85's measured dorsal armor surface (Z = +0.076m at waist .. +0.131m at upper back)
+// so it sits flush in a magnetic nano-clasp without floating or clipping through the body.
+function buildBackStormbreaker(spineBone, suitRoot, sceneRef) {
+  const tpl = templates.stormbreaker
+  if (!tpl || !spineBone) return null
+  suitRoot.updateMatrixWorld(true)
+
+  const mount = new T.Group()
+  mount.name = 'BackStormbreaker'
+
+  // Anchor at Mark 85's back/waist centerline (+Z is the pilot's back).
+  const anchorW = suitRoot.localToWorld(new T.Vector3(0.015, 1.155, 0.156))
+  mount.position.copy(spineBone.worldToLocal(anchorW))
+
+  // Diagonal over-back orientation: Uru axe head upper-right behind right shoulder,
+  // Groot handle angled down-left across the back/waist, sloped +4.8 deg to match back armor taper.
+  const qRoll = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.44)
+  const qPitch = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.085)
+  const qYaw = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 0.06)
+  const qDesiredRoot = new T.Quaternion().copy(qPitch).multiply(qRoll).multiply(qYaw)
+
+  const rootWorldInv = suitRoot.getWorldQuaternion(new T.Quaternion()).invert()
+  const spineWorldQ = spineBone.getWorldQuaternion(new T.Quaternion()).premultiply(rootWorldInv)
+  mount.quaternion.copy(spineWorldQ).invert().multiply(qDesiredRoot)
+
+  const ws = spineBone.getWorldScale(new T.Vector3())
+  const targetScale = 0.76
+  mount.scale.set(
+    targetScale / (Math.abs(ws.x) || 1),
+    targetScale / (Math.abs(ws.y) || 1),
+    targetScale / (Math.abs(ws.z) || 1)
+  )
+
+  const axe = tpl.clone(true)
+  axe.name = 'StormbreakerBackMesh'
+  // Center the Groot handle axis (local X = -0.021) directly on the back-clasp anchor.
+  axe.position.set(0.021, -0.10, 0.0006)
+  mount.add(axe)
+
+  // Sleek Mark 85 nano-magnetic back clasp bridging the handle onto the dorsal spine armor.
+  const claspGroup = new T.Group()
+  claspGroup.name = 'StormbreakerBackClasp'
+  const collarMat = new T.MeshStandardMaterial({
+    color: 0x1e2631,
+    metalness: 0.9,
+    roughness: 0.28
+  })
+  const ringMat = new T.MeshBasicMaterial({
+    color: 0x56eaff,
+    toneMapped: false
+  })
+  const collar = new T.Mesh(new T.CylinderGeometry(0.056, 0.058, 0.13, 14), collarMat)
+  collar.position.set(0, 0.02, -0.004)
+  claspGroup.add(collar)
+  const bridge = new T.Mesh(new T.BoxGeometry(0.085, 0.11, 0.062), collarMat)
+  bridge.position.set(0, 0.02, -0.045)
+  claspGroup.add(bridge)
+  const lockStrip = new T.Mesh(new T.TorusGeometry(0.058, 0.006, 6, 16), ringMat)
+  lockStrip.rotation.x = Math.PI / 2
+  lockStrip.position.set(0, 0.055, 0)
+  claspGroup.add(lockStrip)
+  mount.add(claspGroup)
+
+  spineBone.add(mount)
+  registerMirrorSkip(mount, sceneRef)
+  return { mount, axe }
+}
+
+// Build right-hand equipped Stormbreaker locked inside Mark 85's calibrated palm & closed fist.
+function buildHeldStormbreaker(handBone, suitRoot, midBone, sceneRef) {
   const tpl = templates.stormbreaker
   if (!tpl || !handBone) return null
   suitRoot.updateMatrixWorld(true)
@@ -132,28 +233,34 @@ function buildHeldStormbreaker(handBone, suitRoot, midBone, calibratedHandWorldQ
   const mount = new T.Group()
   mount.name = 'HeldStormbreaker'
 
-  // Anchor right inside the palm grip (midpoint toward middle knuckle if present).
-  const gripW = new T.Vector3()
-  handBone.getWorldPosition(gripW)
+  // Compute palm hollow in calibrated neutral pose: midpoint from wrist to middle knuckle,
+  // offset 3.3 cm inward along palm normal (-X_hand) so the handle sits inside curled fingers.
+  const wristW = handBone.getWorldPosition(new T.Vector3())
+  const gripW = wristW.clone()
   if (midBone) {
     const midW = midBone.getWorldPosition(new T.Vector3())
-    gripW.lerp(midW, 0.52)
+    gripW.lerp(midW, 0.50)
   } else {
-    gripW.y -= 0.05
+    gripW.y -= 0.06
   }
-  const gripLocal = handBone.worldToLocal(gripW.clone())
-  mount.position.copy(gripLocal)
+  const handWorldQ = handBone.getWorldQuaternion(new T.Quaternion())
+  const palmInwardW = new T.Vector3(-1, 0, 0).applyQuaternion(handWorldQ).normalize()
+  gripW.addScaledVector(palmInwardW, 0.033)
+  mount.position.copy(handBone.worldToLocal(gripW))
 
-  // Compute grip orientation relative to RightHand's calibrated rest worldQ so the shaft
-  // runs cleanly straight through Mark 85's fist with the axe blade pointing forward!
-  const qBladeYaw = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI / 2)
-  const qPitch = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI * 0.62)
-  const qRoll = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.32)
-  const qDesiredRoot = qRoll.multiply(qPitch).multiply(qBladeYaw)
-  mount.quaternion.copy(calibratedHandWorldQ).invert().multiply(qDesiredRoot)
+  // Orthonormal palm basis in RightHand local space:
+  // +X_axe (sharp curved blade) -> +Y_hand (knuckle / forward-strike direction)
+  // +Y_axe (shaft toward head)  -> +Z_hand (thumb / top-of-fist direction)
+  // +Z_axe (blade side)         -> +X_hand (dorsal right)
+  const basis = new T.Matrix4().makeBasis(
+    new T.Vector3(0, 1, 0),
+    new T.Vector3(0, 0, 1),
+    new T.Vector3(1, 0, 0)
+  )
+  const qPalm = new T.Quaternion().setFromRotationMatrix(basis)
+  const qWristCant = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.12)
+  mount.quaternion.copy(qPalm).multiply(qWristCant)
 
-  // Compensate for any bone hierarchy scale (e.g. Mark 85's 0.02824 cm->m scale)
-  // so Stormbreaker is always ~1.22m real-world height locked tightly in his grip.
   const ws = handBone.getWorldScale(new T.Vector3())
   const targetScale = 0.78
   mount.scale.set(
@@ -164,11 +271,16 @@ function buildHeldStormbreaker(handBone, suitRoot, midBone, calibratedHandWorldQ
 
   const axe = tpl.clone(true)
   axe.name = 'StormbreakerMesh'
-  // Shift axe slightly along shaft so his fist grips cleanly near the center-lower handle.
-  axe.position.set(0, 0.16, 0)
+  // Align Groot handle centerline (local X = -0.021) directly through the closed palm axis.
+  axe.position.set(0.021, -0.06, 0.0006)
   mount.add(axe)
 
-  // Subtle electric blue Thor aura that keeps the real Uru metal blade & Groot handle crystal clear!
+  const bladeTip = new T.Object3D()
+  bladeTip.name = 'StormbreakerHeadAnchor'
+  bladeTip.position.set(0.24, 0.74, 0)
+  mount.add(bladeTip)
+
+  // Electric blue Thor aura around the Uru head.
   const glowMat = new T.MeshBasicMaterial({
     color: 0x38d8ff,
     transparent: true,
@@ -177,19 +289,19 @@ function buildHeldStormbreaker(handBone, suitRoot, midBone, calibratedHandWorldQ
     depthWrite: false,
     toneMapped: false
   })
-  const headGlow = new T.Mesh(new T.SphereGeometry(0.18, 12, 8), glowMat)
-  headGlow.position.set(0, 0.88, 0)
-  headGlow.scale.set(1.3, 0.65, 0.45)
+  const headGlow = new T.Mesh(new T.SphereGeometry(0.19, 12, 8), glowMat)
+  headGlow.position.set(0.02, 0.74, 0)
+  headGlow.scale.set(1.35, 0.68, 0.46)
   mount.add(headGlow)
 
   // Jagged electric blue lightning arcs crackling around the Uru axe head & handle.
-  const arcPts = new Float32Array(24 * 3)
+  const arcPts = new Float32Array(28 * 3)
   const arcGeo = new T.BufferGeometry()
   arcGeo.setAttribute('position', new T.BufferAttribute(arcPts, 3))
   const arcMat = new T.LineBasicMaterial({
-    color: 0x7ef2ff,
+    color: 0x84f4ff,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.94,
     blending: T.AdditiveBlending,
     depthWrite: false,
     toneMapped: false
@@ -199,7 +311,8 @@ function buildHeldStormbreaker(handBone, suitRoot, midBone, calibratedHandWorldQ
   mount.add(arcs)
 
   handBone.add(mount)
-  return { mount, headGlow, arcs, arcPts, arcGeo }
+  registerMirrorSkip(mount, sceneRef)
+  return { mount, axe, bladeTip, headGlow, arcs, arcPts, arcGeo }
 }
 
 function superchargeStormbreakerSuit(scene) {
@@ -207,7 +320,7 @@ function superchargeStormbreakerSuit(scene) {
     if (!o.isMesh) return
     const mats = Array.isArray(o.material) ? o.material : [o.material]
     const next = mats.map(m => {
-      if (m.name === 'Lights' || m.name === 'Arc_Reactor') {
+      if (m && (m.name === 'Lights' || m.name === 'Arc_Reactor')) {
         const c = m.clone()
         c.emissive = new T.Color(0x5aeaff)
         c.emissiveIntensity = 3.8
@@ -218,6 +331,12 @@ function superchargeStormbreakerSuit(scene) {
     })
     o.material = Array.isArray(o.material) ? next : next[0]
   })
+}
+
+function getRootScene(obj) {
+  let p = obj
+  while (p?.parent) p = p.parent
+  return p?.isScene ? p : null
 }
 
 export function attachMark85(rig) {
@@ -234,7 +353,9 @@ export function attachMark85(rig) {
 
   const instances = new Map()
   let activeSuit = -1
-  let stormHeld = true
+  // Default when unused: securely stored on Iron Man's back ('back' | 'hand' | 'none').
+  let stormAttachment = 'back'
+  let weaponPose = null // { state, phase, charge }
   const savedVis = new Map()
 
   const qInvRoot = new T.Quaternion()
@@ -242,9 +363,62 @@ export function attachMark85(rig) {
   const qTmp = new T.Quaternion()
   const qTmp2 = new T.Quaternion()
   const qDelta = new T.Quaternion()
+  const qPoseA = new T.Quaternion()
+  const qPoseB = new T.Quaternion()
+  const ePose = new T.Euler()
   const qId = new T.Quaternion()
   const vTmp = new T.Vector3()
   const REST_PIVOT_Y = 1.035
+
+  function driveBone(bones, rest, name, deltaRootQ) {
+    const b = bones[name], r = rest[name]
+    if (!b || !r) return
+    b.parent.updateMatrixWorld(false)
+    b.parent.getWorldQuaternion(qParentW).premultiply(qInvRoot)
+    b.quaternion.copy(qParentW).invert().multiply(deltaRootQ).multiply(r.worldQ)
+    b.updateMatrixWorld(false)
+  }
+
+  function applyFingerGrip(bones, rest, grip) {
+    const g = T.MathUtils.clamp(grip, 0, 1)
+    for (const chain of FINGER_CHAINS) {
+      const curls = [1.02 * g, 1.16 * g, 0.78 * g]
+      for (let i = 0; i < chain.length; i++) {
+        const name = chain[i]
+        const b = bones[name], r = rest[name]
+        if (!b || !r) continue
+        if (g <= 0.001) {
+          b.quaternion.copy(r.localQ)
+        } else {
+          qPoseA.setFromAxisAngle(new T.Vector3(0, 0, 1), curls[i])
+          b.quaternion.copy(r.localQ).multiply(qPoseA)
+        }
+      }
+    }
+    const thumbAngles = [
+      [0, -0.38 * g, 0.52 * g],
+      [0, -0.14 * g, 0.66 * g],
+      [0, 0, 0.35 * g]
+    ]
+    for (let i = 0; i < THUMB_CHAIN.length; i++) {
+      const name = THUMB_CHAIN[i]
+      const b = bones[name], r = rest[name]
+      if (!b || !r) continue
+      if (g <= 0.001) {
+        b.quaternion.copy(r.localQ)
+      } else {
+        const [rx, ry, rz] = thumbAngles[i]
+        qPoseA.setFromEuler(ePose.set(rx, ry, rz, 'XYZ'))
+        b.quaternion.copy(r.localQ).multiply(qPoseA)
+      }
+    }
+  }
+
+  function syncStormVisibility(entry) {
+    if (!entry) return
+    if (entry.backStorm) entry.backStorm.mount.visible = (stormAttachment === 'back')
+    if (entry.storm) entry.storm.mount.visible = (stormAttachment === 'hand')
+  }
 
   function mountIfReady(suitIndex) {
     const cfg = SUIT_CFG[suitIndex]
@@ -292,20 +466,34 @@ export function attachMark85(rig) {
       }
     })
 
-    // Store Hips rest position in markRoot's local space so worldToLocal works for ANY model orientation/scale!
     let hipsRestRoot = null
     if (bones.Hips) {
       const hw = bones.Hips.getWorldPosition(new T.Vector3())
       hipsRestRoot = markRoot.worldToLocal(hw.clone())
     }
 
+    // Apply calibrated neutral pose BEFORE building attachments so all local bone transforms are exact!
+    root.getWorldQuaternion(qInvRoot).invert()
+    for (const name of [
+      'Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head',
+      'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand',
+      'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'
+    ]) {
+      driveBone(bones, rest, name, qId)
+    }
+    markRoot.updateMatrixWorld(true)
+
+    const sceneRef = getRootScene(root)
     let storm = null
-    if (cfg.stormbreaker && bones.RightHand && rest.RightHand) {
-      storm = buildHeldStormbreaker(bones.RightHand, markRoot, rightMidBone, rest.RightHand.worldQ)
-      if (storm) storm.mount.visible = stormHeld
+    let backStorm = null
+    if (cfg.stormbreaker) {
+      const backBone = bones.Spine1 || bones.Spine2 || bones.Spine
+      if (backBone) backStorm = buildBackStormbreaker(backBone, markRoot, sceneRef)
+      if (bones.RightHand) storm = buildHeldStormbreaker(bones.RightHand, markRoot, rightMidBone, sceneRef)
     }
 
-    const entry = { cfg, markRoot, bones, rest, hipsRestRoot, storm }
+    const entry = { cfg, markRoot, bones, rest, hipsRestRoot, storm, backStorm }
+    syncStormVisibility(entry)
     instances.set(suitIndex, entry)
     return entry
   }
@@ -333,6 +521,7 @@ export function attachMark85(rig) {
       const entry = mountIfReady(activeSuit)
       if (entry) {
         entry.markRoot.visible = true
+        syncStormVisibility(entry)
         hideDefaultArmor(true)
       } else {
         hideDefaultArmor(false)
@@ -342,10 +531,16 @@ export function attachMark85(rig) {
     }
   }
 
+  // Primary state API: mode in ('back' | 'hand' | 'none'), optional upper-body pose descriptor.
+  function setStormbreakerState(mode = 'back', pose = null) {
+    stormAttachment = mode === 'hand' ? 'hand' : mode === 'none' ? 'none' : 'back'
+    weaponPose = pose
+    syncStormVisibility(instances.get(STORMBREAKER_SUIT))
+  }
+
+  // Legacy boolean compatibility: true -> stored cleanly on back when idle; false -> detached ('none').
   function setStormbreakerHeld(visible) {
-    stormHeld = !!visible
-    const entry = instances.get(STORMBREAKER_SUIT)
-    if (entry?.storm) entry.storm.mount.visible = stormHeld
+    setStormbreakerState(visible ? 'back' : 'none', visible ? null : weaponPose)
   }
 
   function handWorldPos(out = new T.Vector3()) {
@@ -357,18 +552,176 @@ export function attachMark85(rig) {
     return palms[1].getWorldPosition(out)
   }
 
-  function driveBone(bones, rest, name, deltaRootQ) {
-    const b = bones[name], r = rest[name]
-    if (!b || !r) return
-    b.parent.updateMatrixWorld(false)
-    b.parent.getWorldQuaternion(qParentW).premultiply(qInvRoot)
-    b.quaternion.copy(qParentW).invert().multiply(deltaRootQ).multiply(r.worldQ)
-    b.updateMatrixWorld(false)
+  function backWorldPos(out = new T.Vector3()) {
+    const entry = instances.get(activeSuit)
+    if (entry?.backStorm?.mount) {
+      entry.markRoot.updateMatrixWorld(true)
+      return entry.backStorm.mount.getWorldPosition(out)
+    }
+    return spine.getWorldPosition(out)
+  }
+
+  function bladeWorldPos(out = new T.Vector3()) {
+    const entry = instances.get(activeSuit)
+    if (entry?.storm?.bladeTip && entry.storm.mount.visible) {
+      entry.markRoot.updateMatrixWorld(true)
+      return entry.storm.bladeTip.getWorldPosition(out)
+    }
+    return handWorldPos(out)
   }
 
   function rigDelta(obj, out) {
     obj.getWorldQuaternion(out).premultiply(qInvRoot)
     return out
+  }
+
+  // Compute procedural upper-body animation deltas (in pilot root space, where -Z is forward, +Y is up, +X is right)
+  // for drawing from back, holding, preparing throw, throwing, storing to back, and Thor heavy lightning strike.
+  function computeWeaponOverrides(pose) {
+    if (!pose || !pose.state || pose.state === 'stored' || pose.state === 'flight' || pose.state === 'hitting' || pose.state === 'returning') {
+      return null
+    }
+    const s = pose.state
+    const p = T.MathUtils.clamp(pose.phase ?? 0, 0, 1)
+    const sm = (a, b, x) => T.MathUtils.smoothstep(x, a, b)
+    let blend = 0
+    let spineRx = 0, spineRy = 0
+    let rArm = [0, 0, 0], rFore = [0, 0, 0], rHand = [0, 0, 0]
+    let lArm = null, lFore = null
+    let grip = stormAttachment === 'hand' ? 1 : 0
+
+    if (s === 'drawing') {
+      // Reach right hand up & behind right shoulder to unholster Stormbreaker, then bring forward.
+      const reach = p < 0.55 ? sm(0, 0.55, p) : 1
+      const pull = p >= 0.55 ? sm(0.55, 1.0, p) : 0
+      blend = sm(0, 0.22, p)
+      spineRy = -0.22 * reach * (1 - 0.5 * pull)
+      spineRx = 0.08 * reach * (1 - pull)
+      rArm = [
+        T.MathUtils.lerp(2.55, 1.35, pull),
+        T.MathUtils.lerp(-0.38, -0.18, pull),
+        T.MathUtils.lerp(-0.52, 0.18, pull)
+      ]
+      rFore = [
+        T.MathUtils.lerp(1.72, 0.68, pull),
+        0,
+        T.MathUtils.lerp(-0.28, 0.08, pull)
+      ]
+      rHand = [T.MathUtils.lerp(-0.25, 0.08, pull), 0, 0]
+      grip = sm(0.35, 0.62, p)
+    } else if (s === 'holding') {
+      blend = 0.92
+      spineRy = -0.14
+      rArm = [1.22, -0.16, 0.16]
+      rFore = [0.62, 0, 0.10]
+      rHand = [0.08, 0, 0]
+      grip = 1
+    } else if (s === 'preparing') {
+      // Coil torso right and cock Stormbreaker high behind right shoulder while left arm sights target.
+      const k = sm(0, 1, p)
+      blend = 1
+      spineRy = T.MathUtils.lerp(-0.14, -0.44, k)
+      spineRx = T.MathUtils.lerp(0, 0.14, k)
+      rArm = [
+        T.MathUtils.lerp(1.22, 2.08, k),
+        T.MathUtils.lerp(-0.16, -0.48, k),
+        T.MathUtils.lerp(0.16, 0.36, k)
+      ]
+      rFore = [T.MathUtils.lerp(0.62, 1.05, k), 0, 0.14]
+      rHand = [0.12, 0, 0]
+      lArm = [1.18 * k, 0.22 * k, -0.22 * k]
+      lFore = [0.32 * k, 0, 0]
+      grip = 1
+    } else if (s === 'throwing') {
+      // Explosive whip-forward hurl across chest and release!
+      const snap = sm(0, 0.62, p)
+      const tail = 1 - sm(0.75, 1.0, p)
+      blend = tail
+      spineRy = T.MathUtils.lerp(-0.44, 0.38, snap) * tail
+      spineRx = T.MathUtils.lerp(0.14, -0.22, snap) * tail
+      rArm = [
+        T.MathUtils.lerp(2.08, 0.88, snap),
+        T.MathUtils.lerp(-0.48, 0.36, snap),
+        T.MathUtils.lerp(0.36, -0.22, snap)
+      ]
+      rFore = [T.MathUtils.lerp(1.05, 0.18, snap), 0, 0]
+      rHand = [T.MathUtils.lerp(0.12, -0.32, snap), 0, 0]
+      lArm = [T.MathUtils.lerp(1.18, 0.42, snap), -0.28 * snap, -0.35]
+      lFore = [0.45, 0, 0]
+      grip = 1 - sm(0.32, 0.55, p)
+    } else if (s === 'storing') {
+      // Arc right hand back behind right shoulder to lock Stormbreaker into its dorsal clasp, then relax.
+      const toBack = p < 0.58 ? sm(0, 0.58, p) : 1
+      const relax = p >= 0.58 ? sm(0.58, 1.0, p) : 0
+      blend = (1 - relax) * sm(0, 0.18, p + 0.18)
+      spineRy = -0.20 * toBack * (1 - relax)
+      rArm = [
+        T.MathUtils.lerp(1.18, 2.48, toBack),
+        -0.34 * toBack,
+        T.MathUtils.lerp(0.14, -0.48, toBack)
+      ]
+      rFore = [T.MathUtils.lerp(0.55, 1.68, toBack), 0, -0.24 * toBack]
+      rHand = [-0.20 * toBack, 0, 0]
+      grip = 1 - sm(0.46, 0.68, p)
+    } else if (s === 'heavy_lightning') {
+      // Cinematic 3-stage Thor Heavy Lightning Strike:
+      // 0.00..0.40: Skyward two-handed/braced overhead charge (calls lightning)
+      // 0.40..0.60: Thunderous overhead forward cleave slam
+      // 0.60..1.00: Heavy impact follow-through & recovery
+      blend = 1
+      grip = 1
+      if (p < 0.40) {
+        const upK = sm(0, 0.40, p)
+        spineRx = 0.24 * upK
+        spineRy = -0.26 * upK
+        rArm = [
+          T.MathUtils.lerp(1.30, 2.74, upK),
+          T.MathUtils.lerp(-0.18, -0.24, upK),
+          T.MathUtils.lerp(0.16, 0.22, upK)
+        ]
+        rFore = [T.MathUtils.lerp(0.65, 0.44, upK), 0, 0.12]
+        rHand = [0.16 * upK, 0, 0]
+        lArm = [
+          T.MathUtils.lerp(0.65, 2.15, upK),
+          0.32 * upK,
+          T.MathUtils.lerp(-0.18, -0.42, upK)
+        ]
+        lFore = [0.58 * upK, 0, 0]
+      } else if (p < 0.62) {
+        const slam = sm(0.40, 0.56, p)
+        spineRx = T.MathUtils.lerp(0.24, -0.38, slam)
+        spineRy = T.MathUtils.lerp(-0.26, 0.28, slam)
+        rArm = [
+          T.MathUtils.lerp(2.74, 0.56, slam),
+          T.MathUtils.lerp(-0.24, 0.26, slam),
+          T.MathUtils.lerp(0.22, -0.18, slam)
+        ]
+        rFore = [T.MathUtils.lerp(0.44, 0.22, slam), 0, 0]
+        rHand = [T.MathUtils.lerp(0.16, -0.28, slam), 0, 0]
+        lArm = [
+          T.MathUtils.lerp(2.15, 0.48, slam),
+          T.MathUtils.lerp(0.32, -0.26, slam),
+          -0.46
+        ]
+        lFore = [0.64, 0, 0]
+      } else {
+        const rec = sm(0.62, 1.0, p)
+        spineRx = T.MathUtils.lerp(-0.38, -0.06, rec)
+        spineRy = T.MathUtils.lerp(0.28, -0.08, rec)
+        rArm = [
+          T.MathUtils.lerp(0.56, 1.18, rec),
+          T.MathUtils.lerp(0.26, -0.12, rec),
+          T.MathUtils.lerp(-0.18, 0.14, rec)
+        ]
+        rFore = [T.MathUtils.lerp(0.22, 0.58, rec), 0, 0.08 * rec]
+        rHand = [T.MathUtils.lerp(-0.28, 0.04, rec), 0, 0]
+        lArm = [T.MathUtils.lerp(0.48, 0.22, rec), -0.18 * (1 - rec), -0.24 * (1 - rec)]
+        lFore = [0.45 * (1 - rec), 0, 0]
+        blend = 1 - 0.18 * rec
+      }
+    }
+
+    return { blend, spineRx, spineRy, rArm, rFore, rHand, lArm, lFore, grip }
   }
 
   function sync(state) {
@@ -377,11 +730,16 @@ export function attachMark85(rig) {
     if (!entry) return
     const { markRoot, bones, rest, hipsRestRoot, storm } = entry
     markRoot.visible = true
+    syncStormVisibility(entry)
     hideDefaultArmor(true)
 
     root.getWorldQuaternion(qInvRoot).invert()
 
-    // 1. Pelvis / Hips position & rotation (orientation- and scale-independent!).
+    const ov = (activeSuit === STORMBREAKER_SUIT && !state?.showcase && !state?.statue)
+      ? computeWeaponOverrides(weaponPose)
+      : null
+
+    // 1. Pelvis / Hips position & rotation.
     const qPivotHip = rigDelta(hip, qTmp).clone()
     if (bones.Hips && hipsRestRoot) {
       vTmp.set(
@@ -396,8 +754,12 @@ export function attachMark85(rig) {
       driveBone(bones, rest, 'Hips', qPivotHip)
     }
 
-    // 2. Spine (supports 3-bone Spine/Spine1/Spine2 and 2-bone Spine/Spine1 skeletons).
+    // 2. Spine (with optional combat torso coil/cleave override).
     const qSpineW = rigDelta(spine, qTmp).clone()
+    if (ov && (ov.spineRx || ov.spineRy)) {
+      qPoseA.setFromEuler(ePose.set(ov.spineRx * ov.blend, ov.spineRy * ov.blend, 0, 'YXZ'))
+      qSpineW.multiply(qPoseA)
+    }
     const qSpineDiff = qTmp2.copy(qPivotHip).invert().multiply(qSpineW)
     if (bones.Spine2) {
       driveBone(bones, rest, 'Spine', qDelta.copy(qPivotHip).multiply(qTmp.copy(qId).slerp(qSpineDiff, 0.32)))
@@ -414,30 +776,63 @@ export function attachMark85(rig) {
     driveBone(bones, rest, 'Neck', qDelta.copy(qSpineW).multiply(qTmp.copy(qId).slerp(qHeadDiff, 0.38)))
     driveBone(bones, rest, 'Head', qHeadW)
 
-    // 4. Arms & Legs (limbs[0] has s = -1 -> Left; limbs[1] has s = +1 -> Right).
+    // 4. Arms & Legs (with seamless upper-body weapon animation blending on Suit 31).
     for (const limb of limbs) {
-      const side = limb.s > 0 ? 'Right' : 'Left'
-      driveBone(bones, rest, side + 'Arm', rigDelta(limb.arm, qTmp))
-      driveBone(bones, rest, side + 'ForeArm', rigDelta(limb.elbow, qTmp))
-      driveBone(bones, rest, side + 'Hand', rigDelta(limb.wrist, qTmp))
+      const isRight = limb.s > 0
+      const side = isRight ? 'Right' : 'Left'
+
+      const baseArm = rigDelta(limb.arm, qTmp).clone()
+      const baseFore = rigDelta(limb.elbow, qTmp).clone()
+      const baseHand = rigDelta(limb.wrist, qTmp).clone()
+
+      if (ov && ov.blend > 0.001 && (isRight || ov.lArm)) {
+        const b = ov.blend
+        if (isRight) {
+          qPoseA.copy(qSpineW).multiply(qPoseB.setFromEuler(ePose.set(ov.rArm[0], ov.rArm[1], ov.rArm[2], 'YXZ')))
+          baseArm.slerp(qPoseA, b)
+          qPoseA.copy(baseArm).multiply(qPoseB.setFromEuler(ePose.set(ov.rFore[0], ov.rFore[1], ov.rFore[2], 'YXZ')))
+          baseFore.slerp(qPoseA, b)
+          qPoseA.copy(baseFore).multiply(qPoseB.setFromEuler(ePose.set(ov.rHand[0], ov.rHand[1], ov.rHand[2], 'YXZ')))
+          baseHand.slerp(qPoseA, b)
+        } else if (ov.lArm) {
+          qPoseA.copy(qSpineW).multiply(qPoseB.setFromEuler(ePose.set(ov.lArm[0], ov.lArm[1], ov.lArm[2], 'YXZ')))
+          baseArm.slerp(qPoseA, b * 0.85)
+          if (ov.lFore) {
+            qPoseA.copy(baseArm).multiply(qPoseB.setFromEuler(ePose.set(ov.lFore[0], ov.lFore[1], ov.lFore[2], 'YXZ')))
+            baseFore.slerp(qPoseA, b * 0.85)
+          }
+        }
+      }
+
+      driveBone(bones, rest, side + 'Arm', baseArm)
+      driveBone(bones, rest, side + 'ForeArm', baseFore)
+      driveBone(bones, rest, side + 'Hand', baseHand)
       driveBone(bones, rest, side + 'UpLeg', rigDelta(limb.thigh, qTmp))
       driveBone(bones, rest, side + 'Leg', rigDelta(limb.knee, qTmp))
       driveBone(bones, rest, side + 'Foot', rigDelta(limb.boot, qTmp))
     }
 
-    // 5. Animate subtle crackling Thor blue lightning around held Stormbreaker.
+    // 5. Close right-hand fingers firmly around Stormbreaker's handle when held; open cleanly when stored/flying.
+    if (activeSuit === STORMBREAKER_SUIT) {
+      const wantGrip = ov ? ov.grip : (stormAttachment === 'hand' ? 1 : 0)
+      applyFingerGrip(bones, rest, wantGrip)
+    }
+
+    // 6. Animate crackling Thor blue lightning around held Stormbreaker (amplified during charge & heavy strike!).
     if (storm && storm.mount.visible) {
       const t = (state?.time || 0)
-      storm.headGlow.material.opacity = 0.09 + 0.07 * Math.sin(t * 23)
+      const boostCharge = weaponPose?.state === 'heavy_lightning' ? 2.4 : weaponPose?.state === 'preparing' ? 1.7 : 1.0
+      storm.headGlow.material.opacity = Math.min(0.65, (0.10 + 0.07 * Math.sin(t * 25)) * boostCharge)
       const pts = storm.arcPts
-      for (let i = 0; i < 12; i++) {
-        const a = t * 14 + i * 1.9
-        const x1 = Math.sin(a) * 0.24
-        const y1 = 0.45 + ((i * 0.14 + t * 1.8) % 0.65)
-        const z1 = Math.cos(a * 1.3) * 0.10
-        const x2 = x1 + Math.cos(a * 2.7) * 0.16
-        const y2 = y1 + Math.sin(a * 3.1) * 0.14
-        const z2 = z1 + Math.sin(a * 1.9) * 0.10
+      const spread = 0.22 * Math.min(1.6, boostCharge)
+      for (let i = 0; i < 14; i++) {
+        const a = t * (16 + boostCharge * 8) + i * 1.9
+        const x1 = Math.sin(a) * spread
+        const y1 = 0.36 + ((i * 0.12 + t * 1.9) % 0.68)
+        const z1 = Math.cos(a * 1.3) * 0.10 * boostCharge
+        const x2 = x1 + Math.cos(a * 2.7) * 0.17 * boostCharge
+        const y2 = y1 + Math.sin(a * 3.1) * 0.15 * boostCharge
+        const z2 = z1 + Math.sin(a * 1.9) * 0.11 * boostCharge
         const base = i * 6
         pts[base] = x1; pts[base + 1] = y1; pts[base + 2] = z1
         pts[base + 3] = x2; pts[base + 4] = y2; pts[base + 5] = z2
@@ -449,6 +844,7 @@ export function attachMark85(rig) {
   }
 
   // Hangar bay showcase statue for each custom GLB suit (28..32).
+  // Suit 32 (Mark 85 Stormbreaker) showcases Stormbreaker securely stored on Iron Man's back!
   function statue(suitIndex = MARK85_SUIT) {
     const cfg = SUIT_CFG[suitIndex]
     if (!cfg) return null
@@ -479,13 +875,8 @@ export function attachMark85(rig) {
     }
     g.updateMatrixWorld(true)
     if (cfg.stormbreaker) {
-      const rh = findBone('RightHand')
-      const mid = findBone('RightHandMiddle1')
-      if (rh) {
-        const rw = new T.Quaternion()
-        rh.getWorldQuaternion(rw).premultiply(qRootInv)
-        buildHeldStormbreaker(rh, g, mid, rw)
-      }
+      const backBone = findBone('Spine1') || findBone('Spine2') || findBone('Spine')
+      if (backBone) buildBackStormbreaker(backBone, g, null)
       g.updateMatrixWorld(true)
     }
     return g
@@ -495,8 +886,12 @@ export function attachMark85(rig) {
     setActive,
     sync,
     statue,
+    setStormbreakerState,
     setStormbreakerHeld,
     handWorldPos,
+    backWorldPos,
+    bladeWorldPos,
+    get stormAttachment() { return stormAttachment },
     get loaded() { return !!templates.mark85 }
   }
 }

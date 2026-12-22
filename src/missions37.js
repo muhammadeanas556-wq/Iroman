@@ -79,8 +79,13 @@ export function makeMissions(scene,hooks){
  const hud=missionHud(hooks.camera)
  const progress=loadProgress()
  const CORE_ASSETS=['demon','cyclops','gargoyle','lurker','brute']
- let assetsOk=typeof document==='undefined'
- const ready=loadMissionAssets(CORE_ASSETS).then(r=>{assetsOk=true;return r})
+ let assetsOk=typeof document==='undefined',corePromise=null
+ function warmCore(){
+  if(typeof document==='undefined')return Promise.resolve({})
+  if(!corePromise)corePromise=loadMissionAssets(CORE_ASSETS).then(r=>{assetsOk=true;return r})
+  return corePromise
+ }
+ const ready={then:(res,rej)=>warmCore().then(res,rej)}
  function assetsFor(id){
   const m=registry.find(e=>e.id===id)
   return [...CORE_ASSETS,...(m?.assets||[])]
@@ -220,9 +225,9 @@ export function makeMissions(scene,hooks){
  }
  w.hurtUnit=(u,amount,info={})=>{
   if(!u.alive||u.invuln||state==='complete'||state==='failed')return 0
-  const k=u.armor?u.armor(info,u):1
-  const a=amount*k*(info.blast&&!u.armor?u.blastMul:info.blast&&u.armor?u.blastMul:1)
-  u.hp-=a;u.flash=1
+  const k=info.exactDamage?(u.type==='cannon'&&u.shielded?.08:1):(u.armor?u.armor(info,u):1)
+  const a=info.exactDamage?amount*k:amount*k*(info.blast&&!u.armor?u.blastMul:info.blast&&u.armor?u.blastMul:1)
+  u.hp=max(0,u.hp-a);u.flash=1
   if(info.point&&hooks.fx&&!info.blast){hooks.fx.flash(info.point,k<.5?0x9ab0c0:0xffb060,k<.5?.8:1.1,.06)}
   if(k<.45&&info.point&&u.boss&&u.type==='tank'&&w.time-(u.deflectT||-9)>2.5){u.deflectT=w.time;w.say('Armor deflects  /  Flank the tank',1.2)}
   if(u.hp>0)u.onHit?.(info)
@@ -257,6 +262,7 @@ export function makeMissions(scene,hooks){
   const v=max(0,u.pos.y-p.y,p.y-(u.pos.y+u.height))
   return hypot(h,v)
  }
+ w.gap=gap
  w.explode=(p,radius,dmg,o={})=>{
   if(o.delay){w.later(o.delay,()=>w.explode(p,radius,dmg,{...o,delay:0}));return}
   const id=++blastId;blasts.set(id,0)
@@ -510,6 +516,7 @@ export function makeMissions(scene,hooks){
   if(dust)dust.visible=false
  }
  function openSelect(){
+  warmCore()
   hud?.list(registry.map((m,i)=>({id:m.id,title:m.title,location:m.location,locked:i>=progress.unlocked,
    best:progress.best[m.id]?'Best '+Math.floor(progress.best[m.id].time/60)+':'+String(Math.floor(progress.best[m.id].time%60)).padStart(2,'0'):''})),
    id=>hooks.launch?.(id))

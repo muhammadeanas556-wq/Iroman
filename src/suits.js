@@ -89,7 +89,7 @@ const hardware={
   Hulkbuster:{gauntlet:1.5,guard:.08,run:6.4,sprint:11.4,tip:'Heavy siege armor with +50% melee impact and 92% guard.'},
   'Mark VII':{tip:'Classic Avengers armor with rapid thrust and combat output.'},
   'Mark 50':{carry:.78,tip:'Nanotech bleeding-edge armor with high speed and glide carry.'},
-  'Mark 85 Stormbreaker':{gauntlet:1.3,guard:.12,tip:'Press [0] or tap Storm to hurl Thor\'s lightning axe and summon it back.'}
+  'Mark 85 Stormbreaker':{gauntlet:1.3,guard:.12,tip:'Press [Tab] to throw Stormbreaker or [Caps Lock] for a heavy Thor lightning strike.'}
 }
 export const suits=manifest.map(([title,spec,cruise,boost,damage,charge,jet],i)=>({
  title,spec,cruise,boost,damage,charge,jet,color:finishes[i][7],

@@ -1,8 +1,9 @@
 import {padGuide32} from './gamepad32.js'
+import {detectDeviceProfile} from './device-tier.js'
 const key='aegis.settings.32'
 const levels=['low','medium','high','ultra']
 const presetValues={
- low:   [60,0,0,0,0,false,false],
+ low:   [65,0,0,0,0,false,false],
  medium:[75,1,0,1,1,false,true],
  high:  [90,2,2,1,2,true,true],
  ultra: [100,3,4,2,2,true,true]
@@ -11,16 +12,19 @@ const fields=['resolution','shadows','aa','reflections','clouds','occlusion','bl
 function defaults(preset){
  return {preset,...Object.fromEntries(fields.map((n,i)=>[n,presetValues[preset][i]]))}
 }
-const fresh=()=>({
- video:{...defaults('ultra'),adaptive:true,meter:false},
- audio:{master:1,ambience:1,flight:1,effects:1,ui:1,muted:false},
- controls:{sensitivity:1,deadzone:.16,invertY:false,enabled:true}
-})
+const fresh=()=>{
+ const hw=detectDeviceProfile()
+ return {
+  video:{...defaults(hw.recommendedPreset),adaptive:true,meter:false},
+  audio:{master:1,ambience:1,flight:1,effects:1,ui:1,muted:false},
+  controls:{sensitivity:1,deadzone:.16,invertY:false,enabled:true}
+ }
+}
 const by=id=>document.getElementById(id)
 const audioRows=[['master','Master volume','All in-game audio'],['ambience','Ambience','Wind, water and rides'],['flight','Flight','Turbines, boost and tricks'],['effects','Effects','Attacks, debris and impacts'],['ui','Interface','Menus and suit assembly']]
 const cap=s=>s[0].toUpperCase()+s.slice(1)
 const selectOptions={
- resolution:[[100,'100%'],[90,'90%'],[75,'75%'],[60,'60%'],[50,'50%']],
+ resolution:[[100,'100%'],[90,'90%'],[75,'75%'],[65,'65%'],[60,'60%'],[50,'50%']],
  shadows:[[3,'Ultra'],[2,'High'],[1,'Low'],[0,'Off']],
  aa:[[4,'4× MSAA'],[2,'2× MSAA'],[0,'Off']],
  reflections:[[2,'Full'],[1,'Reduced'],[0,'Sky only']],
@@ -28,11 +32,6 @@ const selectOptions={
 }
 export function readOptions(){
  const s=fresh()
- const coarse=globalThis.matchMedia?.('(pointer:coarse)').matches
- const cores=globalThis.navigator?.hardwareConcurrency||8
- if(coarse)Object.assign(s.video,defaults(cores<=4?'low':'medium'))
- else if(cores<=4)Object.assign(s.video,defaults('low'))
- else if(cores<=6)Object.assign(s.video,defaults('medium'))
  try{
   const d=JSON.parse(localStorage.getItem(key))
   if(!d)return s
@@ -55,11 +54,12 @@ const range=(id,title,sub,min=0,max=100,step=1)=>'<label class="s-row s-track"><
 const select=(id,title)=>'<label class="s-row"><span>'+title+'</span><select id="opt-'+id+'">'+selectOptions[id].map(([n,txt])=>'<option value="'+n+'">'+txt+'</option>').join('')+'</select></label>'
 const tabs={video:'Graphics',audio:'Audio',controls:'Controller'}
 const icons={video:'M3 4h18v13H3zM8 21h8M12 17v4M7 13l3-3 2 2 5-5',audio:'M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14',controls:'M7 6h10c3 0 4 4 5 10 0 4-3 4-5 1l-2-2H9l-2 2c-2 3-5 3-5-1C3 10 4 6 7 6zM6 11h4m-2-2v4m7-1h.1m2-2h.1'}
-export function makeOptions({model,sound,graphics,muted,meter,before}){
+export function makeOptions({model,sound,graphics,muted,meter,before,onPreset}){
  const dlg=by('settings32')
+ const hw=detectDeviceProfile()
  let tab='video',pad='',family='xbox',origin
  const video=()=>model.video
- const choose=p=>{if(levels.includes(p)){Object.assign(video(),defaults(p));sync();applyVideo();persist()}}
+ const choose=p=>{if(levels.includes(p)){Object.assign(video(),defaults(p));sync();applyVideo();persist();onPreset?.(p)}}
  dlg.innerHTML=`
  <div class="s-shell">
   <div class="s-top"><div>${ico('wing')}<h2 id="s-title">Settings</h2></div>
@@ -69,8 +69,8 @@ export function makeOptions({model,sound,graphics,muted,meter,before}){
    ${Object.keys(tabs).map(t=>'<button id="s-tab-'+t+'" role="tab" aria-controls="s-'+t+'" data-tab="'+t+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[t]+'"/></svg>'+tabs[t]+'</button>').join('')}
   </div>
   <section id="s-video" role="tabpanel" aria-labelledby="s-tab-video">
-    <div class="s-kicker">Quality preset <span id="s-size"></span></div>
-    <div class="s-presets">${levels.map((p,i)=>'<button data-preset="'+p+'"><i style="--level:'+(i+1)+'"></i>'+cap(p)+'</button>').join('')}</div>
+    <div class="s-kicker"><span>Quality preset <small id="s-hw" class="s-hw">${hw.label} · Auto: ${cap(hw.recommendedPreset)}</small></span><span id="s-size"></span></div>
+    <div class="s-presets">${levels.map((p,i)=>'<button data-preset="'+p+'"><i style="--level:'+(i+1)+'"></i>'+cap(p)+'</button>').join('')}<button type="button" id="s-autodetect" title="Apply auto-detected settings for ${hw.label}">Auto</button></div>
     <div class="s-pairs">
      ${select('resolution','Render scale')}${select('shadows','Shadows')}
      ${select('aa','Anti-aliasing')}${select('reflections','Reflections')}
@@ -152,10 +152,15 @@ export function makeOptions({model,sound,graphics,muted,meter,before}){
  function close(){if(dlg.open){dlg.close();sound.click();if(origin?.offsetWidth)origin.focus({preventScroll:true})}}
  for(const id of ['settingsOpen','pauseSettings'])by(id).onclick=open
  by('s-done').onclick=by('closeSettings').onclick=close
+ by('s-autodetect').onclick=()=>{
+  const detected=detectDeviceProfile(true)
+  choose(detected.recommendedPreset)
+  sound.click()
+ }
  by('s-reset').onclick=()=>{
   Object.assign(model[tab],fresh()[tab])
   if(tab==='audio')applyAudio()
-  if(tab==='video')applyVideo()
+  if(tab==='video'){applyVideo();onPreset?.(model.video.preset)}
   sync();persist();sound.click()
  }
  dlg.addEventListener('cancel',e=>{e.preventDefault();close()})

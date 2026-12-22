@@ -1,9 +1,11 @@
 import {stratus} from './stratus.js'
+import {detectDeviceProfile,getPresetBudget} from './device-tier.js'
 import * as T from 'three'
 // Linear-light lens pass. Depth taps are in camera units, so the scale of
 // the contact shadows stays consistent when switching to the aiming camera.
 export function optics(renderer){
- const main=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:4})
+ const hw=detectDeviceProfile()
+ const main=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:hw.tier==='low'?0:2})
  main.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType)
  const glow=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false})
  const ping=glow.clone(),full=new T.Scene(),eye=new T.OrthographicCamera(-1,1,1,-1,0,1)
@@ -27,32 +29,52 @@ export function optics(renderer){
    col+=(texture2D(src,v+stepSize*5.25).rgb+texture2D(src,v-stepSize*5.25).rgb)*.039;
    gl_FragColor=vec4(col,1.);}`})
  const air=stratus(main.depthTexture)
- const lens=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{contactOn:{value:true},bloomOn:{value:true},cloudsOn:{value:true},cloudTime:{value:0},sunDir:{value:new T.Vector3()},rays:{value:new T.Matrix4()},origin:{value:new T.Vector3()},hazeColor:{value:new T.Color()},atmos:{value:new T.Vector3()},adapt:{value:0},mist:{value:air.target.texture},weather:{value:0},src:{value:main.texture},lights:{value:glow.texture},depth:{value:main.depthTexture},pixel:{value:texel},speedLines:{value:0}},vertexShader:vert,
- fragmentShader:`varying vec2 v;uniform sampler2D src,depth,lights,mist;uniform float weather,adapt,speedLines;uniform bool contactOn,bloomOn,cloudsOn;uniform vec2 pixel;
+ const lens=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{contactOn:{value:true},bloomOn:{value:true},cloudsOn:{value:true},aoTaps:{value:6},sharpen:{value:.24},cloudTime:{value:0},sunDir:{value:new T.Vector3()},rays:{value:new T.Matrix4()},origin:{value:new T.Vector3()},hazeColor:{value:new T.Color()},atmos:{value:new T.Vector3()},adapt:{value:0},mist:{value:air.target.texture},weather:{value:0},src:{value:main.texture},lights:{value:glow.texture},depth:{value:main.depthTexture},pixel:{value:texel},speedLines:{value:0}},vertexShader:vert,
+ fragmentShader:`varying vec2 v;uniform sampler2D src,depth,lights,mist;uniform float weather,adapt,speedLines,sharpen;uniform bool contactOn,bloomOn,cloudsOn;uniform int aoTaps;uniform vec2 pixel;
  uniform mat4 rays;uniform vec3 origin,atmos,hazeColor,sunDir;uniform float cloudTime;
  float zAt(vec2 uv){float z=texture2D(depth,uv).r;return .07/(1.-.99998333*z);}
  float occ(float z,float s,float range){float h=(z-s)/range;return smoothstep(.015,.14,h)*(1.-smoothstep(.32,1.,h));}
  void main(){
    vec3 c=texture2D(src,v).rgb;
-   float z=zAt(v),angle=6.28*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+   // Contrast-Adaptive Micro-Detail Sharpening (CAS) with halo clamping.
+   if(sharpen>.001){
+     vec3 nN=texture2D(src,v+vec2(0.,pixel.y)).rgb;
+     vec3 nS=texture2D(src,v-vec2(0.,pixel.y)).rgb;
+     vec3 nE=texture2D(src,v+vec2(pixel.x,0.)).rgb;
+     vec3 nW=texture2D(src,v-vec2(pixel.x,0.)).rgb;
+     vec3 mn=min(c,min(min(nN,nS),min(nE,nW)));
+     vec3 mx=max(c,max(max(nN,nS),max(nE,nW)));
+     vec3 avg=.25*(nN+nS+nE+nW);
+     float localContrast=1.-clamp(dot(mx-mn,vec3(.3333)),0.,1.);
+     c=clamp(c+(c-avg)*(sharpen*(.45+.55*localContrast)),mn*.94,mx*1.06);
+   }
+   bool needDepth=contactOn||weather>=0.||adapt>.001;
+   float z=needDepth?zAt(v):500.;
+   float angle=6.28*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
    if(contactOn&&z<160.){
      float occlusion=0.;
      float rng=min(2.4,.15+z*.055);
      float reach=clamp(.65*rng/max(z,.65),.002,.058);
      for(int i=0;i<6;i++){
+       if(i>=aoTaps)break;
        angle+=2.39996;
        vec2 dis=vec2(sin(angle)*pixel.x/pixel.y,cos(angle))*reach*(.104+.148*float(i));
        float p=zAt(v+dis),q=zAt(v-dis);
        float diff=abs((p+q)-2.*z);
        occlusion+=(occ(z,p,rng)+occ(z,q,rng))*smoothstep(.013,.18,diff/rng);
      }
-     c*=max(.52,1.-occlusion*.135);
+     c*=max(.50,1.-occlusion*(.135*6./max(1.,float(aoTaps))));
    }
    if(weather>=0.&&z>16.){
      vec4 fog=cloudsOn?texture2D(mist,v)*smoothstep(16.,65.,z):vec4(0.);
      c=c*(1.-fog.a)+fog.rgb;
      float f=weather*smoothstep(42.,590.,z)*(1.-smoothstep(850.,1320.,z));
-     c=mix(c,c*vec3(1.13,.91,.94)+vec3(.041,.017,.024),f*.69);
+     c=mix(c,c*vec3(1.14,.91,.94)+vec3(.044,.018,.025),f*.69);
+     // Subtle atmospheric sun-scatter / aerial depth glow toward the solar disc.
+     vec3 viewDir=normalize((rays*vec4(v*2.-1.,1.,1.)).xyz);
+     float sunAlign=max(0.,dot(viewDir,sunDir));
+     float aerial=pow(sunAlign,6.)*(1.-atmos.x*.72)*smoothstep(35.,420.,z);
+     c+=mix(vec3(.055,.042,.026),vec3(.095,.044,.022),weather)*aerial;
      // A moving penumbra breaks up sunlit block faces under broken cloud.
      // Project the shadow plane along the same ray that lights the city.
      if(cloudsOn&&atmos.x>.018&&atmos.x<.992&&z<740.){
@@ -81,12 +103,12 @@ export function optics(renderer){
    float radiance=dot(c,vec3(.2126,.7152,.0722));
    c*=1.+farGate*(1.9+2.35*smoothstep(.04,.5,radiance));
    c+=vec3(1.,.72,.44)*(.083*farGate+.055*adapt)*smoothstep(.15,.83,v.y);
-   if(bloomOn)c+=texture2D(lights,v).rgb*(.24+.32*adapt);
-   vec3 cool=vec3(.88,.96,1.12);
-   vec3 warm=vec3(1.11,1.025,.929);
+   if(bloomOn)c+=texture2D(lights,v).rgb*(.25+.32*adapt);
+   vec3 cool=vec3(.87,.955,1.13);
+   vec3 warm=vec3(1.12,1.03,.925);
    float lum=dot(c,vec3(.2126,.7152,.0722));
-   c*=mix(cool,warm,smoothstep(.044,.69,lum));
-   c=mix(vec3(lum),c,1.08);
+   c*=mix(cool,warm,smoothstep(.04,.68,lum));
+   c=mix(vec3(lum),c,1.11);
    if(weather>=0.){
      float shade=1.-smoothstep(.056,.443,lum);
      float grey=dot(c,vec3(.2126,.7152,.0722));
@@ -117,9 +139,14 @@ export function optics(renderer){
  let clouds=2
  function configure(v){
   const u=lens.uniforms
+  const budget=getPresetBudget(v.preset)
   u.bloomOn.value=v.bloom;u.contactOn.value=v.occlusion
+  u.aoTaps.value=budget.aoSamples||4
+  u.sharpen.value=budget.sharpen
   clouds=v.clouds;u.cloudsOn.value=clouds>0
-  const samples=Math.min(renderer.capabilities.maxSamples,v.aa)
+  // Cap MSAA to 2x on low-end integrated GPUs to avoid HalfFloat eDRAM bandwidth stalls.
+  const maxAllowed=hw.tier==='low'?Math.min(2,v.aa):v.aa
+  const samples=Math.min(renderer.capabilities.maxSamples,maxAllowed)
   if(main.samples!==samples){
    main.dispose()
    main.samples=samples

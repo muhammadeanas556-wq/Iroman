@@ -475,6 +475,7 @@ function traffic(scene,group,cars,paint,glass){
         mesh.instanceColor.setUsage(T.DynamicDrawUsage)
       }
       group.add(mesh)
+      ;(scene.userData.mirrorSkip??=[]).push(mesh)
       layers[part]=mesh
     }
     // These parts always have the same number and order of instances. Keep
@@ -504,11 +505,23 @@ function traffic(scene,group,cars,paint,glass){
       b.paint.count=b.wheels.count=0
       if(b.taxi)b.taxi.count=0
     }
+    const maxDist=camera?(scene.userData.trafficMaxDist||580):Infinity
+    const maxDistSq=maxDist*maxDist
+    const lod0Sq=camera?(scene.userData.trafficLod0||42)**2:42*42
+    const lod1Sq=camera?(scene.userData.trafficLod1||100)**2:100*100
+    const camX=camera?.position.x||0,camY=camera?.position.y||999,camZ=camera?.position.z||0
+    const canyonCull=!!camera&&camY<36
     for(const c of list){
       if(c.wreck||c.dead)continue
       sphere.center.set(c.x,c.y,c.z)
-      if(camera&&!frustum.intersectsSphere(sphere))continue
       const d=camera?camera.position.distanceToSquared(sphere.center):Infinity
+      if(camera&&!c.toss){
+        if(d>maxDistSq)continue
+        // Street-canyon occlusion: when below building rooftops, traffic >115m away
+        // outside the viewer's avenue/cross-street corridor is occluded by city blocks.
+        if(canyonCull&&d>115*115&&Math.abs(c.x-camX)>26&&Math.abs(c.z-camZ)>26)continue
+        if(!frustum.intersectsSphere(sphere))continue
+      }else if(camera&&!frustum.intersectsSphere(sphere))continue
       const a=c.toss
       if(a){
         const alongX=c.w>c.d
@@ -518,7 +531,7 @@ function traffic(scene,group,cars,paint,glass){
         pose.makeRotationFromQuaternion(orientation).setPosition(c.x,c.y,c.z)
           .multiply(move.makeTranslation(0,-c.h*.5,0))
       }else pose.makeRotationY(c.heading).setPosition(c.x,c.y-c.h*.5,c.z)
-      const level=upgraded?(d<42*42?0:d<100*100?1:2):d<88*88?0:2
+      const level=upgraded?(d<lod0Sq?0:d<lod1Sq?1:2):d<88*88?0:2
       const b=kinds[c.coach][level]
       if(!palette.has(c.paint))palette.set(c.paint,new T.Color(c.paint))
       tint(b.paint,b.paint.count,palette.get(c.paint))

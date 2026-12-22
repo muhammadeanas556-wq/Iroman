@@ -54,21 +54,29 @@ export async function makeRain(scene,city){
       diffuseColor.rgb*=vec3(1.,.956,.904)*(1.-blend*.59-.12*wetness);
      `)
      .replace('#include <opaque_fragment>',`
-      vec4 rpos=mirrorMatrix*vec4(streetCoord,1.);
-      vec2 ruv=rpos.xy/max(.001,rpos.w)*.5+.5;
       vec3 axis=normalize(cameraPosition-streetCoord);
       float fres=pow(max(1.-axis.y,0.),2.);
-      float spread=(1.07-pools)*.17+mix(.095,.037,wetness);
-      ruv+=slopes*spread+vec2(.0003,stain*.002);
-      // Small capillary waves break the mirror on wet pavement.
-      if(rain>.01&&pools>.08&&distToCam<75.){
-        vec2 shift=sin(streetCoord.zx*9.14+clock*5.+stain2*9.);
-        shift+=cos(streetCoord.xz*11.87-clock*3.1+grain*5.);
-        ruv+=.0012*rain*shift;
+      vec3 glance=vec3(0.);
+      float factor=0.;
+      if(wet>.001){
+        vec4 rpos=mirrorMatrix*vec4(streetCoord,1.);
+        vec2 ruv=rpos.xy/max(.001,rpos.w)*.5+.5;
+        float spread=(1.07-pools)*.17+mix(.095,.037,wetness);
+        ruv+=slopes*spread+vec2(.0003,stain*.002);
+        // Small capillary waves break the mirror on wet pavement.
+        if(rain>.01&&pools>.08&&distToCam<75.){
+          vec2 shift=sin(streetCoord.zx*9.14+clock*5.+stain2*9.);
+          shift+=cos(streetCoord.xz*11.87-clock*3.1+grain*5.);
+          ruv+=.0012*rain*shift;
+        }
+        vec2 pad=smoothstep(vec2(.0),vec2(.04),min(ruv,1.-ruv));
+        glance=texture2D(reflectedRoad,ruv).rgb;
+        factor=clamp((.123+.565*fres)*blend*wet*pad.x*pad.y,0.,.54);
+      }else if(wetness>.02){
+        vec3 skyTint=mix(vec3(.28,.39,.52),vec3(.52,.33,.37),clamp(1.-sunDir.y*1.35,0.,1.));
+        glance=skyTint*(.66+.34*pools);
+        factor=clamp((.095+.43*fres)*blend*smoothstep(.02,.24,wetness),0.,.38);
       }
-      vec2 pad=smoothstep(vec2(.0),vec2(.04),min(ruv,1.-ruv));
-      vec3 glance=texture2D(reflectedRoad,ruv).rgb;
-      float factor=clamp((.123+.565*fres)*blend*wet*pad.x*pad.y,0.,.54);
       factor*=clamp(1.05-roughRock*.24,.6,1.);
       outgoingLight=mix(outgoingLight,glance*vec3(.92,.93,.97),factor);
       vec3 reflectedDir=reflect(-axis,normalize(vec3(slopes.x*.48,1.,slopes.y*.48)));
@@ -76,16 +84,21 @@ export async function makeRain(scene,city){
       #include <opaque_fragment>`)
    }
  }
+ const lastEye=new T.Vector3(1e5,0,0),lastQuat=new T.Quaternion()
+ let lastStamp=-Infinity
  function render(renderer,camera,sky,water,where,reflections=2){
-   if(!reflections){active.value=0;return}
-   target.setSize(448*reflections,256*reflections)
+   if(reflections<2){active.value=0;lastStamp=-Infinity;return}
    active.value=(1-T.MathUtils.smoothstep(where.y,20,78))*T.MathUtils.smoothstep(climate.wetness.value,.02,.22)
-   if(camera.position.y<.03||Math.abs(where.z)<61||active.value<.001){active.value=0;return}
+   if(camera.position.y<.03||Math.abs(where.z)<61||active.value<.001){active.value=0;lastStamp=-Infinity;return}
+   const now=climate.clock.value
+   if(now>=lastStamp&&now-lastStamp<1/28&&camera.position.distanceToSquared(lastEye)<1.6&&Math.abs(camera.quaternion.dot(lastQuat))>.99965)return
+   lastStamp=now;lastEye.copy(camera.position);lastQuat.copy(camera.quaternion)
+   target.setSize(672,384)
    mirror.position.copy(camera.position);mirror.position.y=-camera.position.y
    forward.copy(camera.getWorldDirection(forward));forward.y*=-1
    vertical.set(0,1,0).applyQuaternion(camera.quaternion);vertical.y*=-1
    mirror.up.copy(vertical);mirror.lookAt(forward.add(mirror.position))
-   mirror.fov=Math.min(camera.fov+7,120);mirror.aspect=camera.aspect;mirror.near=.08;mirror.far=4100
+   mirror.fov=Math.min(camera.fov+7,120);mirror.aspect=camera.aspect;mirror.near=.08;mirror.far=scene.userData.reflectionFar||1100
    mirror.updateProjectionMatrix();mirror.updateMatrixWorld()
    // Reflect around the asphalt. Using the reflected camera's oblique near
    // plane clips the submerged half-space in hardware and shares shader
@@ -101,11 +114,17 @@ export async function makeRain(scene,city){
    m[2]=c.x*factor;m[6]=c.y*factor;m[10]=c.z*factor+1;m[14]=plane.constant*factor
    mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert()
    tilt.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)
+   const skip=scene.userData.mirrorSkip||[],wasVis=[]
+   for(let i=0;i<skip.length;i++){wasVis.push(skip[i].visible);skip[i].visible=false}
    for(const mat of materials)mat.visible=false
    sky.position.copy(mirror.position);water.visible=false
-   renderer.setRenderTarget(target);renderer.render(scene,mirror);renderer.setRenderTarget(null)
-   sky.position.copy(camera.position);water.visible=true
-   for(const mat of materials)mat.visible=true
+   try{
+     renderer.setRenderTarget(target);renderer.render(scene,mirror);renderer.setRenderTarget(null)
+   }finally{
+     sky.position.copy(camera.position);water.visible=true
+     for(const mat of materials)mat.visible=true
+     for(let i=0;i<skip.length;i++)skip[i].visible=wasVis[i]
+   }
  }
  return {render}
 }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {optics} from './optic.js'
 import {seasonalLight} from './weather21.js'
 import {lightProbes} from './lighting.js'
+import {detectDeviceProfile,getPresetBudget} from './device-tier.js'
 
 // Direct sun, sky tint and haze vary in play. Rebuild PMREM only when
 // the sky or the studio lamps change (test/bake-lighting.mjs). Both probes
@@ -219,21 +220,41 @@ export async function makeView(canvas,video) {
     }`
   }))
   water.rotation.x=-Math.PI/2;water.position.y=-5.02;scene.add(water)
+  const hw=detectDeviceProfile()
   const last=new V(1e5,0,0)
-  let ratio=1,renderScale=1,reflections=2,shadowInterval=.079,dirty=true,lastShadow=-Infinity
+  let ratio=1,renderScale=1,reflections=2,shadowInterval=.079,dirty=true,lastShadow=-Infinity,currentSpan=96
   function sunset(value){
     dusk.value=+value
     weather.apply()
     dirty=true
   }
   function resize(){
-    camera.aspect=innerWidth/innerHeight
+    const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
+    camera.aspect=w/h
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt((matchMedia('(pointer:coarse)').matches?1850000:8294400)/(innerWidth*innerHeight)))*ratio*renderScale)
-    renderer.setSize(innerWidth,innerHeight,false)
+    const coarse=matchMedia('(pointer:coarse)').matches||hw.isMobile
+    const pixelBudget=coarse?hw.maxPixelBudgetMobile:hw.maxPixelBudgetDesktop
+    const maxDpr=coarse?hw.maxDprMobile:hw.maxDprDesktop
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(pixelBudget/(w*h)))*ratio*renderScale)
+    renderer.setSize(w,h,false)
   }
   function configure(v){
-    const size=[0,1024,2048,3072][v.shadows]
+    const budget=getPresetBudget(v.preset)
+    scene.userData.renderBudget=budget
+    scene.userData.trafficMaxDist=Math.min(hw.trafficMaxDist,budget.trafficMaxDist)
+    scene.userData.trafficLod0=budget.trafficLod0
+    scene.userData.trafficLod1=budget.trafficLod1
+    scene.userData.crowdRadius=Math.min(hw.crowdRadius,budget.crowdRadius)
+    scene.userData.debrisCap=Math.min(hw.debrisActiveCap,budget.debrisCap)
+    scene.userData.reflectionFar=Math.min(hw.reflectionFar,budget.reflectionFar)
+    scene.userData.stormbreakerLod=Math.max(hw.stormbreakerLodBias>1?1:0,budget.stormbreakerLod)
+    const maxShadow=hw.tier==='low'?2048:3072
+    const size=Math.min(maxShadow,[0,1024,2048,3072][v.shadows])
+    const softType=v.shadows>=2&&hw.tier!=='low'?T.PCFSoftShadowMap:T.PCFShadowMap
+    if(renderer.shadowMap.type!==softType){
+      renderer.shadowMap.type=softType
+      sun.shadow.map?.dispose();sun.shadow.map=null
+    }
     const sm=sun.shadow
     if(sm.mapSize.x!==size){
       sm.map?.dispose();sm.map=null
@@ -242,9 +263,10 @@ export async function makeView(canvas,video) {
       renderer.shadowMap.needsUpdate=!!size
       lastShadow=-Infinity;dirty=true
     }
-    shadowInterval=[1,.16,.11,.079][v.shadows]
+    shadowInterval=[1,.18,.12,.082][v.shadows]
     reflections=v.reflections;stamp=-Infinity
-    reflected.setSize(384*(reflections||1),216*(reflections||1))
+    const refScale=hw.tier==='low'&&reflections>1?1:reflections
+    reflected.setSize(384*(refScale||1),216*(refScale||1))
     fx.configure(v)
     const next=v.resolution/100
     if(renderScale!==next||ratio!==1){
@@ -275,13 +297,20 @@ export async function makeView(canvas,video) {
     // sees an uninitialized fallback texture on the first frame.
     if((dirty&&(time-lastShadow>=shadowInterval||time<=lastShadow))||last.distanceToSquared(where)>18*18){
       lastShadow=time
+      // Tighten shadow frustum near street level for 35% crisper suit & facade shadows.
+      const wantSpan=where.y<26?72:96
+      if(wantSpan!==currentSpan){
+        currentSpan=wantSpan
+        Object.assign(sun.shadow.camera,{left:-wantSpan,right:wantSpan,top:wantSpan,bottom:-wantSpan})
+        sun.shadow.camera.updateProjectionMatrix()
+      }
       last.copy(where);sun.target.position.copy(where);sun.position.copy(where).addScaledVector(lightDir,335)
       renderer.shadowMap.needsUpdate=true;dirty=false
     }
     refStrength.value=!reflections||scene.userData.inTunnel?0:1-T.MathUtils.smoothstep(Math.abs(where.z),110,225)
     if(refStrength.value===0)stamp=-Infinity
-    else if(time<stamp||time-stamp>=1/(reflections===2?45:28)||
-      camera.position.distanceToSquared(refEye)>2.25||Math.abs(camera.quaternion.dot(refAngle))<.99972||
+    else if(time<stamp||time-stamp>=1/(reflections===2&&hw.tier!=='low'?42:24)||
+      camera.position.distanceToSquared(refEye)>3.2||Math.abs(camera.quaternion.dot(refAngle))<.9996||
       Math.abs(camera.fov-lastFov)>1||mirror.aspect!==camera.aspect){
       stamp=time;lastFov=camera.fov;refEye.copy(camera.position);refAngle.copy(camera.quaternion)
       camera.getWorldDirection(dir)
@@ -289,12 +318,19 @@ export async function makeView(canvas,video) {
       mirror.position.copy(camera.position);mirror.position.y=water.position.y*2-camera.position.y
       dir.y*=-1;camUp.y*=-1
       mirror.up.copy(camUp);mirror.lookAt(dir.add(mirror.position))
-      mirror.fov=camera.fov+4;mirror.aspect=camera.aspect;mirror.near=.1;mirror.far=4300
+      mirror.fov=camera.fov+4;mirror.aspect=camera.aspect;mirror.near=.1;mirror.far=scene.userData.reflectionFar||1800
       mirror.updateProjectionMatrix();mirror.updateMatrixWorld()
       reflection.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)
+      const skip=scene.userData.mirrorSkip||[],wasVis=[]
+      for(let i=0;i<skip.length;i++){wasVis.push(skip[i].visible);skip[i].visible=false}
       skybox.position.copy(mirror.position)
-      water.visible=false;renderer.setRenderTarget(reflected);renderer.render(scene,mirror);renderer.setRenderTarget(null)
-      skybox.position.copy(camera.position);water.visible=true
+      water.visible=false
+      try{
+        renderer.setRenderTarget(reflected);renderer.render(scene,mirror);renderer.setRenderTarget(null)
+      }finally{
+        skybox.position.copy(camera.position);water.visible=true
+        for(let i=0;i<skip.length;i++)skip[i].visible=wasVis[i]
+      }
     }
     if(scene.userData.rain)scene.userData.rain.render(renderer,camera,skybox,water,where,reflections)
     weather.rain(renderer,camera,updateShelter)

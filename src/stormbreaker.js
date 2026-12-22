@@ -1,13 +1,55 @@
 import * as T from 'three'
-import { getStormbreakerTemplate } from './mark85.js'
+import { getStormbreakerTemplate, registerMirrorSkip } from './mark85.js'
+import {
+  COMBAT_CONFIG,
+  applyStormbreakerAttack,
+  findFrontEnemyTarget
+} from './combat-balance.js'
 
 const V = T.Vector3
 const UP = new V(0, 1, 0)
 
-// Thor's Stormbreaker boomerang & lightning power (exclusive to Suit 32: Mark 85 Stormbreaker).
-// Press [0] (or tap mobile Storm button) to hurl the spinning 3D axe crackling with blue Thor
-// lightning; press [0] again to recall early, or let it smash targets and boomerang back to hand!
-export function createStormbreaker(scene, { hero, fx, sound, aimTrace, breakAt, debris, incidents, kick, notify }) {
+// All 10 required Stormbreaker weapon states:
+export const STORMBREAKER_STATES = Object.freeze([
+  'stored',          // 1. Stored securely on Iron Man's back
+  'drawing',         // 2. Drawing weapon from back into right hand
+  'holding',         // 3. Holding weapon in right hand
+  'preparing',       // 4. Preparing throw attack (wind-up & lightning charge)
+  'throwing',        // 5. Throwing weapon forward
+  'flight',          // 6. Weapon spinning in flight
+  'hitting',         // 7. Hitting target with thunder & electric impact
+  'returning',       // 8. Returning boomerang flight to Iron Man
+  'storing',         // 9. Storing weapon back onto dorsal clasp
+  'heavy_lightning'  // 10. Thor-style close-range Heavy Lightning Strike (CAPS LOCK)
+])
+
+const STATE_DURATIONS = {
+  drawing: 0.16,
+  holding: 0.045,
+  preparing: 0.115,
+  throwing: 0.095,
+  hitting: 0.065,
+  storing: 0.18,
+  heavy_lightning: 0.74
+}
+
+export function createStormbreaker(scene, {
+  hero,
+  fx,
+  sound,
+  aimTrace,
+  breakAt,
+  debris,
+  incidents,
+  getMissions,
+  getDeckFight,
+  getInvasion,
+  getPilotPos,
+  getPilotForward,
+  nudgePilot,
+  kick,
+  notify
+}) {
   const root = new T.Group()
   root.name = 'FlyingStormbreaker'
   root.visible = false
@@ -22,20 +64,21 @@ export function createStormbreaker(scene, { hero, fx, sound, aimTrace, breakAt, 
     const tpl = getStormbreakerTemplate()
     if (!tpl) return
     const mesh = tpl.clone(true)
-    mesh.scale.setScalar(1.06)
-    // Align axe blade with forward (-Z) spin plane.
+    mesh.scale.setScalar(0.92)
+    // Align sharp curved axe blade (+X) with forward (-Z) spin plane.
     mesh.rotation.y = Math.PI / 2
     spinGroup.add(mesh)
+    registerMirrorSkip(mesh, scene)
     modelMounted = true
   }
 
-  // Electric blue Thor aura + dynamic light around the flying axe.
+  // Electric blue Thor aura + dynamic point light around the flying axe.
   const coreGlow = new T.Mesh(
-    new T.SphereGeometry(0.42, 14, 10),
+    new T.SphereGeometry(0.40, 12, 8),
     new T.MeshBasicMaterial({
       color: 0x5be4ff,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.52,
       blending: T.AdditiveBlending,
       depthWrite: false,
       toneMapped: false
@@ -44,18 +87,45 @@ export function createStormbreaker(scene, { hero, fx, sound, aimTrace, breakAt, 
   coreGlow.scale.set(0.9, 1.35, 0.9)
   root.add(coreGlow)
 
-  const light = new T.PointLight(0x52dcff, 0, 28)
+  const light = new T.PointLight(0x52dcff, 0, 26)
   root.add(light)
 
-  // Jagged 3D lightning bolts: halo arcs around the axe + electric tail trail + strike arcs.
-  const MAX_SEGS = 96
+  // Glowing Weapon Trail Ribbon (renders crisp sweeping cyan-white motion arc for both Flight & Heavy Cleave!).
+  const RIBBON_NODES = 14
+  const ribbonVerts = new Float32Array(RIBBON_NODES * 2 * 3)
+  const ribbonIndices = []
+  for (let i = 0; i < RIBBON_NODES - 1; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3
+    ribbonIndices.push(a, b, c, b, d, c)
+  }
+  const ribbonGeo = new T.BufferGeometry()
+  ribbonGeo.setAttribute('position', new T.BufferAttribute(ribbonVerts, 3).setUsage(T.DynamicDrawUsage))
+  ribbonGeo.setIndex(ribbonIndices)
+  const ribbonMat = new T.MeshBasicMaterial({
+    color: 0x5ce8ff,
+    transparent: true,
+    opacity: 0.42,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false
+  })
+  const ribbon = new T.Mesh(ribbonGeo, ribbonMat)
+  ribbon.name = 'StormbreakerTrailRibbon'
+  ribbon.frustumCulled = false
+  ribbon.visible = false
+  scene.add(ribbon)
+  if (scene.userData?.mirrorSkip) scene.userData.mirrorSkip.push(ribbon)
+
+  // Jagged 3D lightning bolts: halo arcs around the axe + electric tail trail + sky strike bolts.
+  const MAX_SEGS = 128
   const boltPos = new Float32Array(MAX_SEGS * 2 * 3)
   const boltGeo = new T.BufferGeometry()
   boltGeo.setAttribute('position', new T.BufferAttribute(boltPos, 3).setUsage(T.DynamicDrawUsage))
   const boltMat = new T.LineBasicMaterial({
     color: 0x8ef3ff,
     transparent: true,
-    opacity: 0.95,
+    opacity: 0.96,
     blending: T.AdditiveBlending,
     depthWrite: false,
     toneMapped: false
@@ -67,14 +137,14 @@ export function createStormbreaker(scene, { hero, fx, sound, aimTrace, breakAt, 
   scene.add(bolts)
 
   // Secondary white-hot inner lightning core for crisp Thor crackle.
-  const CORE_SEGS = 48
+  const CORE_SEGS = 64
   const corePos = new Float32Array(CORE_SEGS * 2 * 3)
   const coreGeo = new T.BufferGeometry()
   coreGeo.setAttribute('position', new T.BufferAttribute(corePos, 3).setUsage(T.DynamicDrawUsage))
   const coreMat = new T.LineBasicMaterial({
-    color: 0xf0fdff,
+    color: 0xf4feff,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.94,
     blending: T.AdditiveBlending,
     depthWrite: false,
     toneMapped: false
@@ -87,27 +157,117 @@ export function createStormbreaker(scene, { hero, fx, sound, aimTrace, breakAt, 
 
   const pos = new V()
   const dir = new V(0, 0, -1)
+  const queuedOrigin = new V()
+  const queuedAimDir = new V(0, 0, -1)
+  const queuedTarget = new V()
+  let hasQueuedTarget = false
+
+  const heavyForward = new V(0, 0, -1)
+  const heavyStrikePoint = new V()
+  let heavyLockedTarget = null
+  let strikeDelivered = false
+
   const nextPos = new V()
   const handPos = new V()
+  const bladePos = new V()
   const toHand = new V()
   const tmpA = new V()
   const tmpB = new V()
   const tmpC = new V()
-  const trail = Array.from({ length: 12 }, () => new V())
+  const tmpSide = new V()
+
+  const trail = Array.from({ length: RIBBON_NODES }, () => ({ a: new V(), b: new V() }))
   let trailCount = 0
 
-  // Short-lived lightning strike bursts (e.g. sky-to-target or impact chain bolts).
   const bursts = []
+  const stateHistory = ['stored']
 
-  let state = 'held' // 'held' | 'out' | 'return'
-  let age = 0
+  let state = 'stored'
+  let intent = 'throw' // 'throw' | 'heavy_lightning'
+  let stateAge = 0
+  let flightAge = 0
   let travelled = 0
-  let cooldown = 0
-  let hitTick = 0
+  let throwCooldown = 0
+  let heavyCooldown = 0
   let pierceCount = 0
+  let postHitAction = 'returning' // 'flight' | 'returning'
   let flashTimer = 0
   let segCursor = 0
   let coreCursor = 0
+  let attackId = 0
+  let activeHitSet = new Set()
+
+  function enterState(next) {
+    if (state !== next) {
+      state = next
+      stateAge = 0
+      stateHistory.push(next)
+      if (stateHistory.length > 32) stateHistory.shift()
+    }
+    syncAttachment()
+  }
+
+  // Enforce strict single-weapon visibility invariant across Back, Hand, and Flying meshes:
+  // Never duplicated, never missing, never conflicting!
+  function syncAttachment() {
+    const dur = STATE_DURATIONS[state] || 1
+    const phase = Math.min(1, stateAge / dur)
+    let attachment = 'back'
+    let flyingVis = false
+
+    if (state === 'stored') {
+      attachment = 'back'
+    } else if (state === 'drawing') {
+      attachment = phase < 0.52 ? 'back' : 'hand'
+    } else if (state === 'holding' || state === 'preparing' || state === 'heavy_lightning') {
+      attachment = 'hand'
+    } else if (state === 'throwing') {
+      if (phase < 0.45) {
+        attachment = 'hand'
+      } else {
+        attachment = 'none'
+        flyingVis = true
+      }
+    } else if (state === 'flight' || state === 'hitting' || state === 'returning') {
+      attachment = 'none'
+      flyingVis = true
+    } else if (state === 'storing') {
+      attachment = phase < 0.56 ? 'hand' : 'back'
+    }
+
+    root.visible = flyingVis
+    if (!flyingVis) light.intensity = 0
+    const poseDesc = state === 'stored' ? null : { state, phase }
+    hero.mark85?.setStormbreakerState?.(attachment, poseDesc)
+  }
+
+  function pushTrailPair(edgeA, edgeB) {
+    const slot = trail.pop()
+    slot.a.copy(edgeA)
+    slot.b.copy(edgeB)
+    trail.unshift(slot)
+    trailCount = Math.min(RIBBON_NODES, trailCount + 1)
+  }
+
+  function updateRibbonGeometry() {
+    if (trailCount < 2) {
+      ribbon.visible = false
+      return
+    }
+    for (let i = 0; i < RIBBON_NODES; i++) {
+      const node = trail[Math.min(i, trailCount - 1)]
+      const base = i * 6
+      ribbonVerts[base] = node.a.x
+      ribbonVerts[base + 1] = node.a.y
+      ribbonVerts[base + 2] = node.a.z
+      ribbonVerts[base + 3] = node.b.x
+      ribbonVerts[base + 4] = node.b.y
+      ribbonVerts[base + 5] = node.b.z
+    }
+    ribbonGeo.setDrawRange(0, (trailCount - 1) * 6)
+    ribbonGeo.attributes.position.needsUpdate = true
+    ribbon.visible = true
+  }
 
   function pushSeg(ax, ay, az, bx, by, bz, white = false) {
     if (segCursor < MAX_SEGS) {
@@ -135,214 +295,465 @@ export function createStormbreaker(scene, { hero, fx, sound, aimTrace, breakAt, 
     }
   }
 
-  function spawnLightningBurst(center, skyStrike = false) {
+  function spawnLightningBurst(center, skyStrike = false, intensity = 1) {
     bursts.push({
       center: center.clone(),
-      life: skyStrike ? 0.26 : 0.16,
-      max: skyStrike ? 0.26 : 0.16,
-      skyStrike
+      life: skyStrike ? 0.34 : 0.17,
+      max: skyStrike ? 0.34 : 0.17,
+      skyStrike,
+      intensity
     })
-    if (bursts.length > 6) bursts.shift()
+    if (bursts.length > 8) bursts.shift()
   }
 
-  function thunderStrike(point, normal, direction, heavy = false) {
+  function combatSystems() {
+    return {
+      missions: getMissions?.() || null,
+      incidents: incidents || null,
+      deckFight: getDeckFight?.() || null,
+      invasion: getInvasion?.() || null
+    }
+  }
+
+  function emitImpactFX(point, normal, direction, heavy = false) {
     const n = normal || UP
-    const radius = heavy ? 13.5 : 10.5
+    const radius = heavy ? 11.5 : 8.2
     fx.wave(point, radius)
-    fx.flash(point, 0x62e8ff, heavy ? 11.5 : 8.5, 0.22)
-    fx.flash(point, 0xe8fdff, heavy ? 5.5 : 4.0, 0.12)
-    fx.hit(point, n, heavy ? 1.45 : 1.05)
-    spawnLightningBurst(point, heavy)
-    if (breakAt(point, radius, direction)) {
+    fx.flash(point, 0x62e8ff, heavy ? 13.5 : 8.5, heavy ? 0.28 : 0.20)
+    fx.flash(point, 0xf0feff, heavy ? 6.8 : 4.0, heavy ? 0.15 : 0.11)
+    fx.hit(point, n, heavy ? 1.65 : 1.05)
+    spawnLightningBurst(point, heavy, heavy ? 1.45 : 1.0)
+    // Break destructible world props/surfaces only (enemy unit damage is handled strictly once via applyStormbreakerAttack).
+    if (breakAt(point, heavy ? 9.5 : 6.8, direction, false, 'stormbreaker_env')) {
       debris?.hit(point, n, heavy ? 1.45 : 1.0, heavy)
     }
-    if (incidents?.active) {
-      incidents.area(point, radius, heavy ? 135 : 95, direction, 'shock')
-    }
-    sound.impact(heavy)
-    kick?.(heavy ? 0.16 : 0.08, heavy ? 0.42 : 0.2)
+    if (sound.thunder) sound.thunder(heavy)
+    else sound.impact(heavy)
+    kick?.(heavy ? 0.22 : 0.095, heavy ? 0.56 : 0.22)
   }
 
-  function trigger(origin, aimDir, targetPoint = null) {
+  function launchProjectileFromHand() {
     ensureModel()
-    if (state === 'out') {
-      // Recall Stormbreaker early!
-      state = 'return'
-      age = 0
-      sound.combat('charge')
-      fx.flash(pos, 0x6ae8ff, 5.2, 0.14)
-      spawnLightningBurst(pos, false)
-      notify?.('Stormbreaker returning', 0.9)
-      return true
-    }
-    if (state !== 'held' || cooldown > 0) return false
-
-    const start = hero.mark85?.handWorldPos ? hero.mark85.handWorldPos(pos) : pos.copy(origin)
-    if (targetPoint) {
-      dir.copy(targetPoint).sub(start)
-      if (dir.lengthSq() < 1) dir.copy(aimDir)
+    const start = hero.mark85?.handWorldPos ? hero.mark85.handWorldPos(pos) : pos.copy(queuedOrigin)
+    if (hasQueuedTarget) {
+      dir.copy(queuedTarget).sub(start)
+      if (dir.lengthSq() < 1.0) dir.copy(queuedAimDir)
       else dir.normalize()
     } else {
-      dir.copy(aimDir).normalize()
+      dir.copy(queuedAimDir).normalize()
     }
 
-    // Step slightly forward of the palm so it launches cleanly without clipping self.
-    pos.addScaledVector(dir, 0.55)
+    pos.addScaledVector(dir, 0.58)
     root.position.copy(pos)
     root.lookAt(tmpA.copy(pos).add(dir))
     spinGroup.rotation.set(0, 0, 0)
-    root.visible = true
 
-    hero.mark85?.setStormbreakerHeld?.(false)
-    state = 'out'
-    age = 0
+    flightAge = 0
     travelled = 0
-    hitTick = 0
     pierceCount = 0
     flashTimer = 0
-    trailCount = 1
-    trail[0].copy(pos)
+    trailCount = 0
+    tmpSide.crossVectors(dir, UP)
+    if (tmpSide.lengthSq() < 0.01) tmpSide.set(1, 0, 0)
+    else tmpSide.normalize()
+    pushTrailPair(
+      tmpA.copy(pos).addScaledVector(tmpSide, -0.34),
+      tmpB.copy(pos).addScaledVector(tmpSide, 0.34)
+    )
 
-    fx.flash(pos, 0x64e8ff, 5.5, 0.16)
+    fx.flash(pos, 0x64e8ff, 5.6, 0.16)
     fx.flash(pos, 0xf0feff, 2.8, 0.09)
-    spawnLightningBurst(pos, false)
+    spawnLightningBurst(pos, false, 0.85)
+    if (sound.thunder) sound.thunder(false)
+    else sound.impact(false, 'salvo')
+    kick?.(0.085, 0.22)
+  }
+
+  // TAB Key (or mobile Storm button): Throw Stormbreaker from back, or recall early mid-flight!
+  function triggerThrow(origin, aimDir, targetPoint = null) {
+    ensureModel()
+    if (state === 'flight') {
+      enterState('returning')
+      sound.combat('charge')
+      fx.flash(pos, 0x6ae8ff, 5.2, 0.14)
+      spawnLightningBurst(pos, false, 0.8)
+      notify?.('Stormbreaker returning', 0.9)
+      return true
+    }
+    // Block simultaneous attacks while drawing, preparing, throwing, hitting, returning, storing, or heavy striking.
+    if (state !== 'stored' || throwCooldown > 0) return false
+
+    intent = 'throw'
+    attackId++
+    activeHitSet = new Set()
+    queuedOrigin.copy(origin)
+    queuedAimDir.copy(aimDir).normalize()
+    if (targetPoint) {
+      queuedTarget.copy(targetPoint)
+      hasQueuedTarget = true
+    } else {
+      hasQueuedTarget = false
+    }
+    trailCount = 0
     sound.combat('charge')
-    sound.impact(false, 'salvo')
-    kick?.(0.08, 0.22)
+    enterState('drawing')
     return true
   }
 
-  function catchAxe() {
-    state = 'held'
-    cooldown = 0.45
-    root.visible = false
-    light.intensity = 0
+  // CAPS LOCK Key (or mobile Bolt button): Thor-style close-range Heavy Lightning Strike!
+  function triggerHeavy(pilotPos, pilotForward, aimAxis = null) {
+    ensureModel()
+    // Prevent overlapping with an active throw or another strike.
+    if (state !== 'stored' || heavyCooldown > 0) return false
+
+    intent = 'heavy_lightning'
+    attackId++
+    activeHitSet = new Set()
+    strikeDelivered = false
     trailCount = 0
-    hero.mark85?.setStormbreakerHeld?.(true)
+
+    heavyForward.copy(pilotForward || aimAxis || dir)
+    heavyForward.y = 0
+    if (heavyForward.lengthSq() < 0.01) heavyForward.set(0, 0, -1)
+    else heavyForward.normalize()
+
+    const cfg = COMBAT_CONFIG.stormbreaker.heavyLightning
+    const searchOrigin = tmpA.copy(pilotPos).addScaledVector(UP, 1.05)
+    const lock = findFrontEnemyTarget({
+      origin: searchOrigin,
+      forward: aimAxis || heavyForward,
+      maxRange: cfg.range,
+      coneCos: cfg.frontConeCos,
+      ...combatSystems()
+    })
+    heavyLockedTarget = lock
+    if (lock) {
+      heavyStrikePoint.copy(lock.point)
+      tmpB.subVectors(lock.point, pilotPos)
+      tmpB.y = 0
+      if (tmpB.lengthSq() > 0.04) heavyForward.copy(tmpB.normalize())
+    } else {
+      heavyStrikePoint.copy(pilotPos).addScaledVector(heavyForward, 5.2)
+    }
+
+    sound.combat('charge')
+    enterState('drawing')
+    return true
+  }
+
+  function deliverHeavyLightningStrike() {
+    if (strikeDelivered) return
+    strikeDelivered = true
+
+    const cfg = COMBAT_CONFIG.stormbreaker.heavyLightning
+    const pPos = getPilotPos ? getPilotPos() : queuedOrigin
+    const pFwd = getPilotForward ? getPilotForward() : heavyForward
+    if (pFwd && pFwd.lengthSq() > 0.01) {
+      heavyForward.set(pFwd.x, 0, pFwd.z)
+      if (heavyForward.lengthSq() > 0.01) heavyForward.normalize()
+    }
+
+    // Re-evaluate front enemy at strike apex so moving enemies right in front of Iron Man are tracked accurately.
+    const eyeOrigin = tmpA.copy(pPos).addScaledVector(UP, 1.05)
+    const liveLock = findFrontEnemyTarget({
+      origin: eyeOrigin,
+      forward: heavyForward,
+      maxRange: cfg.range,
+      coneCos: cfg.frontConeCos,
+      ...combatSystems()
+    })
+    if (liveLock) {
+      heavyStrikePoint.copy(liveLock.point)
+    } else {
+      const groundProbe = aimTrace ? aimTrace(eyeOrigin, heavyForward, 6.2, 0.25, true) : null
+      if (groundProbe) heavyStrikePoint.copy(groundProbe.point)
+      else heavyStrikePoint.copy(pPos).addScaledVector(heavyForward, 4.8).addScaledVector(UP, 0.4)
+    }
+
+    const res = applyStormbreakerAttack({
+      attackKind: 'heavy_lightning',
+      point: heavyStrikePoint,
+      radius: cfg.blastRadius,
+      origin: eyeOrigin,
+      forward: heavyForward,
+      coneCos: cfg.frontConeCos,
+      hitSet: activeHitSet,
+      directHit: liveLock?.unit ? { unit: liveLock.unit, enemy: liveLock.unit } : null,
+      ...combatSystems()
+    })
+
+    // Connect sky bolt through raised Stormbreaker blade straight into the impact point!
+    const bladeW = hero.mark85?.bladeWorldPos ? hero.mark85.bladeWorldPos(bladePos) : eyeOrigin
+    tmpC.set(bladeW.x + (Math.random() - 0.5) * 2.4, bladeW.y + 42, bladeW.z + (Math.random() - 0.5) * 2.4)
+    addJaggedBolt(tmpC, bladeW, 9, 1.8, true)
+    addJaggedBolt(bladeW, heavyStrikePoint, 6, 0.95, true)
+
+    emitImpactFX(heavyStrikePoint, UP, heavyForward, true)
+    if (res.hits > 0) {
+      notify?.(res.bossHit ? 'Thunder Strike  /  Boss hit!' : 'Thunder Strike!', 1.05)
+    }
+  }
+
+  function beginStoringFromCatch() {
+    trailCount = 0
+    ribbon.visible = false
     const hp = hero.mark85?.handWorldPos ? hero.mark85.handWorldPos(handPos) : handPos.copy(pos)
-    fx.flash(hp, 0x66eaff, 5.2, 0.16)
-    fx.flash(hp, 0xf2feff, 2.6, 0.09)
-    spawnLightningBurst(hp, false)
+    fx.flash(hp, 0x66eaff, 4.8, 0.14)
+    fx.flash(hp, 0xf2feff, 2.4, 0.08)
+    spawnLightningBurst(hp, false, 0.7)
     sound.combat('absorb')
-    kick?.(0.065, 0.16)
+    kick?.(0.055, 0.14)
+    throwCooldown = COMBAT_CONFIG.stormbreaker.throw.cooldown
+    enterState('storing')
   }
 
   function update(dt) {
-    if (cooldown > 0) cooldown = Math.max(0, cooldown - dt)
+    if (throwCooldown > 0) throwCooldown = Math.max(0, throwCooldown - dt)
+    if (heavyCooldown > 0) heavyCooldown = Math.max(0, heavyCooldown - dt)
+
     segCursor = 0
     coreCursor = 0
 
-    if (state !== 'held') {
+    if (state !== 'stored') {
       ensureModel()
-      age += dt
-      hitTick = Math.max(0, hitTick - dt)
-      flashTimer -= dt
+      stateAge += dt
 
-      if (state === 'out') {
-        const speed = 98
-        const stepDist = speed * dt
-        const hit = aimTrace ? aimTrace(pos, dir, stepDist + 0.95, 0.45, true) : null
+      if (state === 'drawing') {
+        syncAttachment()
+        if (stateAge >= STATE_DURATIONS.drawing) {
+          enterState('holding')
+        }
+      } else if (state === 'holding') {
+        syncAttachment()
+        if (stateAge >= STATE_DURATIONS.holding) {
+          if (intent === 'heavy_lightning') {
+            sound.combat('sweep')
+            enterState('heavy_lightning')
+          } else {
+            enterState('preparing')
+          }
+        }
+      } else if (state === 'preparing') {
+        syncAttachment()
+        const bladeW = hero.mark85?.bladeWorldPos ? hero.mark85.bladeWorldPos(bladePos) : null
+        if (bladeW) {
+          tmpA.set(bladeW.x + (Math.random() - 0.5) * 0.9, bladeW.y + 0.6, bladeW.z + (Math.random() - 0.5) * 0.9)
+          addJaggedBolt(bladeW, tmpA, 3, 0.32, true)
+        }
+        if (stateAge >= STATE_DURATIONS.preparing) {
+          sound.combat('throw')
+          enterState('throwing')
+        }
+      } else if (state === 'throwing') {
+        const wasFlying = root.visible
+        syncAttachment()
+        if (!wasFlying && root.visible) {
+          launchProjectileFromHand()
+        }
+        if (stateAge >= STATE_DURATIONS.throwing) {
+          if (!root.visible) launchProjectileFromHand()
+          enterState('flight')
+        }
+      } else if (state === 'flight') {
+        const cfg = COMBAT_CONFIG.stormbreaker.throw
+        flightAge += dt
+        flashTimer -= dt
+        const stepDist = cfg.speed * dt
+        const hit = aimTrace ? aimTrace(pos, dir, stepDist + 0.9, 0.45, true) : null
 
         if (hit) {
           pos.copy(hit.point)
-          const isEnemy = !!(hit.enemy || hit.unit || hit.mission || hit.boss)
-          thunderStrike(pos, hit.normal, dir, !isEnemy || pierceCount >= 2)
-          pierceCount++
-          if (!isEnemy || pierceCount >= 3) {
-            state = 'return'
-            age = 0
+          const res = applyStormbreakerAttack({
+            attackKind: 'throw',
+            point: pos,
+            radius: cfg.hitRadius,
+            origin: queuedOrigin,
+            forward: dir,
+            coneCos: -1,
+            hitSet: activeHitSet,
+            directHit: hit,
+            ...combatSystems()
+          })
+          const hitEnemy = !!(hit.enemy || hit.unit || res.hits > 0)
+          pierceCount += Math.max(1, res.hits)
+          emitImpactFX(pos, hit.normal, dir, res.bossHit || !hitEnemy)
+          // Rebound back on solid world obstacles, bosses, or after max enemy pierces.
+          if (!hitEnemy || res.bossHit || pierceCount >= cfg.maxPierce) {
+            postHitAction = 'returning'
           } else {
-            // Pierce right through weak enemies crackling with lightning!
-            pos.addScaledVector(dir, 1.35)
-            travelled += hit.distance + 1.35
+            postHitAction = 'flight'
+            pos.addScaledVector(dir, 1.25)
+            travelled += (hit.distance || 0) + 1.25
           }
+          enterState('hitting')
         } else {
           pos.addScaledVector(dir, stepDist)
           travelled += stepDist
-          // Periodic lightning zap against nearby mission/patrol enemies during flight.
-          if (hitTick <= 0) {
-            const zapped = breakAt(pos, 4.6, dir, true) + (incidents?.active ? incidents.area(pos, 5.2, 65, dir, 'shock') : 0)
-            if (zapped > 0) {
-              hitTick = 0.11
-              thunderStrike(pos, UP, dir, false)
-            }
+          // Sweep proximity hits along the flight corridor (single-hit deduplicated by activeHitSet!).
+          const res = applyStormbreakerAttack({
+            attackKind: 'throw',
+            point: pos,
+            radius: cfg.hitRadius,
+            origin: queuedOrigin,
+            forward: dir,
+            coneCos: -1,
+            hitSet: activeHitSet,
+            directHit: null,
+            ...combatSystems()
+          })
+          if (res.hits > 0) {
+            pierceCount += res.hits
+            emitImpactFX(pos, UP, dir, res.bossHit)
+            postHitAction = (res.bossHit || pierceCount >= cfg.maxPierce) ? 'returning' : 'flight'
+            enterState('hitting')
+          } else if (travelled >= cfg.maxRange || flightAge >= cfg.maxFlightSeconds) {
+            sound.combat('charge')
+            enterState('returning')
           }
         }
-
-        if (travelled >= 115 || age >= 1.25) {
-          state = 'return'
-          age = 0
-          sound.combat('charge')
+      } else if (state === 'hitting') {
+        syncAttachment()
+        flightAge += dt
+        if (stateAge >= STATE_DURATIONS.hitting) {
+          enterState(postHitAction)
         }
-      } else if (state === 'return') {
-        const target = hero.mark85?.handWorldPos ? hero.mark85.handWorldPos(handPos) : hero.palms[1].getWorldPosition(handPos)
+      } else if (state === 'returning') {
+        flightAge += dt
+        flashTimer -= dt
+        const target = hero.mark85?.handWorldPos
+          ? hero.mark85.handWorldPos(handPos)
+          : hero.palms[1].getWorldPosition(handPos)
         toHand.subVectors(target, pos)
         const dist = toHand.length()
-        const speed = Math.min(165, 112 + age * 45)
+        const speed = Math.min(175, 116 + stateAge * 52)
         const stepDist = speed * dt
 
-        if (dist <= Math.max(3.2, stepDist * 1.15) || age >= 2.2) {
-          catchAxe()
+        // Guaranteed catch & failsafe timeout so Stormbreaker never floats or gets stuck!
+        if (dist <= Math.max(3.1, stepDist * 1.18) || stateAge >= 2.1) {
+          pos.copy(target)
+          beginStoringFromCatch()
         } else {
           dir.copy(toHand).divideScalar(dist)
           nextPos.copy(pos).addScaledVector(dir, stepDist)
-          // Zap enemies along the return boomerang path!
-          if (hitTick <= 0) {
-            const zapped = breakAt(nextPos, 5.0, dir, true) + (incidents?.active ? incidents.area(nextPos, 5.5, 75, dir, 'shock') : 0)
-            if (zapped > 0) {
-              hitTick = 0.12
-              fx.flash(nextPos, 0x62e8ff, 6.2, 0.14)
-              fx.wave(nextPos, 7.5)
-              spawnLightningBurst(nextPos, false)
-              sound.combat('hit')
-            }
+          const res = applyStormbreakerAttack({
+            attackKind: 'throw',
+            point: nextPos,
+            radius: COMBAT_CONFIG.stormbreaker.throw.hitRadius,
+            origin: target,
+            forward: dir,
+            coneCos: -1,
+            hitSet: activeHitSet,
+            directHit: null,
+            ...combatSystems()
+          })
+          if (res.hits > 0) {
+            fx.flash(nextPos, 0x62e8ff, 6.2, 0.14)
+            fx.wave(nextPos, 7.2)
+            spawnLightningBurst(nextPos, false, 0.9)
+            if (sound.thunder) sound.thunder(false)
+            else sound.combat('hit')
           }
           pos.copy(nextPos)
         }
+      } else if (state === 'heavy_lightning') {
+        syncAttachment()
+        const phase = Math.min(1, stateAge / STATE_DURATIONS.heavy_lightning)
+        const bladeW = hero.mark85?.bladeWorldPos ? hero.mark85.bladeWorldPos(bladePos) : null
+        const handW = hero.mark85?.handWorldPos ? hero.mark85.handWorldPos(handPos) : null
+
+        // Subtle cinematic forward lunge toward front target during cleave wind-up/strike!
+        if (phase > 0.18 && phase < 0.52 && nudgePilot && heavyLockedTarget) {
+          const pPos = getPilotPos?.()
+          if (pPos && pPos.distanceTo(heavyLockedTarget.point) > 2.9) {
+            nudgePilot(heavyForward, 13.5 * dt)
+          }
+        }
+
+        // Overhead sky-charge arcs & glowing cleave blade trail!
+        if (bladeW && handW) {
+          if (phase < 0.52) {
+            tmpA.set(bladeW.x + (Math.random() - 0.5) * 2.2, bladeW.y + 8.5, bladeW.z + (Math.random() - 0.5) * 2.2)
+            addJaggedBolt(tmpA, bladeW, 5, 0.85, true)
+          }
+          if (phase >= 0.22 && phase <= 0.68) {
+            pushTrailPair(handW, bladeW)
+            updateRibbonGeometry()
+          }
+          for (let k = 0; k < 3; k++) {
+            tmpB.set(
+              bladeW.x + (Math.random() - 0.5) * 1.9,
+              bladeW.y + (Math.random() - 0.5) * 1.9,
+              bladeW.z + (Math.random() - 0.5) * 1.9
+            )
+            addJaggedBolt(bladeW, tmpB, 3, 0.42, k === 0)
+          }
+        }
+
+        if (!strikeDelivered && phase >= 0.48) {
+          deliverHeavyLightningStrike()
+        }
+
+        if (stateAge >= STATE_DURATIONS.heavy_lightning) {
+          if (!strikeDelivered) deliverHeavyLightningStrike()
+          trailCount = 0
+          ribbon.visible = false
+          heavyCooldown = COMBAT_CONFIG.stormbreaker.heavyLightning.cooldown
+          enterState('storing')
+        }
+      } else if (state === 'storing') {
+        syncAttachment()
+        if (stateAge >= STATE_DURATIONS.storing) {
+          enterState('stored')
+        }
       }
 
-      if (state !== 'held') {
+      // Render spinning flying axe, blade trail ribbon, and electric tail arcs during flight states.
+      if (root.visible) {
         root.position.copy(pos)
         root.lookAt(tmpA.copy(pos).add(dir))
-        // Iconic end-over-end Thor Stormbreaker spin!
-        spinGroup.rotation.x -= dt * (state === 'return' ? 30 : 25)
-        spinGroup.rotation.z = Math.sin(age * 16) * 0.16
-        coreGlow.material.opacity = 0.42 + 0.22 * Math.sin(age * 42)
-        light.intensity = 32 + 16 * Math.sin(age * 55)
+        spinGroup.rotation.x -= dt * (state === 'returning' ? 30 : 25)
+        spinGroup.rotation.z = Math.sin(flightAge * 16) * 0.14
+        coreGlow.material.opacity = 0.40 + 0.20 * Math.sin(flightAge * 42)
+        light.intensity = 30 + 15 * Math.sin(flightAge * 55)
 
         if (flashTimer <= 0) {
-          flashTimer = 0.045
-          fx.flash(pos, 0x5be4ff, 2.8, 0.085)
+          flashTimer = 0.048
+          fx.flash(pos, 0x5be4ff, 2.6, 0.08)
         }
 
-        // Update lightning trail history.
-        trail.unshift(trail.pop().copy(pos))
-        trailCount = Math.min(trail.length, trailCount + 1)
+        tmpSide.crossVectors(dir, UP)
+        if (tmpSide.lengthSq() < 0.01) tmpSide.set(1, 0, 0)
+        else tmpSide.normalize()
+        pushTrailPair(
+          tmpA.copy(pos).addScaledVector(tmpSide, -0.38),
+          tmpB.copy(pos).addScaledVector(tmpSide, 0.38)
+        )
+        updateRibbonGeometry()
 
-        // 1. Electric trail lightning streaming behind Stormbreaker.
-        for (let i = 0; i < trailCount - 1; i++) {
-          addJaggedBolt(trail[i], trail[i + 1], 2, 0.42 + i * 0.08, i < 5)
+        for (let i = 0; i < trailCount - 1; i += 2) {
+          addJaggedBolt(trail[i].a, trail[i + 1].b, 2, 0.36 + i * 0.05, i < 4)
         }
-
-        // 2. Crackling Thor aura lightning arcs around the spinning axe.
-        for (let k = 0; k < 5; k++) {
-          const ang = age * 28 + k * 1.256
+        for (let k = 0; k < 4; k++) {
+          const ang = flightAge * 28 + k * 1.57
           tmpA.set(
-            pos.x + Math.cos(ang) * 0.55,
-            pos.y + Math.sin(ang * 1.4) * 0.55,
-            pos.z + Math.sin(ang) * 0.55
+            pos.x + Math.cos(ang) * 0.52,
+            pos.y + Math.sin(ang * 1.4) * 0.52,
+            pos.z + Math.sin(ang) * 0.52
           )
           tmpB.set(
-            pos.x + (Math.random() - 0.5) * 2.6,
-            pos.y + (Math.random() - 0.5) * 2.6,
-            pos.z + (Math.random() - 0.5) * 2.6
+            pos.x + (Math.random() - 0.5) * 2.4,
+            pos.y + (Math.random() - 0.5) * 2.4,
+            pos.z + (Math.random() - 0.5) * 2.4
           )
-          addJaggedBolt(tmpA, tmpB, 3, 0.55, k < 2)
+          addJaggedBolt(tmpA, tmpB, 3, 0.52, k < 2)
         }
       }
+    } else if (ribbon.visible) {
+      trailCount = 0
+      ribbon.visible = false
     }
 
-    // 3. Active impact / sky lightning strike bursts.
+    // Active impact & sky lightning strike bursts.
     for (let i = bursts.length - 1; i >= 0; i--) {
       const b = bursts[i]
       b.life -= dt
@@ -351,19 +762,23 @@ export function createStormbreaker(scene, { hero, fx, sound, aimTrace, breakAt, 
         continue
       }
       if (b.skyStrike) {
-        // Dramatic Thor lightning bolt slamming down from the sky onto the impact!
-        tmpC.set(b.center.x + (Math.random() - 0.5) * 3, b.center.y + 38, b.center.z + (Math.random() - 0.5) * 3)
-        addJaggedBolt(tmpC, b.center, 8, 2.2, true)
+        tmpC.set(
+          b.center.x + (Math.random() - 0.5) * 2.8,
+          b.center.y + 40,
+          b.center.z + (Math.random() - 0.5) * 2.8
+        )
+        addJaggedBolt(tmpC, b.center, 9, 2.3, true)
       }
-      for (let k = 0; k < 4; k++) {
+      const branches = b.skyStrike ? 6 : 4
+      for (let k = 0; k < branches; k++) {
         const a = Math.random() * Math.PI * 2
-        const r = b.skyStrike ? 7.5 : 3.4
+        const r = (b.skyStrike ? 8.2 : 3.4) * (b.intensity || 1)
         tmpC.set(
           b.center.x + Math.cos(a) * r,
-          b.center.y + (Math.random() - 0.3) * r * 0.8,
+          b.center.y + (Math.random() - 0.25) * r * 0.75,
           b.center.z + Math.sin(a) * r
         )
-        addJaggedBolt(b.center, tmpC, 4, b.skyStrike ? 1.3 : 0.65, k < 2)
+        addJaggedBolt(b.center, tmpC, 4, b.skyStrike ? 1.35 : 0.65, k < 3)
       }
     }
 
@@ -377,25 +792,42 @@ export function createStormbreaker(scene, { hero, fx, sound, aimTrace, breakAt, 
   }
 
   function reset() {
-    state = 'held'
-    cooldown = 0
-    age = 0
+    state = 'stored'
+    intent = 'throw'
+    stateAge = 0
+    flightAge = 0
     travelled = 0
+    throwCooldown = 0
+    heavyCooldown = 0
+    pierceCount = 0
+    strikeDelivered = false
+    heavyLockedTarget = null
     trailCount = 0
     bursts.length = 0
+    activeHitSet.clear()
+    stateHistory.length = 0
+    stateHistory.push('stored')
     root.visible = false
+    ribbon.visible = false
     bolts.visible = false
     coreBolts.visible = false
     light.intensity = 0
-    hero.mark85?.setStormbreakerHeld?.(true)
+    hero.mark85?.setStormbreakerState?.('back', null)
   }
 
   return {
-    trigger,
+    trigger: triggerThrow,
+    triggerThrow,
+    triggerHeavy,
     update,
     reset,
     get state() { return state },
-    get active() { return state !== 'held' },
-    get cooldown() { return cooldown }
+    get states() { return STORMBREAKER_STATES },
+    get stateHistory() { return stateHistory },
+    get active() { return state !== 'stored' },
+    get flyingVisible() { return root.visible },
+    get cooldown() { return throwCooldown },
+    get throwCooldown() { return throwCooldown },
+    get heavyCooldown() { return heavyCooldown }
   }
 }

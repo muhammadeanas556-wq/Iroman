@@ -11,9 +11,12 @@ const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 function statues(hero,suits){
   const cache=new Map()
   const result=suits.map((kit,i)=>{
-    if(i>=27){
-      const m=hero.mark85?.statue?.(i)
-      if(m)return m
+    if(i>=27&&hero.mark85?.loaded){
+      // Defer cloning heavy skinned custom GLB statues until Hangar Overview is opened.
+      const lazy=new T.Group()
+      lazy.name=kit.title
+      lazy.userData.lazySuit=i
+      return lazy
     }
     const mannequin=new T.Group()
     hero.setSuit(i)
@@ -380,7 +383,21 @@ export function hangar(world,hero,suits){
     stands[chosen].rack.add(active)
   }
   select(0,true)
+  let customStatuesBuilt=false
+  function ensureCustomStatues(){
+    if(customStatuesBuilt)return
+    customStatuesBuilt=true
+    for(const s of stands){
+      const idx=s.pilot.userData?.lazySuit
+      if(idx!==undefined){
+        const built=hero.mark85?.statue?.(idx)
+        if(built)s.pilot.add(built)
+        delete s.pilot.userData.lazySuit
+      }
+    }
+  }
   function update(camera,t,close,dt=1/60){
+    if(expanded||pull>0)ensureCustomStatues()
     const w=innerWidth,h=innerHeight,ratio=w/h,mobile=ratio<=.86,portrait=ratio<=1.075
     const layout=Math.abs(+expanded-pull)>0||w!==oldWidth||h!==oldHeight
     const motion=station.switching||layout||Math.abs(close-priorZoom)>.0005

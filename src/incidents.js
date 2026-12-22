@@ -1003,5 +1003,5 @@ export function makeIncidents({scene,camera,fx,land,trace,sound,notify,hurt,alar
   return {active,wave,kills,clears,alive:live.length,title,countdown,event,relayHP,
    enemies:live.map(e=>({type:e.role,pos:e.p.toArray(),hp:e.hp,state:e.state}))}
  }
- return {get active(){return active},start,clear,update,ray,target,intercept,damage,area,stats}
+ return {get active(){return active},get enemies(){return enemies},start,clear,update,ray,target,intercept,damage,area,stats}
 }

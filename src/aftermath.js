@@ -178,14 +178,17 @@ export function aftermath(scene,land,blocks,audio,city){
     diffuseColor.rgb*=(.36+rg*.8)*(.8+.24*fragLocal.y);`)
   }
   mesh=new T.InstancedMesh(geo,mat,N);mesh.frustumCulled=false;mesh.receiveShadow=true
+  ;(scene.userData.mirrorSkip??=[]).push(mesh)
   mesh.setColorAt(0,colors[0])
   mesh.name='Impact chips'
   mesh.count=0;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh)
  }
  allocate()
  function scatter(p,n,size,count,heavy){
-  for(let i=0;i<count;i++){
-   const k=live.length<N?live.length:index++%N
+  const cap=Math.min(N,scene.userData?.debrisCap||N)
+  const total=cap<N?Math.max(1,Math.round(count*(cap/N))):count
+  for(let i=0;i<total;i++){
+   const k=live.length<cap?live.length:index++%cap
    const item=live[k]??(live[k]={p:new V(),v:new V(),s:new V(),order:new V(),spin:new V()})
    const vel=item.v.set(spin(),spin()*.66+.44,spin()).multiplyScalar(5+11*rand())
    vel.addScaledVector(n,4+10*rand())

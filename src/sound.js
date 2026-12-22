@@ -806,10 +806,34 @@ export function audio(){
     bed('beamR','spin',t,k*(1.04+.33*heat+.16*cycle),level*(.112+.04*grain)*Math.sqrt(tone.interval/1.36),width,.031,.68)
     bed('echo','nozzle',t,k*(1.17+.59*near+.076*grain),level*.32,(cycle-.5)*width,.037,.27)
   }
+  let lastThunder=-10
+  function thunder(heavy=true){
+    if(!ctx||!enabled)return
+    const t=ctx.currentTime
+    if(t-lastThunder<(heavy?.12:.07))return
+    lastThunder=t
+    focus(t,heavy?.48:.26)
+    const w=heavy?1:.64
+    // White-hot high-voltage plasma crack + jagged arc snap
+    strike(t,'highpass',3600,[.024,1480,.095,620],.42*w,.001,.14,[-.38,.42,.04],1.2)
+    strike(t+.004,arcWave,heavy?196:248,[.065,heavy?92:128,.26,52],.18*w,.002,heavy?.38:.24,.12)
+    cue(t,'arc',.62*w,heavy?.92:1.18,-.22,heavy?.68:.38,.08)
+    cue(t+.008,'spark',.54*w,heavy?.86:1.12,.26)
+    // Rolling sub-bass thunder clap + atmospheric rumble
+    strike(t+.012,'sine',heavy?118:142,[.07,56,.42,31],.38*w,.004,heavy?.68:.36,0,.72)
+    strike(t+.022,'lowpass',heavy?920:1240,[.18,340,.85,115],1.28*w,.016,heavy?1.15:.62,[-.52,.48,.18],.86)
+    if(heavy){
+      cue(t+.018,'impact',.92,.84,-.15,1.02,.024)
+      cue(t+.046,'sub',.88,.96,0,1.12)
+      strike(t+.16,'bandpass',220,[.45,88],.75,.06,1.25,.32,.9)
+    }else{
+      cue(t+.014,'shock',.52,1.06,.18,.42)
+    }
+  }
   function toggle(){
     setMuted(!muted)
     return !muted
   }
-  return {init,prepare,suit,update,impact,prime,shot,click,latch,toggle,trick,collapse,combat,
+  return {init,prepare,suit,update,impact,prime,shot,click,latch,toggle,trick,collapse,combat,thunder,
     getMix:()=>({...mix}),setMix,setMuted,get muted(){return muted}}
 }

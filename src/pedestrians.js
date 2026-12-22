@@ -831,7 +831,8 @@ export function createCrowd(scene,city) {
     actors.begin()
     active.length=0
     const {x,y,z}=playerPosition
-    const radius2=max(0,155*155-y*y)
+    const crowdR=scene.userData?.crowdRadius||155
+    const radius2=max(0,crowdR*crowdR-y*y)
     for(const b of blocks){
       const close=radius2>0&&max(0,abs(b.x-x)-b.rx-1)**2+max(0,abs(b.z-z)-b.rz-1)**2<radius2
       if(!close&&time>b.until)continue

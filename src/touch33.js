@@ -45,7 +45,8 @@ function interface33(){
  panel.id='touch33'
  panel.setAttribute('aria-label','Touch controls')
  panel.innerHTML='<div id="stick33" hidden><i></i></div>'+button(['Pause','Pause'])+
-   '<button id="touchStorm" type="button" hidden aria-label="Stormbreaker" data-touch="Digit0" data-meter="stormSkill"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-storm"/></svg><span>Storm</span></button>'+
+   '<button id="touchStorm" type="button" hidden aria-label="Stormbreaker" data-touch="Tab" data-meter="stormSkill"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-storm"/></svg><span>Storm</span></button>'+
+    '<button id="touchThunder" type="button" hidden aria-label="Thunder strike" data-touch="CapsLock" data-meter="thunderSkill"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-thunder"/></svg><span>Thunder</span></button>'+
    Object.entries(banks).map(([name,list])=>'<div data-bank="'+name+'">'+list.map(button).join('')+'</div>').join('')
  document.body.append(panel)
  return panel
@@ -95,7 +96,7 @@ export function touch33({canvas,mode,aim,shoot,pause,riding,dead,options}){
    for(const [b,src] of controls){
      if(!src)continue
      const val=src.lastElementChild.textContent
-     const caption=val.includes('.')||val==='REC'||val==='RET'?val:b.id==='touchStorm'?'Storm':b.getAttribute('aria-label')
+     const caption=val.includes('.')||val==='REC'||val==='RET'||val==='BOLT'?val:b.id==='touchStorm'?'Storm':b.id==='touchThunder'?'Thunder':b.getAttribute('aria-label')
      if(b.lastElementChild.textContent!==caption)b.lastElementChild.textContent=caption
      b.classList.toggle('charged',src.classList.contains('hot'))
    }

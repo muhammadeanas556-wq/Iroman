@@ -36,7 +36,7 @@ function density(){
   return map
 }
 export function stratus(depth){
-  const u={storm:{value:0},rain:{value:0},mist:{value:0},sunDir:{value:new T.Vector3()},depth:{value:depth},clouds:{value:density()},rays:{value:new T.Matrix4()},origin:{value:new T.Vector3()},clock:{value:0},dusk:{value:0}}
+  const u={storm:{value:0},rain:{value:0},mist:{value:0},sunDir:{value:new T.Vector3()},depth:{value:depth},clouds:{value:density()},rays:{value:new T.Matrix4()},origin:{value:new T.Vector3()},clock:{value:0},dusk:{value:0},steps:{value:20}}
   // Render reduced resolution, then resolve against the full resolution
   // depth in the lens pass. No sky overlay on a nearby suit or building.
   const target=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
@@ -47,7 +47,7 @@ export function stratus(depth){
     fragmentShader:`
     varying vec2 v;varying vec3 dir;uniform sampler2D depth;
     uniform highp sampler3D clouds;
-    uniform vec3 origin,sunDir;uniform float clock,dusk,storm,rain,mist;
+    uniform vec3 origin,sunDir;uniform float clock,dusk,storm,rain,mist;uniform int steps;
     void main(){
       gl_FragColor=vec4(0.);
       float z=.07/(1.-.99998333*texture2D(depth,v).r);
@@ -60,7 +60,7 @@ export function stratus(depth){
       float t0=max(15.,min(range.x,range.y));
       float t1=min(min(820.,z*m),max(range.x,range.y));
       if(t1<=t0)return;
-      float stepLen=(t1-t0)/22.;
+      float stepLen=(t1-t0)/float(steps);
       float offset=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
       float t=t0+stepLen*(.19+.62*offset);
       float sun=clamp(dot(ray,sunDir),0.,1.);
@@ -72,6 +72,7 @@ export function stratus(depth){
       shade*=1.-.43*rain;light*=1.-.45*rain;
       vec4 sum=vec4(0.);
       for(int i=0;i<22;i++){
+        if(i>=steps)break;
         vec3 p=origin+t*ray;
         vec3 uvw=(p+vec3(clock*2.7,0.,clock*1.1))*vec3(.00166,.0058,.0023);
         float s=texture(clouds,uvw).r;
@@ -97,7 +98,8 @@ export function stratus(depth){
     u.rain.value=climate.rain.value
     u.mist.value=climate.mist.value
     u.sunDir.value.copy(climate.sunDir.value)
-    const width=Math.max(1,Math.min(362*level,Math.round(w*.2*level)))
+    u.steps.value=level>=2?20:12
+    const width=Math.max(1,Math.min(340*level,Math.round(w*.19*level)))
     target.setSize(width,Math.max(1,Math.round(h*width/w)))
     u.origin.value.copy(camera.position)
     u.rays.value.copy(camera.matrixWorld).setPosition(0,0,0).multiply(camera.projectionMatrixInverse)

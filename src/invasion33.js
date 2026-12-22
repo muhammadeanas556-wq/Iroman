@@ -348,6 +348,50 @@ export function invasion33(scene,hooks={}){
    }
    return count
  }
+ function stormStrike({point,radius=1,origin,forward,coneCos=-1,closeR=3.4,hitSet,directUnit=null,resolveDamage}){
+   if(!live()||!Number.isFinite(radius)||radius<0)return {hits:0,damage:0,bossHit:false}
+   let hits=0,total=0,bossHit=false
+   const shielded=links>0,reach=max(.5,radius)
+   for(const list of [units,towers]){
+     for(const t of list){
+       if(t.hp<=0||t.flight||hitSet?.has(t))continue
+       const direct=directUnit===t
+       const y=point.y-t.pos.y+(t.ground||t.maxHp?0:t.height*.5)
+       if(!direct&&t.hull&&!hullHit(t,point,null,0,reach))continue
+       const gap=direct||t.hull?0:hypot(max(0,distanceXZ(t.pos,point)-t.radius),max(0,-y,y-t.height))
+       if(gap>reach)continue
+       if(!direct&&coneCos>-0.999&&origin&&forward){
+         const cy=t.pos.y+(t.ground||t.maxHp?(t.height||2)*.5:0)
+         const dx=t.pos.x-origin.x,dy=cy-origin.y,dz=t.pos.z-origin.z
+         const len=Math.hypot(dx,dy,dz)
+         if(len>closeR&&((dx*forward.x+dy*forward.y+dz*forward.z)/max(.001,len))<coneCos)continue
+       }
+       hitSet?.add(t)
+       t.flash=1
+       if(t.core&&shielded){
+         if(age-lastShield>1.3){
+           lastShield=age
+           hooks.notify?.('Core shielded  /  Break the relays',1.25)
+           hooks.cue?.('absorb')
+         }
+         continue
+       }
+       const {amount,boss}=resolveDamage(t)
+       const dealt=min(t.hp,amount)
+       t.hp=max(0,t.hp-dealt)
+       if(t.maxHp&&!t.core)t.stage=t.hp<=t.maxHp/3?2:t.hp<=t.maxHp*2/3?1:0
+       if(t.core&&!t.restored&&t.hp<=t.maxHp*.5){
+         t.hp=t.maxHp*.5
+         restoreShield(t)
+       }
+       if(t.kind==='capital')t.damage=1-t.hp/roster.capital.hp
+       if(t.hp<=0)t.maxHp?sever(t):kill(t)
+       hits++;total+=dealt
+       if(boss)bossHit=true
+     }
+   }
+   return {hits,damage:total,bossHit}
+ }
 
  // New arrivals leave the aperture in a spreading fan before descending.
  // Patrol corridors are inside the two embankments. Large cruisers take
@@ -381,7 +425,7 @@ export function invasion33(scene,hooks={}){
    const start=ship?fleetBay33(ship,bay,ship.sortie%3):big?portal.clone():portal.clone().add(new V(cos(seed)*34,0,sin(seed)*43))
    if(big)start.y+=9
    const u={kind,pos,start,dest,ground:grounded,yaw:0,pitch:0,roll:0,speed:0,
-      attack:0,flash:0,death:0,seed,side,hp:cfg.hp,radius:cfg.r,height:cfg.h,aim:new V(),
+      attack:0,flash:0,death:0,seed,side,hp:cfg.hp,baseHp:cfg.hp,radius:cfg.r,height:cfg.h,aim:new V(),
       drop:1-progress,cool:big?1.8:1+(n%6)*.52,age:0,guard:false,post:null,
       probe:0,sortie:0,deploy:5.1,source:ship?'bay':'portal',bay,damage:0,shots:0,turn:0,clear:0,city:false,key:n}
    descend(u,0)
@@ -810,8 +854,8 @@ export function invasion33(scene,hooks={}){
    if(phase==='idle'||phase==='won'||closing>=1.94)return false
    return deflect(p,v,portal,min(1,.75+age*.39)*(1-(closing/1.94)**3))
  }
- return {start,prepare,reset,update,ray,target,damage,stats,reject,
-   get active(){return phase!=='idle'},get closing(){return phase==='closing'},
+ return {start,prepare,reset,update,ray,target,damage,stormStrike,stats,reject,
+   get active(){return phase!=='idle'},get shielded(){return links>0},get closing(){return phase==='closing'},
    get won(){return phase==='won'},get towers(){return towers},get units(){return units},
    dispose(){reset();wrecks?.dispose();wrecks=null;fleet?.dispose();art?.dispose();hud?.dispose();fleet=art=hud=null}}
 }

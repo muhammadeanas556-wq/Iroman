@@ -1007,6 +1007,7 @@ export function createCity(scene) {
   fitParking(cars)
   northDistrict({lots,lot,lamp,tree})
   const contact=roadContacts(bridges,ground)
+  const mirrorSkip=(scene.userData.mirrorSkip??=[])
   for(const type of pools) {
     const count=type.data.length/16
     const mesh = new THREE.InstancedMesh(type.geo,type.mat,count)
@@ -1019,6 +1020,8 @@ export function createCity(scene) {
     delete type.data
     delete type.tint
     group.add(mesh)
+    // Skip sub-pixel street furniture & parked-car contact decals in planar mirror passes.
+    if(!type.shadows||count>1800)mirrorSkip.push(mesh)
   }
   const movingCars=cars.filter(c=>c.moving)
   const surfaceKit=paving(scene)
