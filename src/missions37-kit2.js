@@ -61,26 +61,25 @@ export function citadelGround(w, sx, sz, cx = 0, cz = 0) {
   return m
 }
 
-// ---- Destructible mission targets: Factory, Silo, Reactor, Jammer ----------------------
-export function factory(w, x, z, { name = 'Weapons Factory', hp = 320, onDeath = null } = {}) {
-  const sx = 20, sz = 14, h = 9
-  const u = base(w, 'factory', { w, hp, radius: 10, height: h, shape: 'box', name, blocks: true, blastMul: .7 })
+// ---- Destructible tactical command node (replaces blocky box factories) ----------------
+export function factory(w, x, z, { name = 'Command Facility', hp = 260, onDeath = null } = {}) {
+  const u = base(w, 'factory', { w, hp, radius: 5.5, height: 8, shape: 'cyl', name, blocks: true, blastMul: .85 })
   u.pos.set(x, w.floor, z); u.group.position.copy(u.pos)
-  K.B(K.palette.wall(), sx, h, sz, 0, h / 2, 0, u.group)
-  K.B(K.palette.steel(), sx + .6, .6, sz + .6, 0, h + .3, 0, u.group)
-  K.C(K.palette.conc(), 1.3, 18, -sx * .35, 9, -sz * .3, u.group)
-  const ctrlM = new T.MeshStandardMaterial({ color: 0xff6a1a, emissive: 0xff4a10, emissiveIntensity: 1.6 })
-  u.core = K.B(ctrlM, 4.5, 3.2, 4.5, sx * .35, h + 1.8, 0, u.group)
-  u.min = new V(x - sx / 2, w.floor, z - sz / 2); u.max = new V(x + sx / 2, w.floor + h + 3, z + sz / 2)
-  u.solid = w.addSolid(u.min.x, w.floor, u.min.z, u.max.x, u.max.y, u.max.z, { walk: true, owner: u })
+  const ctrlM = new T.MeshStandardMaterial({ color: 0xff6a1a, emissive: 0xff4a10, emissiveIntensity: 1.8, roughness: .25, metalness: .6 })
+  K.C(K.palette.steel(), 4.2, 1.4, 0, .7, 0, u.group)
+  K.C(K.palette.dark(), 3.0, 4.5, 0, 3.4, 0, u.group)
+  u.core = K.C(ctrlM, 1.9, 3.8, 0, 5.4, 0, u.group)
+  const ring = new T.Mesh(unitTorus, new T.MeshBasicMaterial({ color: 0xff6a1a, toneMapped: false }))
+  ring.scale.setScalar(3.4); ring.position.y = 5.4; ring.rotation.x = PI / 2; u.group.add(ring)
   u.update = dt => {
     if (!u.alive) return
-    ctrlM.emissiveIntensity = 1.2 + .6 * sin(w.time * 5 + u.id)
+    ring.rotation.z += dt * 1.6
+    ctrlM.emissiveIntensity = 1.4 + .6 * sin(w.time * 5 + u.id)
   }
   u.onDeath = () => {
-    u.group.visible = false; u.solid.max.y = w.floor + 1.2
-    w.explode(new V(x, w.floor + 4, z), 18, 120, { source: 'factory', player: 24 })
-    w.scorch(u.pos, 10); K.blaze(w, new V(x, w.floor + 1, z), { size: 1.8 })
+    u.group.visible = false
+    w.explode(new V(x, w.floor + 4, z), 16, 110, { source: 'factory', player: 22 })
+    w.scorch(u.pos, 8); K.blaze(w, new V(x, w.floor + 1, z), { size: 1.4 })
     onDeath?.(u)
   }
   return u
@@ -455,67 +454,83 @@ export function giantCannon(w, x, z, { name = 'Colossus Energy Cannon', hp = 900
   return u
 }
 
-// ---- Mission 13: Fire-Breathing Obsidian Dragon ----------------------------------------
-export function dragon(w, x, y, z, { name = 'Doomfire Dragon', hp = 420, center, radius = 64, alt = 26 } = {}) {
-  const u = base(w, 'dragon', { w, hp, radius: 4.8, height: 3.8, blocks: false, targetable: true, name, center: center.clone(), orbitR: radius, alt, angle: 0, rest: 1.6 })
+// ---- Real 3D Animated Fire & Ice Dragons (fire-dragon.glb / ice-dragon.glb) ------------
+export function dragon(w, x, y, z, { kind = 'fire', name = null, hp = 320, center, radius = 78, alt = 32, phase = 0 } = {}) {
+  const isIce = kind === 'ice'
+  const label = name || (isIce ? 'Frostfire Ice Dragon' : 'Doomfire Dragon')
+  const u = base(w, 'dragon', { w, hp, radius: 5.5, height: 4.5, blocks: false, targetable: true, name: label, kind, center: center.clone(), orbitR: radius, alt, angle: phase, rest: rnd(1.4, 2.4) })
   u.pos.set(x, w.floor + y, z); u.group.position.copy(u.pos)
-  const scaleM = new T.MeshStandardMaterial({ color: 0x1c1418, roughness: .42, metalness: .65, emissive: 0xff3b0a, emissiveIntensity: .25 })
-  const wingM = new T.MeshStandardMaterial({ color: 0x3a1014, roughness: .55, metalness: .25, emissive: 0xff5a18, emissiveIntensity: .45, side: T.DoubleSide })
-  const fireM = new T.MeshBasicMaterial({ color: 0xff8a1a, toneMapped: false })
-  // Torso, muscular neck, horned head, glowing jaws, long spiked tail, and articulated wings!
-  K.B(scaleM, 2.8, 2.2, 8.8, 0, 1.8, 0, u.group)
-  K.B(scaleM, 1.5, 1.5, 4.4, 0, 2.8, 5.4, u.group)
-  K.B(scaleM, 2.1, 1.5, 3.0, 0, 3.1, 8.2, u.group)
-  for (const s of [-1, 1]) {
-    K.S(fireM, .3, s * .65, 3.45, 9.2, u.group)
-    const horn = K.part(unitCone, K.palette.steel(), .25, 2.2, .25, s * .75, 4.3, 7.2, u.group); horn.rotation.x = -.6
+
+  const modelKey = isIce ? 'iceDragon' : 'fireDragon'
+  const inst = hasModel(modelKey) ? instance(modelKey) : null
+  let wings = null, tail = null, scaleM = null
+  if (inst) {
+    const m = inst.scene
+    m.scale.setScalar(2.1)
+    u.group.add(m); u.model = m; u.mats = inst.mats
+    const mixer = new T.AnimationMixer(m), acts = {}
+    for (const c of inst.clips || []) {
+      const a = mixer.clipAction(c); acts[c.name] = a
+    }
+    u.mixer = mixer; u.acts = acts
+    const fly = acts.Fly || acts.Idle || Object.values(acts)[0]
+    if (fly) { fly.play(); mixer.update(rnd(0, 2)) }
+  } else {
+    // Procedural fallback for headless Node tests only
+    scaleM = new T.MeshStandardMaterial({ color: isIce ? 0x264866 : 0x1c1418, roughness: .42, metalness: .65, emissive: isIce ? 0x4ce8ff : 0xff3b0a, emissiveIntensity: .25 })
+    const wingM = new T.MeshStandardMaterial({ color: isIce ? 0x3b7aa8 : 0x3a1014, roughness: .55, metalness: .25, emissive: isIce ? 0x4ce8ff : 0xff5a18, emissiveIntensity: .45, side: T.DoubleSide })
+    const fireM = new T.MeshBasicMaterial({ color: isIce ? 0x70f4ff : 0xff8a1a, toneMapped: false })
+    K.B(scaleM, 2.8, 2.2, 8.8, 0, 1.8, 0, u.group)
+    K.B(scaleM, 1.5, 1.5, 4.4, 0, 2.8, 5.4, u.group)
+    K.B(scaleM, 2.1, 1.5, 3.0, 0, 3.1, 8.2, u.group)
+    tail = new T.Group(); tail.position.set(0, 1.8, -4.4); u.group.add(tail)
+    K.B(scaleM, 1.3, 1.1, 6.5, 0, 0, -3.2, tail)
+    wings = [-1, 1].map(s => {
+      const wg = new T.Group(); wg.position.set(s * 1.4, 2.4, 1.2); u.group.add(wg)
+      K.B(wingM, 12.5, .14, 5.8, s * 6.0, -.1, -2.5, wg)
+      return { g: wg, s }
+    })
   }
-  const tail = new T.Group(); tail.position.set(0, 1.8, -4.4); u.group.add(tail)
-  K.B(scaleM, 1.3, 1.1, 6.5, 0, 0, -3.2, tail)
-  K.part(unitCone, fireM, .7, 2.4, .7, 0, 0, -7.2, tail).rotation.x = -PI / 2
-  const wings = [-1, 1].map(s => {
-    const wg = new T.Group(); wg.position.set(s * 1.4, 2.4, 1.2); u.group.add(wg)
-    K.B(scaleM, 11, .35, .6, s * 5.5, 0, 0, wg)
-    K.B(wingM, 12.5, .14, 5.8, s * 6.0, -.1, -2.5, wg)
-    return { g: wg, s }
-  })
+  const breathColor = isIce ? 0x4ce8ff : 0xff5a12
   u.update = dt => {
     if (!u.alive) return
-    u.age += dt; u.flash = max(0, u.flash - dt * 5); scaleM.emissiveIntensity = .25 + u.flash * 1.8
-    for (const wg of wings) wg.g.rotation.z = wg.s * (.25 + .55 * sin(w.time * 5.5))
-    tail.rotation.y = sin(w.time * 4.5) * .35
+    u.age += dt; u.flash = max(0, u.flash - dt * 5)
+    if (u.mixer) u.mixer.update(dt)
+    if (u.mats) for (const m of u.mats) if (m.emissive) m.emissiveIntensity = u.flash * 1.6
+    if (scaleM) scaleM.emissiveIntensity = .25 + u.flash * 1.8
+    if (wings) for (const wg of wings) wg.g.rotation.z = wg.s * (.25 + .55 * sin(w.time * 5.5))
+    if (tail) tail.rotation.y = sin(w.time * 4.5) * .35
     if (w.dormant) return
-    u.angle += dt * .52
+    u.angle += dt * .44
     const gx = u.center.x + cos(u.angle) * u.orbitR, gz = u.center.z + sin(u.angle) * u.orbitR
-    const gy = w.floor + u.alt + sin(w.time * 1.6) * 6
+    const gy = w.floor + u.alt + sin(w.time * 1.4 + phase) * 7
     const d = new V(gx - u.pos.x, gy - u.pos.y, gz - u.pos.z), l = d.length()
     if (l > .5) u.pos.addScaledVector(d.multiplyScalar(1 / l), min(l, 26 * dt))
     const tgt = w.chest()
-    u.yaw = turn(u.yaw, aimFlat(u.pos, tgt), dt * 3.5)
+    u.yaw = turn(u.yaw, aimFlat(u.pos, tgt), dt * 3.2)
     u.group.position.copy(u.pos); u.group.rotation.y = u.yaw
     u.rest -= dt
-    if (u.rest <= 0 && u.pos.distanceTo(tgt) < 135) {
-      u.rest = rnd(1.5, 2.5)
-      const mouth = u.pos.clone().add(new V(sin(u.yaw) * 8.5, 3.0, cos(u.yaw) * 8.5))
+    if (u.rest <= 0 && u.pos.distanceTo(tgt) < 165) {
+      u.rest = rnd(1.8, 2.8)
+      const mouth = u.pos.clone().add(new V(sin(u.yaw) * 7.5, 2.6, cos(u.yaw) * 7.5))
       const dir = tgt.clone().sub(mouth).normalize()
-      w.fireBolt(mouth, dir, { speed: 52, dmg: 0, owner: u, color: 0xff5a12, shell: true, life: 3.2, blast: { r: 7, dmg: 46, player: 22 } })
-      w.hooks.fx?.flash(mouth, 0xff7a22, 4.2, .16); w.hooks.sound?.impact?.(true)
+      w.fireBolt(mouth, dir, { speed: 50, dmg: 0, owner: u, color: breathColor, shell: true, life: 3.4, blast: { r: 6.5, dmg: 38, player: 18 } })
+      w.hooks.fx?.flash(mouth, breathColor, 4.0, .16); w.hooks.sound?.impact?.(true)
     }
   }
   u.onDeath = () => {
-    w.explode(u.pos.clone().add(new V(0, 2, 0)), 18, 95, { source: 'dragon', player: 20 })
-    w.say('Doomfire Dragon slain!', 2.6)
+    w.explode(u.pos.clone().add(new V(0, 2, 0)), 18, 95, { source: 'dragon', player: 16 })
+    w.say(label + ' slain!', 2.4)
     u.group.visible = false
   }
   return u
 }
 
-// ---- Mission 13 FINAL BOSS: VICTOR VON DOOM (200 HP, All Iconic Powers!) ---------------
-export function victorVonDoom(w, x, z, { center, onPhase = null, onSummon = null } = {}) {
-  // Exact 200 HP pool with high Mystic Armor + Aura of Haazareth Force Field so defeating him is genuinely tough!
+// ---- FINAL BOSS: VICTOR VON DOOM (100 HP, All Iconic Powers, City Battle Ready!) -------
+export function victorVonDoom(w, x, z, { center, roam = 165, hp = 100, onPhase = null, onSummon = null } = {}) {
   const u = base(w, 'doom', {
-    w, hp: 200, maxHp: 200, radius: 1.9, height: 3.4, blocks: false, targetable: true, boss: true,
-    name: 'VICTOR VON DOOM', center: center.clone(), phase: 1, act: 'stalk', actT: 2.2,
+    w, hp, maxHp: hp, radius: 1.9, height: 3.4, blocks: false, targetable: true, boss: true,
+    name: 'VICTOR VON DOOM', center: center.clone(), roam, phase: 1, act: 'stalk', actT: 2.4,
     shieldOn: false, shieldT: 0, fireT: 0, beamTarget: new V(), stunT: 0, hovered: 0, onPhase, onSummon,
     doomBones: {}, doomRest: {},
     bossLabel() { return 'VICTOR VON DOOM  —  ' + Math.max(0, Math.ceil(this.hp)) + ' / ' + this.maxHp + ' HP' }
@@ -558,14 +573,13 @@ export function victorVonDoom(w, x, z, { center, onPhase = null, onSummon = null
   const beamM = new T.MeshBasicMaterial({ color: 0x4cff84, transparent: true, opacity: .88, toneMapped: false, depthWrite: false })
   const beamMesh = new T.Mesh(unitBox, beamM); beamMesh.visible = false; w.root.add(beamMesh); u.beamMesh = beamMesh
 
-  // High Mystic Titanium Armor makes 200 HP feel like a true final boss!
-  // Normal: 0.14x, Mystic Force Field: 0.03x (almost impenetrable!), Staggered/Exposed: 0.42x!
+  // Balanced Mystic Titanium Armor tuned for 100 HP (challenging yet fair and fun to beat!)
   u.armor = () => {
     if (u.shieldOn) {
-      if (w.time - (u.shNote || -9) > 3) { u.shNote = w.time; w.say('Doom\'s Mystic Force Field absorbs the strike!', 1.8) }
-      return 0.03
+      if (w.time - (u.shNote || -9) > 3.5) { u.shNote = w.time; w.say('Doom\'s Mystic Shield reduces damage!', 1.6) }
+      return 0.16
     }
-    return u.stunT > 0 ? 0.42 : 0.14
+    return u.stunT > 0 ? 1.0 : 0.45
   }
 
   u.onHit = () => {
@@ -700,9 +714,9 @@ export function victorVonDoom(w, x, z, { center, onPhase = null, onSummon = null
       if (u.actT <= 0) { u.act = 'stalk'; u.actT = 3.0 }
     }
 
-    // Keep inside arena bounds
-    u.pos.x = clamp(u.pos.x, u.center.x - 82, u.center.x + 82)
-    u.pos.z = clamp(u.pos.z, u.center.z - 82, u.center.z + 82)
+    // Keep inside arena/city battle zone
+    u.pos.x = clamp(u.pos.x, u.center.x - u.roam, u.center.x + u.roam)
+    u.pos.z = clamp(u.pos.z, u.center.z - u.roam, u.center.z + u.roam)
     u.group.position.copy(u.pos); u.group.rotation.y = u.yaw
   }
 

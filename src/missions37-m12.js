@@ -1,17 +1,17 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
+import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
-// Mission 12 / Space Tether
-// Futuristic canyon complex anchored to an orbital solar-energy tether spire.
-// Multi-layered dismantling: destroy 4 outer energy collectors -> 4 control centers ->
-// race the countdown to sever all 5 elevated tether couplings along the vertical spire!
+// Mission 11 / Secret Lab Tether (Space Tether)
+// Built around the real 3D Secret Lab Compound (geodesic dome, main lab, radar dishes, tunnels).
 export const tether12={
  id:'space-tether',
- title:'Space Tether',
- location:'Helios Canyon  /  Orbital Tether Spire',
- introSeconds:6.2,
+ title:'Secret Lab Tether',
+ location:'Secret Lab Compound  /  Orbital Spire',
+ assets:['lab'],
+ introSeconds:3.0,
  origin:[9400,0,12600],
  briefing:'A massive orbital tether is harvesting solar power to arm the final citadel. Dismantle it layer by layer: destroy the 4 energy collectors, demolish the 4 control centers, then ascend the tether spire to sever all 5 main couplings before the countdown runs out!',
  outro:'The orbital tether has collapsed into the canyon. Victor Von Doom\'s energy supply is cut — prepare for the final showdown!',
@@ -38,9 +38,9 @@ export const tether12={
   w.bounds={x0:ox-280,x1:ox+280,z0:oz-280,z1:oz+280}
 
   K.ground(w,640,640,ox,oz)
-  K.canyonWall(w,...P(-230,-240),...P(-230,240),{h:46,th:28})
-  K.canyonWall(w,...P(230,-240),...P(230,240),{h:46,th:28})
-  K.road(w,...P(0,220),...P(0,-200),12)
+  buildCompound(w,'lab',{scale:1.95,hideGround:true})
+  K.canyonWall(w,...P(-240,-240),...P(-240,240),{h:46,th:28})
+  K.canyonWall(w,...P(240,-240),...P(240,240),{h:46,th:28})
 
   // Towering Orbital Tether Spire at center (0, 0) reaching 165m high!
   const spireG=new T.Group();w.root.add(spireG)
@@ -49,13 +49,12 @@ export const tether12={
   K.C(beamM,2.2,170,ox,w.floor+85,oz,spireG)
   w.addSolid(ox-6,w.floor,oz-6,ox+6,w.floor+165,oz+6,{walk:true,mesh:spireG})
 
-  // Stage 1: Four elevated energy collectors around the canyon floor
+  // Stage 1: Four energy collectors positioned around the Secret Lab perimeter
   for(const [name,x,z] of [
    ['Collector Alpha',-115,95],['Collector Beta',115,95],
    ['Collector Gamma',-115,-95],['Collector Delta',115,-95]
   ]){
-   S.collectors.push(K2.reactor(w,ox+x,10,oz+z,{name,hp:200,color:0xffb83c,radius:4.4,height:9}))
-   K.block(w,...P(x,z),12,12,10)
+   S.collectors.push(K2.reactor(w,ox+x,0,oz+z,{name,hp:200,color:0xffb83c,radius:4.4,height:9}))
    K.turret(w,ox+x+(x<0?20:-20),0,oz+z,{name:'Spire AA',hp:140,range:165,aa:true,dmg:7})
   }
 

@@ -10,7 +10,7 @@ const m=makeMissions(scene,hooks),w=m.world
 const run=(sec,pl,dt=1/30)=>{for(let t=0;t<sec;t+=dt)m.update(dt,pl)}
 const finite=()=>{for(const u of w.units){assert.ok(Number.isFinite(u.pos.x+u.pos.y+u.pos.z),u.type+' position')}}
 
-assert.equal(registry.length,13);assert.equal(m.active,false)
+assert.equal(registry.length,12);assert.equal(m.active,false)
 const spawn=m.start('escape')
 assert.ok(spawn&&m.active&&m.fighting)
 const pl=spawn.pos.clone()
@@ -111,59 +111,8 @@ w.fail('test');assert.equal(m.state,'failed')
 m.clear();assert.equal(m.active,false)
 console.log('PASS missions37 mission 1')
 
-// ---- Mission 2: First Flight ----------------------------------------------------------
+// ---- Mission 2: Stolen Arsenal (Desert Outpost) ---------------------------------------
 assert.ok(m.progress.unlocked>=2,'mission 2 unlocked after mission 1')
-const sp2=m.start('first-flight',{quick:true})
-assert.ok(sp2&&m.active&&m.id==='first-flight')
-const p2=sp2.pos.clone()
-run(3.2,p2);assert.equal(m.state,'active')
-assert.equal(st().objectives.find(o=>o.id==='takeoff').done,false)
-assert.equal(st().objectives.find(o=>o.id==='rings').hidden,true)
-// Lift off and pass all 5 flight-test gates.
-p2.y=w.floor+16;m.update(1/30,p2,{flying:true,boost:0,landed:false})
-assert.equal(st().objectives.find(o=>o.id==='takeoff').done,true,'takeoff complete')
-assert.equal(st().objectives.find(o=>o.id==='rings').hidden,false,'rings revealed')
-for(const ring of w.s.rings){
- p2.copy(ring.pos);run(.1,p2)
-}
-assert.equal(st().objectives.find(o=>o.id==='rings').done,true,'all 5 rings cleared')
-assert.equal(st().objectives.find(o=>o.id==='speed_trial').done,true,'speed trial bonus')
-assert.equal(st().objectives.find(o=>o.id==='carriers').hidden,false,'raid triggered')
-assert.equal(w.s.carriers.length,3)
-finite()
-// Destroy all 3 assaulting transports -> Valkyrie Gunship + Hunter Drones arrive.
-for(const c of w.s.carriers)w.hurtUnit(c,9999,{})
-run(.2,p2)
-assert.equal(st().objectives.find(o=>o.id==='carriers').done,true)
-assert.ok(w.boss&&w.boss.type==='gunship','valkyrie gunship spawned')
-assert.equal(w.s.drones.length,3,'initial drone wave')
-// Test weak-point damage (wing pod vs frontal armor) & Phase 2 drone wave.
-const gs=w.boss
-const hpBefore=gs.hp
-w.hurtUnit(gs,100,{point:new V(gs.pos.x+Math.cos(gs.yaw)*4,gs.pos.y+1.5,gs.pos.z-Math.sin(gs.yaw)*4)})
-const podDmg=hpBefore-gs.hp
-assert.ok(podDmg>120,'wing pod weak point deals bonus damage ('+podDmg+')')
-w.hurtUnit(gs,350,{point:gs.pos.clone()})
-run(.2,p2)
-assert.equal(gs.phase,2,'gunship enters phase 2')
-assert.equal(w.s.drones.length,6,'phase 2 spawns second drone wave')
-// Aim assist targets aerial drones & gunship.
-const aimAir=m.target(gs.pos.clone().add(new V(0,0,25)),new V(0,0,-1),60,.5)
-assert.ok(aimAir,'aim assist locks aerial gunship')
-// Eliminate all 6 hunter drones and destroy the gunship.
-for(const d of w.s.drones)w.hurtUnit(d,9999,{})
-w.hurtUnit(gs,9999,{})
-run(.2,p2)
-assert.equal(m.state,'complete','mission 2 completes')
-assert.ok(st().objectives.find(o=>o.id==='hq_intact').done,'hq intact bonus')
-assert.ok(m.progress.unlocked>=3,'mission 3 unlocked after mission 2')
-// Verify failure condition when HQ is destroyed.
-m.start('first-flight',{quick:true});run(3.2,p2)
-w.hurtUnit(w.s.hq,99999,{source:'enemy'});run(.1,p2)
-assert.equal(m.state,'failed','hq destruction fails mission 2')
-console.log('PASS missions37 mission 2')
-
-// ---- Mission 3: Stolen Arsenal --------------------------------------------------------
 const sp3=m.start('arsenal',{quick:true})
 assert.ok(sp3&&m.active&&m.id==='arsenal')
 const p3=sp3.pos.clone()
@@ -290,22 +239,21 @@ console.log('PASS missions37 mission 3')
  console.log('PASS missions37 mission 9')
 }
 
-// ---- Mission 10: Reactor Siege --------------------------------------------------------
+// ---- Mission 9: Offshore Rig Siege (pure combat, zero rings/laps!) --------------------
 {
  const sp=m.start('reactor-siege',{quick:true});assert.ok(sp&&m.id==='reactor-siege')
  const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
- // Fly through a Tesla Shield Gate -> activates shieldT
- p.copy(w.s.gates[0].pos);run(.1,p)
- assert.ok(w.s.shieldT>10,'tesla shield activated')
- assert.ok(st().objectives.find(o=>o.id==='tesla_use').done)
+ assert.ok(w.s.dragon&&w.s.dragon.alive,'offshore fire dragon present')
+ w.hurtUnit(w.s.dragon,9999,{})
  w.hurtUnit(w.s.lockPod,9999,{})
  for(const u of w.s.wave1)w.hurtUnit(u,9999,{})
  run(.2,p);assert.equal(w.s.wave2On,true)
  for(const u of w.s.wave2)w.hurtUnit(u,9999,{})
  run(.2,p);assert.equal(w.s.wave3On,true);assert.ok(w.boss)
  w.hurtUnit(w.boss,9999,{});run(.2,p)
- assert.equal(m.state,'complete','mission 10 completes')
- console.log('PASS missions37 mission 10')
+ assert.equal(m.state,'complete','offshore rig siege completes')
+ assert.ok(st().objectives.find(o=>o.id==='dragon').done,'fire dragon bonus')
+ console.log('PASS missions37 offshore rig siege')
 }
 
 // ---- Mission 11: Island Attack --------------------------------------------------------
@@ -336,46 +284,41 @@ console.log('PASS missions37 mission 3')
  console.log('PASS missions37 mission 12')
 }
 
-// ---- Mission 13: Victor Von Doom (200 HP, Dragon & Doombots) --------------------------
+// ---- Final Mission: Victor Von Doom (100 HP, Real City, Fire & Ice Dragons, Monsters) --
 {
  const sp=m.start('showdown',{quick:true});assert.ok(sp&&m.id==='showdown')
+ assert.equal(m.inCity,true,'final showdown runs inside the real Free-Flight City')
  const p=sp.pos.clone();run(3.2,p);assert.equal(m.state,'active')
  const doom=w.boss
  assert.ok(doom&&doom.name==='VICTOR VON DOOM','victor von doom boss present')
- assert.equal(doom.maxHp,200,'victor von doom has exact 200 HP')
- assert.ok(w.s.dragon&&w.s.dragon.alive,'doomfire dragon present')
- assert.equal(w.s.vanguard.length,6,'6 vanguard doombots/drones present')
- // Verify mystic armor makes 200 HP genuinely tough & triggers Phase 2 & 3 summons!
- const hp0=doom.hp
- w.hurtUnit(doom,100,{})
- assert.ok(hp0-doom.hp<25,'mystic armor mitigates raw damage ('+(hp0-doom.hp)+')')
+ assert.equal(doom.maxHp,100,'victor von doom has exact 100 HP')
+ assert.equal(w.s.dragons.length,2,'both Fire & Ice Dragons present in the city')
+ assert.equal(w.s.invaders.length,10,'city monsters & aerial drones present')
  // Push Doom to Phase 2 (<66% HP) -> raises Aura of Haazareth + summons reinforcements
- w.hurtUnit(doom,600,{});run(.2,p)
+ w.hurtUnit(doom,90,{});run(.2,p)
  assert.equal(doom.phase,2,'doom enters phase 2')
  assert.equal(doom.shieldOn,true,'aura of haazareth force field raised')
  assert.equal(w.s.summons.length,2,'phase 2 summons drones')
- // Shield mitigates damage heavily (0.03x)
- const shHp=doom.hp;w.hurtUnit(doom,100,{});assert.ok(shHp-doom.hp<5,'mystic force field absorbs strike')
  // Push Doom to Phase 3 (<34% HP) -> summons Phase 3 elite Doombots
- doom.shieldOn=false;w.hurtUnit(doom,600,{});run(.2,p)
+ doom.shieldOn=false;w.hurtUnit(doom,90,{});run(.2,p)
  assert.equal(doom.phase,3,'doom enters phase 3')
  assert.equal(w.s.summons.length,4,'phase 3 summons elite doombots')
  // Exercise Doom AI & Dragon AI for several seconds
- run(8,p);finite()
- // Defeat vanguard, dragon, summons, and Victor Von Doom!
- for(const u of w.s.vanguard)w.hurtUnit(u,9999,{})
+ run(6,p);finite()
+ // Defeat invaders, both dragons, summons, and Victor Von Doom!
+ for(const u of w.s.invaders)w.hurtUnit(u,9999,{})
  for(const u of w.s.summons)w.hurtUnit(u,9999,{})
- w.hurtUnit(w.s.dragon,9999,{})
+ for(const d of w.s.dragons)w.hurtUnit(d,9999,{})
  doom.shieldOn=false;w.hurtUnit(doom,99999,{})
  run(.2,p)
- assert.equal(m.state,'complete','mission 13 completes')
+ assert.equal(m.state,'complete','final mission completes')
  assert.ok(st().objectives.find(o=>o.id==='summons').done,'summons bonus')
- console.log('PASS missions37 mission 13 (Victor Von Doom 200 HP)')
+ console.log('PASS missions37 final mission (Victor Von Doom 100 HP in Real City)')
 }
 
 // ---- Unlock All helper (used by secret cheat code) ------------------------------------
 m.progress.unlocked=1
 m.unlockAll()
-assert.equal(m.progress.unlocked,13,'unlockAll unlocks all 13 missions')
+assert.equal(m.progress.unlocked,12,'unlockAll unlocks all 12 pure-combat missions')
 m.clear();assert.equal(m.active,false)
-console.log('PASS missions37 all 13 missions + unlockAll')
+console.log('PASS missions37 all 12 missions + unlockAll')

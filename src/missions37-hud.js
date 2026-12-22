@@ -18,10 +18,11 @@ export function missionHud(camera){
  const q=s=>root.querySelector(s)
  const intro=q('.ms-intro'),panel=q('.ms-panel'),prompt=q('.ms-prompt'),alertEl=q('.ms-alert'),boss=q('.ms-boss')
  const result=q('.ms-result'),select=q('.ms-select'),mainList=q('.ms-main'),sideList=q('.ms-side')
- const marks=Array.from({length:8},()=>{
+ const marks=Array.from({length:3},()=>{
   const m=document.createElement('div');m.className='ms-mark';m.hidden=true
   m.innerHTML='<i></i><span></span>';root.appendChild(m);return m
  })
+ panel.firstElementChild.onclick=()=>{panel.dataset.min=panel.dataset.min==='1'?'0':'1'}
  const text=(el,v)=>{if(el.textContent!==v)el.textContent=v}
  const p=new Vector3()
  let rows=new Map(),introTimer=0,bossLast=''
@@ -48,7 +49,7 @@ export function missionHud(camera){
  function paint(state){
   // state: {phaseLabel,time,objectives,prompt,alert,boss,marks,eye}
   panel.hidden=false
-  text(panel.firstElementChild.children[0],'OBJECTIVES  /  '+state.phaseLabel)
+  text(panel.firstElementChild.children[0],state.phaseLabel||'OBJECTIVES')
   const t=Math.floor(state.time);text(panel.firstElementChild.children[1],Math.floor(t/60)+':'+String(t%60).padStart(2,'0'))
   for(const o of state.objectives)row(o.kind==='main'?mainList:sideList,o)
   sideList.hidden=!state.objectives.some(o=>o.kind!=='main'&&!o.hidden)
@@ -63,7 +64,7 @@ export function missionHud(camera){
   }else boss.hidden=true
   if(!intro.hidden){
    introTimer+=state.dt
-   if(introTimer>state.introSeconds){intro.hidden=true}
+   if(introTimer>Math.min(2.6,state.introSeconds)){intro.hidden=true}
   }
   // Project waypoints. Off-screen ones clamp to the edge.
   for(let i=0;i<marks.length;i++){

@@ -1,116 +1,91 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
+import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
-// Mission 10 / Reactor Siege
-// Coastal nuclear facility under multi-wave siege with a hostage held near the central dome.
-// Special mechanic: fly through any of the 3 glowing cyan Tesla Shield Gates to activate a
-// temporary protective energy shield (72% incoming damage reduction for 12s)!
+// Mission 9 / Offshore Oil Rig (Reactor Siege — pure combat, zero rings/laps!)
+// Built around the real 3D Offshore Oil Rig over the ocean with hostage rescue,
+// an animated Fire Dragon, and three escalating siege waves!
 export const rescue10={
  id:'reactor-siege',
- title:'Reactor Siege',
- location:'Blackwater Coastal Reactor  /  Pacific Shelf',
- introSeconds:6.0,
+ title:'Offshore Rig Siege',
+ location:'Offshore Oil Rig  /  Pacific Shelf',
+ assets:['oilrig','fireDragon'],
+ introSeconds:3.0,
  origin:[19000,0,9400],
- briefing:'Hostile forces have seized the Blackwater Coastal Reactor and trapped a VIP hostage inside the lockup pod. Fly through the cyan Tesla Shield Gates for temporary energy shielding, shatter the hostage lockdown generator, and hold the reactor against three assault waves!',
- outro:'The hostage is extracted and all three assault waves are broken. Blackwater Reactor remains stable.',
+ briefing:'Hostile forces have seized the Offshore Oil Rig and locked down a VIP hostage on the platform. Shatter the lockdown generator, slay the Fire Dragon circling the derrick, and repel all three aerial siege waves.',
+ outro:'The hostage is extracted and the offshore rig is clear of hostiles.',
  objectives:[
   {id:'rescue',kind:'main',text:'Destroy the hostage lockdown generator'},
   {id:'wave1',kind:'main',text:'Repel Wave 1: Aerial gunship & drones',max:5},
   {id:'wave2',kind:'main',text:'Repel Wave 2: Battlesuits & armored APCs',max:5,hidden:true},
   {id:'wave3',kind:'main',text:'Defeat the Siege Command Gunship',hidden:true},
-  {id:'tesla_use',kind:'side',text:'Activate a Tesla Energy Shield gate in flight'},
-  {id:'plant_hp',kind:'side',text:'Keep Coastal Reactor above 70% integrity'}
+  {id:'dragon',kind:'side',text:'Slay the Offshore Fire Dragon'},
+  {id:'plant_hp',kind:'side',text:'Keep Offshore Rig above 70% integrity'}
  ],
  statRows:w=>[
-  ['Reactor integrity',Math.max(0,Math.round(100*w.s.plant.hp/w.s.plant.maxHp))+'%'],
-  ['Tesla shields used',String(w.s.shieldUses)],
+  ['Rig integrity',Math.max(0,Math.round(100*w.s.plant.hp/w.s.plant.maxHp))+'%'],
   ['Waves cleared',String(w.s.waveCleared)+' / 3']
  ],
- bossHint:(w,b)=>'Fly through cyan Tesla Shield Gates to soak the gunship\'s heavy missile barrages!',
+ bossHint:(w,b)=>'Stay airborne above the oil rig decks and punish the gunship\'s wing pods!',
 
  build(w){
   const [ox,oz]=[w.origin.x,w.origin.z]
   const P=(x,z)=>[ox+x,oz+z]
   const S={
-   plant:null,lockPod:null,gates:[],wave1:[],wave2:[],boss:null,
-   wave2On:false,wave3On:false,waveCleared:0,shieldT:0,shieldUses:0,promptT:0
+   plant:null,lockPod:null,dragon:null,wave1:[],wave2:[],boss:null,
+   wave2On:false,wave3On:false,waveCleared:0,promptT:0
   }
   w.s=S
   w.bounds={x0:ox-280,x1:ox+280,z0:oz-280,z1:oz+280}
 
   K.ground(w,420,420,ox,oz)
-  K2.waterPlane(w,820,820,ox,oz,0x123e5c)
-  K.road(w,...P(0,180),...P(0,-160),12)
-  K.road(w,...P(-160,0),...P(160,0),12)
+  K2.waterPlane(w,860,860,ox,oz,0x123e5c)
+  buildCompound(w,'oilrig',{scale:1.75})
 
-  // Central Coastal Nuclear Plant + surrounding industrial buildings
-  S.plant=K2.nuclearPlant(w,...P(0,0),{name:'Coastal Nuclear Reactor',hp:1600})
-  for(const [x,z,sx,sz,h] of [[-78,-62,20,16,10],[78,-62,20,16,10],[-78,62,18,16,9],[78,62,18,16,9]])K.block(w,...P(x,z),sx,sz,h)
+  // Central Offshore Reactor Core to defend
+  S.plant=K2.nuclearPlant(w,...P(0,0),{name:'Offshore Reactor Core',hp:1600})
+  S.lockPod=K2.reactor(w,ox+42,0,oz+34,{name:'Hostage Lockdown Generator',hp:190,color:0xffaa2a,radius:3.6,height:7.5})
 
-  // Hostage lockdown pod beside the reactor dome
-  S.lockPod=K2.reactor(w,ox+34,0,oz+28,{name:'Hostage Lockdown Generator',hp:190,color:0xffaa2a,radius:3.6,height:7.5})
+  // Real animated Fire Dragon circling the oil rig derrick!
+  S.dragon=K2.dragon(w,ox+68,34,oz-55,{kind:'fire',name:'Offshore Fire Dragon',hp:300,center:new V(ox,w.floor,oz),radius:88,alt:34})
 
-  // Three glowing cyan Tesla Shield Gates orbiting the facility!
-  for(const [x,y,z] of [[-62,24,0],[62,24,0],[0,28,-68]]){
-   S.gates.push(K2.teslaGate(w,ox+x,y,oz+z,{r:11}))
-  }
-
-  // Wave 1: 1 assault gunship + 4 hunter drones targeting the reactor
+  // Wave 1: 1 assault gunship + 4 hunter drones targeting the rig
   S.wave1.push(K.gunship(w,ox-90,34,oz-115,{name:'Siege Gunship 1',hp:360,boss:false,center:new V(ox,w.floor,oz),radius:85,alt:34,targetFn:()=>S.plant}))
   for(let i=0;i<4;i++){
    const a=i*Math.PI/2+.4
    S.wave1.push(K.drone(w,ox+Math.cos(a)*110,24,oz+Math.sin(a)*110,{name:'Siege Drone '+(i+1),hp:95,speed:19,targetFn:()=>S.plant}))
   }
 
-  w.phase='Wave 1  /  Hostage rescue'
+  w.phase='Wave 1'
   return {pos:new V(ox,w.floor,oz+135),yaw:0}
  },
 
  onStart(w){
-  w.prompt='Fly through cyan Tesla Rings for a protective shield  /  Free the hostage & defend the reactor!'
-  w.s.promptT=7
-  w.say('Reactor Siege  /  Tesla Shield Gates online around the facility!',3.2)
+  w.say('Offshore Rig Siege  /  Free the hostage and hold the platform!',2.8)
  },
 
  update(w,dt){
-  const S=w.s,pl=w.player
-  if(S.promptT>0){S.promptT-=dt;if(S.promptT<=0)w.prompt=null}
-  if(!S.plant.alive){w.fail('Blackwater Coastal Reactor suffered a meltdown!');return}
-
-  // Tesla Shield Gate trigger & timer!
-  if(S.shieldT>0){
-   S.shieldT=Math.max(0,S.shieldT-dt)
-   if(S.shieldT===0)w.say('Tesla Energy Shield depleted  /  Pass through a cyan ring to recharge',2.2)
-  }
-  for(const g of S.gates){
-   if(g.cool<=0&&g.pos.distanceTo(pl)<g.r+2.5){
-    g.cool=8
-    S.shieldT=12
-    S.shieldUses++
-    w.hooks.fx?.flash(pl.clone().add(new V(0,1.2,0)),0x3cf0ff,5,.25)
-    w.hooks.sound?.click?.()
-    w.say('TESLA SHIELD ACTIVE (12s)  /  Incoming damage reduced 72%!',2.4)
-    if(!w.obj('tesla_use').done)w.complete('tesla_use')
-   }
-  }
+  const S=w.s
+  if(!S.plant.alive){w.fail('The Offshore Rig reactor was destroyed!');return}
 
   if(!S.lockPod.alive&&!w.obj('rescue').done){
    w.complete('rescue')
-   w.say('Hostage pod unlocked  /  VIP safely evacuated by rescue chopper!',3.0)
+   w.say('Hostage rescued!',2.4)
+  }
+  if(S.dragon&&!S.dragon.alive&&!w.obj('dragon').done){
+   w.complete('dragon')
   }
 
-  // Wave 1 tracking
   const w1Down=S.wave1.filter(u=>!u.alive).length
   w.progress('wave1',w1Down)
 
-  // Spawn Wave 2 once Wave 1 is down
   if(w1Down>=S.wave1.length&&!S.wave2On){
    S.wave2On=true;S.waveCleared=1
    w.reveal('wave2')
-   w.phase='Wave 2  /  Heavy assault'
-   w.say('Wave 2 inbound! Enemy Battlesuits & armored APCs converging on the reactor!',3.4)
+   w.phase='Wave 2'
+   w.say('Wave 2 inbound!',2.6)
    const [ox,oz]=[w.origin.x,w.origin.z]
    for(let i=0;i<3;i++)S.wave2.push(K2.battlesuit(w,ox+(i-1)*75,26,oz-120,{name:'Siege Battlesuit '+(i+1),hp:175,speed:21}))
    S.wave2.push(
@@ -124,8 +99,8 @@ export const rescue10={
    if(w2Down>=S.wave2.length&&!S.wave3On){
     S.wave3On=true;S.waveCleared=2
     w.reveal('wave3')
-    w.phase='Wave 3  /  Final barrage'
-    w.say('FINAL WAVE! Siege Command Gunship descending for a missile barrage!',3.5)
+    w.phase='Final Wave'
+    w.say('Siege Command Gunship incoming!',2.8)
     const [ox,oz]=[w.origin.x,w.origin.z]
     const boss=K.gunship(w,ox,42,oz-165,{
      name:'Siege Command Gunship',hp:1180,boss:true,
@@ -144,14 +119,9 @@ export const rescue10={
    w.complete('plant_hp')
   }
 
-  // Waypoints
-  if(S.lockPod.alive)w.mark(new V(S.lockPod.pos.x,w.floor+9,S.lockPod.pos.z),'HOSTAGE POD','main')
-  if(S.boss?.alive)w.mark(S.boss.pos.clone().add(new V(0,4,0)),'COMMAND GUNSHIP','main')
-  for(const u of [...S.wave1,...S.wave2].filter(e=>e.alive).slice(0,3))w.mark(u.pos.clone().add(new V(0,3,0)),'HOSTILE','main')
-  if(S.shieldT<=0){
-   const nearG=S.gates.slice().sort((a,b)=>a.pos.distanceTo(pl)-b.pos.distanceTo(pl))[0]
-   if(nearG)w.mark(nearG.pos.clone(),'TESLA SHIELD','side')
-  }
+  if(S.lockPod.alive)w.mark(new V(S.lockPod.pos.x,w.floor+9,S.lockPod.pos.z),'HOSTAGE','main')
+  if(S.boss?.alive)w.mark(S.boss.pos.clone().add(new V(0,4,0)),'GUNSHIP','main')
+  for(const u of [...S.wave1,...S.wave2].filter(e=>e.alive).slice(0,2))w.mark(u.pos.clone().add(new V(0,3,0)),'HOSTILE','main')
  },
 
  isComplete:w=>w.obj('rescue')?.done&&w.obj('wave1')?.done&&w.obj('wave2')?.done&&w.obj('wave3')?.done

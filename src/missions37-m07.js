@@ -2,17 +2,18 @@ import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
 import * as Monsters from './missions37-monsters.js'
+import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
-// Mission 7 / Arctic Battle
-// Snow-covered nuclear valley under siege. Clear ten AA guns across three staging areas,
-// destroy the 3 reactors shielding the colossal Tatyana energy weapon, stop the weapon
-// before it destroys the nuclear plant, and defeat the armored rival Cobalt Titan!
+// Mission 6 / Arctic Battle
+// Built around the real 3D Snow Bunker Ridge (bunkers, trenches, artillery, snowy spruces)
+// with a real animated 3D Ice Dragon soaring overhead and Cobalt Titan boss!
 export const arctic07={
  id:'arctic-battle',
  title:'Arctic Battle',
- location:'Boreal Nuclear Station  /  Arctic Valley',
- introSeconds:6.0,
+ location:'Snow Bunker Ridge  /  Arctic Valley',
+ assets:['snow','iceDragon'],
+ introSeconds:3.0,
  origin:[9400,0,9400],
  briefing:'Hostile forces have deployed a giant experimental siege cannon aimed at the Boreal Nuclear Plant. Knock out ten AA batteries, shatter the three power reactors feeding the giant weapon, destroy the cannon, and confront the armored rival Cobalt Titan.',
  outro:'The giant energy weapon is scrap and Cobalt Titan has retreated into the blizzard. Boreal Nuclear Station is secure.',
@@ -38,8 +39,9 @@ export const arctic07={
   w.bounds={x0:ox-280,x1:ox+280,z0:oz-290,z1:oz+260}
 
   K2.snowGround(w,680,680,ox,oz)
-  K.road(w,...P(0,220),...P(0,-240),11)
-  K.rocks(w,60,{x0:ox-250,x1:ox+250,z0:oz-250,z1:oz+230},77)
+  buildCompound(w,'snow',{scale:1.9,offsetZ:-35,hideGround:true})
+  // Real animated 3D Ice Dragon guarding the frozen ridge!
+  K2.dragon(w,ox+65,34,oz-70,{kind:'ice',name:'Arctic Ice Dragon',hp:320,center:new V(ox,w.floor,oz-55),radius:95,alt:34})
 
   // Protectable Nuclear Power Plant at south end of valley
   S.plant=K2.nuclearPlant(w,...P(0,155),{name:'Boreal Nuclear Plant',hp:1600})
@@ -53,7 +55,6 @@ export const arctic07={
   aaCoords.forEach(([x,z],i)=>{
    S.aa.push(K.turret(w,ox+x,0,oz+z,{name:'Arctic AA '+(i+1),hp:135,range:165,aa:true,dmg:6}))
   })
-  for(const [x,z] of [[-105,15],[105,15],[0,-115]])K.block(w,...P(x,z),20,14,7)
 
   // Three power reactors feeding the Tatyana giant cannon!
   for(const [name,x,z] of [

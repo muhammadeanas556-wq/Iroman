@@ -1,7 +1,6 @@
 import * as T from 'three'
 import {missionHud} from './missions37-hud.js'
 import {escape01} from './missions37-m01.js'
-import {firstFlight02} from './missions37-m02.js'
 import {arsenal03} from './missions37-m03.js'
 import {factories04} from './missions37-m04.js'
 import {compound05} from './missions37-m05.js'
@@ -13,15 +12,15 @@ import {rescue10} from './missions37-m10.js'
 import {island11} from './missions37-m11.js'
 import {tether12} from './missions37-m12.js'
 import {doom13} from './missions37-m13.js'
-import {loadMissionAssets} from './missions37-assets.js'
+import {loadMissionAssets,hasModel} from './missions37-assets.js'
 const V=T.Vector3
 const {sin,cos,atan2,hypot,min,max,abs,sqrt,random}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
 const UP=new V(0,1,0)
 
-// Add new missions here. Each entry is a self-contained definition; the world,
-// objective tracking, HUD, persistence and transitions are shared.
-export const registry=[escape01,firstFlight02,arsenal03,factories04,compound05,fortress06,arctic07,destroyer08,defense09,rescue10,island11,tether12,doom13]
+// Pure-combat campaign missions (no lap/ring courses). Every mission uses real 3D
+// compound models or the full Free-Flight City.
+export const registry=[escape01,arsenal03,factories04,compound05,fortress06,arctic07,destroyer08,defense09,rescue10,island11,tether12,doom13]
 
 const KEY='aegis.missions37'
 function loadProgress(){
@@ -79,8 +78,21 @@ export function makeMissions(scene,hooks){
  const root=new T.Group();root.name='Missions';root.visible=false;scene.add(root)
  const hud=missionHud(hooks.camera)
  const progress=loadProgress()
+ const CORE_ASSETS=['demon','cyclops','gargoyle','lurker','brute']
  let assetsOk=typeof document==='undefined'
- const ready=loadMissionAssets().then(r=>{assetsOk=true;return r})
+ const ready=loadMissionAssets(CORE_ASSETS).then(r=>{assetsOk=true;return r})
+ function assetsFor(id){
+  const m=registry.find(e=>e.id===id)
+  return [...CORE_ASSETS,...(m?.assets||[])]
+ }
+ function hasAssetsFor(id){
+  if(typeof document==='undefined')return true
+  return assetsFor(id).every(k=>hasModel(k))
+ }
+ function ensureAssets(id){
+  if(typeof document==='undefined')return Promise.resolve()
+  return loadMissionAssets(assetsFor(id))
+ }
  const player=new V(),chestV=new V()
  const w={
   root,hooks,units:[],solids:[],effects:[],rubble:[],marks:[],objectives:[],nextId:1,floor:0,time:0,
@@ -110,7 +122,7 @@ export function makeMissions(scene,hooks){
  w.chest=()=>chestV.set(player.x,player.y+1.1,player.z)
  w.later=(sec,fn)=>timers.push({t:sec,fn})
  w.say=(text,sec=2.4)=>hooks.notify?.(text,sec)
- w.mark=(pos,label,kind)=>{if(w.marks.length<8)w.marks.push({pos,label,kind})}
+ w.mark=(pos,label,kind)=>{if(w.marks.length<3)w.marks.push({pos,label,kind})}
  w.obj=id=>w.objectives.find(o=>o.id===id)
  w.count=(type,dead=true)=>w.units.filter(u=>u.type===type&&u.alive===!dead).length
  w.alive=type=>w.units.filter(u=>u.alive&&(!type||u.type===type))
@@ -124,11 +136,12 @@ export function makeMissions(scene,hooks){
  }
  w.fail=(reason)=>finish(false,reason)
 
- // line of sight against static world only
+ // line of sight against static world + real Free-Flight City buildings when inCity
  w.los=(a,b)=>{
   const d=b.clone().sub(a),l=d.length();if(l<.01)return true
   d.multiplyScalar(1/l)
   for(const s of w.solids){if(s.ground||s.max.y<a.y-.5&&s.max.y<b.y-.5)continue;if(rayBox(a,d,l-.1,s.min,s.max,0))return false}
+  if(def?.inCity&&hooks.cityBlock&&hooks.cityBlock(a,d,l-.1,0))return false
   return true
  }
  w.collide=(pos,r,self,hard=false)=>{
@@ -152,6 +165,13 @@ export function makeMissions(scene,hooks){
    const dx=pos.x-u.pos.x,dz=pos.z-u.pos.z,d=hypot(dx,dz),rr=r+u.radius
    if(d>=rr||d<1e-6)continue
    pushed=true;const k=(rr-d)/d;pos.x+=dx*k;pos.z+=dz*k
+  }
+  if(def?.inCity&&hooks.cityBlock){
+   // Keep ground monsters cleanly outside real Free-Flight City skyscrapers
+   for(const dir of [new V(1,0,0),new V(-1,0,0),new V(0,0,1),new V(0,0,-1)]){
+    const h=hooks.cityBlock(new V(pos.x,pos.y+1.1,pos.z),dir,r+.15,0)
+    if(h&&h.distance<r+.1){pos.x-=dir.x*(r+.12-h.distance);pos.z-=dir.z*(r+.12-h.distance);pushed=true}
+   }
   }
   const b=w.bounds
   pos.x=clamp(pos.x,b.x0,b.x1);pos.z=clamp(pos.z,b.z0,b.z1)
@@ -449,16 +469,18 @@ export function makeMissions(scene,hooks){
   }
   updateBolts(dt)
   if(dust){
-   dust.visible=true
-   for(let i=0;i<DN;i++){
-    const k=dseed[i]
-    dp[i*3]+=(2.2+k*1.5)*dt;dp[i*3+2]+=(.6+k)*dt*.5;dp[i*3+1]+=Math.sin(w.time*.7+i)*dt*.2
-    const rx=dp[i*3]-player.x,rz=dp[i*3+2]-player.z
-    if(rx>48||rx<-48||!rx)dp[i*3]=player.x-48+k*6
-    if(rz>48||rz<-48||!rz)dp[i*3+2]=player.z+(k*96-48)
-    if(dp[i*3+1]<w.floor+.4||dp[i*3+1]>w.floor+18)dp[i*3+1]=w.floor+.6+((i*37)%17)
+   dust.visible=!def?.inCity
+   if(dust.visible){
+    for(let i=0;i<DN;i++){
+     const k=dseed[i]
+     dp[i*3]+=(2.2+k*1.5)*dt;dp[i*3+2]+=(.6+k)*dt*.5;dp[i*3+1]+=Math.sin(w.time*.7+i)*dt*.2
+     const rx=dp[i*3]-player.x,rz=dp[i*3+2]-player.z
+     if(rx>48||rx<-48||!rx)dp[i*3]=player.x-48+k*6
+     if(rz>48||rz<-48||!rz)dp[i*3+2]=player.z+(k*96-48)
+     if(dp[i*3+1]<w.floor+.4||dp[i*3+1]>w.floor+18)dp[i*3+1]=w.floor+.6+((i*37)%17)
+    }
+    dust.geometry.attributes.position.needsUpdate=true
    }
-   dust.geometry.attributes.position.needsUpdate=true
   }
   for(const e of w.effects)e.update(dt,w.time)
   for(const q of puffs){
@@ -498,8 +520,9 @@ export function makeMissions(scene,hooks){
   if(hud?.open)openSelect()
  }
  return {
-  start,update,clear,ray,target,openSelect,unlockAll,progress,ready,
+  start,update,clear,ray,target,openSelect,unlockAll,progress,ready,ensureAssets,hasAssetsFor,
   get assetsReady(){return assetsOk},
+  get inCity(){return !!def?.inCity},
   damage:(p,r,d,contact,sustained)=>strike(p,r,d,contact,sustained),
   get active(){return state!=='idle'},
   get fighting(){return state==='intro'||state==='active'},

@@ -1,17 +1,18 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
+import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
-// Mission 11 / Island Attack
-// Fortified tropical island installation housing a colossal coastal cannon.
-// Destroy the 4 power coupling stations, shoot down enemy interceptors, and confront
-// Commander Vane — baiting his heavy energy blasts near the cannon shreds its armor!
+// Mission 10 / Island Attack
+// Fortified island air/naval base built with real 3D Military Airfield structures,
+// 4 power couplings, enemy interceptors, central giant cannon, and Commander Vane!
 export const island11={
  id:'island-attack',
  title:'Island Attack',
- location:'Obsidian Atoll  /  Island Fortress',
- introSeconds:6.0,
+ location:'Obsidian Atoll  /  Island Airbase',
+ assets:['airfield'],
+ introSeconds:3.0,
  origin:[6200,0,12600],
  briefing:'A fortified island base has built a giant long-range cannon aimed at coastal cities. Knock out all four power coupling stations, clear the interceptor squadron, and defeat Commander Vane — lure his heavy blasts into the cannon to shatter it fast!',
  outro:'The island cannon is a smoking crater and Commander Vane has been defeated. Only the orbital tether remains.',
@@ -36,10 +37,10 @@ export const island11={
   w.s=S
   w.bounds={x0:ox-310,x1:ox+310,z0:oz-310,z1:oz+310}
 
-  // Island terrain ringed by open sea
+  // Real 3D Military Airfield island fortress ringed by open sea
   K.ground(w,420,420,ox,oz)
   K2.waterPlane(w,860,860,ox,oz,0x104c6e)
-  K.rocks(w,65,{x0:ox-190,x1:ox+190,z0:oz-190,z1:oz+190},111)
+  buildCompound(w,'airfield',{scale:1.7})
 
   // Four island bases with power coupling stations + defensive AA turrets
   const bases=[
@@ -49,7 +50,6 @@ export const island11={
    ['SE Power Coupling',125,125]
   ]
   bases.forEach(([name,x,z],i)=>{
-   K.block(w,...P(x+(x<0?-22:22),z),18,16,8)
    const c=K2.reactor(w,ox+x,0,oz+z,{name,hp:220,color:0x4ce8ff,radius:4.2,height:9})
    S.couplings.push(c)
    K.turret(w,ox+x+(x<0?24:-24),0,oz+z,{name:'Island AA '+(i+1),hp:140,range:165,aa:true,dmg:7})

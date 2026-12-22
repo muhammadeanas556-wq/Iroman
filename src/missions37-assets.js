@@ -2,29 +2,42 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import {clone} from 'three/examples/jsm/utils/SkeletonUtils.js'
-// Loads the supplied monster and prison models once. In Node (tests) nothing is
-// loaded and `ready` resolves at once; missions then use procedural fallbacks.
+// On-demand asset loader for mission monsters, dragons, bosses and 3D compounds.
+// Loading only the assets required by the active mission keeps startup instant
+// and GPU memory low on both mobile phones and laptops.
 export const models={}
-let promise=null
-export function loadMissionAssets(){
- if(promise)return promise
- if(typeof document==='undefined')return promise=Promise.resolve(models)
- promise=(async()=>{
-  const urls=(await import('./assets37-urls.js')).default
-  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  await Promise.all(Object.entries(urls).map(async([k,u])=>{
-   try{
-    const g=await loader.loadAsync(u)
-    g.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=!o.isSkinnedMesh}})
-    models[k]=g
-   }catch(e){console.warn('mission asset failed',k,e)}
-  }))
-  return models
+const pending=new Map()
+let urlMap=null,loader=null
+const CORE=['demon','cyclops','gargoyle','lurker','brute']
+
+async function getUrls(){
+ if(!urlMap)urlMap=(await import('./assets37-urls.js')).default
+ if(!loader)loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+ return urlMap
+}
+export function loadOne(k){
+ if(typeof document==='undefined'||models[k])return Promise.resolve(models[k]||null)
+ if(pending.has(k))return pending.get(k)
+ const p=(async()=>{
+  try{
+   const urls=await getUrls()
+   const u=urls[k];if(!u)return null
+   const g=await loader.loadAsync(u)
+   g.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=!o.isSkinnedMesh}})
+   models[k]=g
+   return g
+  }catch(e){console.warn('mission asset failed',k,e);return null}
  })()
- return promise
+ pending.set(k,p)
+ return p
+}
+export function loadMissionAssets(keys=CORE){
+ if(typeof document==='undefined')return Promise.resolve(models)
+ const list=[...new Set([...CORE,...(keys||[])])]
+ return Promise.all(list.map(loadOne)).then(()=>models)
 }
 export const hasModel=k=>!!models[k]
-// A skinned clone with its own materials, so hit flashes stay per monster.
+// A skinned clone with its own materials, so hit flashes stay per unit.
 export function instance(k){
  const src=models[k];if(!src)return null
  const scene=clone(src.scene),mats=[]

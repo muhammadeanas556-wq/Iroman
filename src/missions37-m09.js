@@ -1,17 +1,17 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
+import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
-// Mission 9 / On Defense
-// Returning rival boss Cobalt Titan attacks HQ in the urban core, supported by aerial squads.
-// Special mechanic: Cobalt Titan periodically retreats to one of 4 protected city power stations
-// to recharge his armor — track and pressure him without destroying the city's power grid!
+// Mission 8 / On Defense
+// Built around the real 3D Urban War Block (apartments, ruined buildings, burned buses & cars, barricades).
 export const defense09={
  id:'on-defense',
  title:'On Defense',
- location:'Metro Spire District  /  City Grid',
- introSeconds:5.8,
+ location:'Urban War Zone  /  City Grid',
+ assets:['urban'],
+ introSeconds:3.0,
  origin:[15800,0,9400],
  briefing:'Cobalt Titan has returned to strike Metro Spire HQ with an aerial strike wing. Track him across the skyline, interrupt his recharge runs at the four city power stations, and keep the power grid intact.',
  outro:'Cobalt Titan is down for good and the city power grid stayed online. Metro Spire HQ stands unbroken.',
@@ -36,15 +36,8 @@ export const defense09={
   w.bounds={x0:ox-260,x1:ox+260,z0:oz-260,z1:oz+260}
 
   K.cityGround(w,620,620,ox,oz)
-  K.road(w,...P(-220,0),...P(220,0),14)
-  K.road(w,...P(0,-220),...P(0,220),14)
-  S.hq=K.hqStructure(w,...P(0,0),{name:'Metro Spire HQ',hp:1400,sx:26,sz:26,h:52})
-
-  // City skyscrapers framing aerial dogfight corridors
-  for(const [x,z,sx,sz,h] of [
-   [-110,-95,22,22,42],[110,-95,22,22,46],[-110,95,22,22,38],[110,95,22,22,44],
-   [-155,0,20,28,34],[155,0,20,28,36],[0,-155,28,20,40],[0,155,28,20,35]
-  ])K.skyline(w,...P(x,z),sx,sz,h)
+  buildCompound(w,'urban',{scale:1.95})
+  S.hq=K.hqStructure(w,...P(0,0),{name:'Metro Spire HQ',hp:1400,sx:22,sz:22,h:44})
 
   // Four protected city power stations that Cobalt Titan tries to recharge at!
   for(const [name,x,z] of [

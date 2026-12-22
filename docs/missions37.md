@@ -16,23 +16,22 @@ Hooks into the game (all in `src/main.js`): ray/collision (`trace`), aim assist 
 damage (`breakAt`), hurt gating (`externalFight`), restart (`reset`), exit (`menu`), and the frame update.
 The ±895 m world clamp is skipped while a mission is active.
 
-Test: `node test/missions37.mjs` plays all 13 missions through their logic without a browser.
+Test: `node test/missions37.mjs` plays all 12 pure-combat missions through their logic without a browser.
 
-## Registered missions
+## Registered missions (No lap/ring courses — 100% pure combat with real 3D environments)
 
-1. **Escape** (`src/missions37-m01.js`) — desert prison breakout, monster garrison, APCs, 3 weapons depots, radio tower bonus, Warlord Tank boss, and north-gate escape.
-2. **First Flight** (`src/missions37-m02.js`) — flight-calibration gate course over Aegis Spire HQ, sudden transport assault with HQ defense, hunter drones threatening civilian vehicles, and the multi-phase Valkyrie Gunship boss.
-3. **Stolen Arsenal** (`src/missions37-m03.js`) — Redrock Canyon multi-stage raid across 7 weapons caches, 6 AA batteries, evacuating weapons convoys, allied Viper fighter escorts, Syndicate assault gunships, and the Canyon Command Gunship boss.
-4. **Syndicate Factories** (`src/missions37-m04.js`) — alpine valley with 4 weapons factories, strategic perimeter-clearing order, and civilian worker protection.
-5. **Fortress Compound** (`src/missions37-m05.js`) — fortified hillside mansion, 10 perimeter defenses, 3 countdown missile silos, enemy battlesuits, and weapons reactor core.
-6. **Flying Fortress** (`src/missions37-m06.js`) — high-altitude aerial pursuit of a moving airborne fortress with 6 exterior weak points advancing on a valley town.
-7. **Arctic Battle** (`src/missions37-m07.js`) — snow-covered nuclear valley, 10 AA batteries, 3 power reactors shielding the Tatyana siege weapon, and rival boss Cobalt Titan.
-8. **Lost Destroyer** (`src/missions37-m08.js`) — frozen Arctic sea, 4 energy-field jammer generators, protectable Allied Destroyer, and experimental Leviathan Submarine boss.
-9. **On Defense** (`src/missions37-m09.js`) — urban HQ defense against returning boss Cobalt Titan recharging at 4 protected city power stations.
-10. **Reactor Siege** (`src/missions37-m10.js`) — coastal nuclear plant multi-wave siege with hostage rescue and cyan Tesla Shield Gates.
-11. **Island Attack** (`src/missions37-m11.js`) — coastal island fortress, 4 power couplings, hostile interceptors, central giant cannon, and Commander Vane boss.
-12. **Space Tether** (`src/missions37-m12.js`) — multi-layered dismantling of an orbital canyon tether spire against a final countdown.
-13. **Victor Von Doom** (`src/missions37-m13.js`) — final obsidian citadel showdown against Victor Von Doom (200 HP, mystic armor, Aura of Haazareth, Fusion Beam, teleportation, shock nova, eldritch salvo) alongside the fire-breathing Doomfire Dragon and Doombot drone legion.
+1. **Escape** (`src/missions37-m01.js`, `prison-compound.glb`) — Prison camp breakout, monsters, APCs, weapons depots, Warlord Tank boss.
+2. **Stolen Arsenal** (`src/missions37-m03.js`, `desert-outpost.glb`) — Desert Outpost raid across 7 caches, AA batteries, convoys, allied Viper jets, Command Gunship.
+3. **Army Base Raid** (`src/missions37-m04.js`, `army-base.glb`) — Army Base Compound assault with 4 command facilities and civilian worker protection.
+4. **Jungle Stronghold** (`src/missions37-m05.js`, `jungle-camp.glb`) — Jungle River Camp with 10 perimeter defenses, 3 countdown missile silos, battlesuits, and weapons reactor.
+5. **Airfield Fortress** (`src/missions37-m06.js`, `airfield.glb` + `fire-dragon.glb`) — Military Airfield aerial pursuit of the moving Flying Fortress and Fire Dragon.
+6. **Arctic Battle** (`src/missions37-m07.js`, `snow-ridge.glb` + `ice-dragon.glb`) — Snow Bunker Ridge, animated Ice Dragon, 3 reactors shielding the Tatyana siege weapon, and Cobalt Titan boss.
+7. **Lost Destroyer** (`src/missions37-m08.js`, `dockyard.glb`) — Naval Dockyard with 4 energy-field jammers, Allied Destroyer protection, and Leviathan Submarine boss.
+8. **On Defense** (`src/missions37-m09.js`, `urban-block.glb`) — Urban War Block defense against returning boss Cobalt Titan recharging at 4 protected power stations.
+9. **Offshore Rig Siege** (`src/missions37-m10.js`, `oil-rig.glb` + `fire-dragon.glb`) — Offshore Oil Rig hostage rescue, animated Fire Dragon, and 3-wave aerial siege.
+10. **Island Attack** (`src/missions37-m11.js`, `airfield.glb`) — Island Airbase fortress, 4 power couplings, interceptors, Giant Cannon, and Commander Vane boss.
+11. **Secret Lab Tether** (`src/missions37-m12.js`, `secret-lab.glb`) — Secret Lab Compound multi-stage dismantling of the orbital tether spire against a countdown.
+12. **Victor Von Doom** (`src/missions37-m13.js`, **Real Free-Flight City** + `doom.glb` + `fire-dragon.glb` + `ice-dragon.glb`) — Final showdown inside the full Free-Flight Metropolis against Victor Von Doom (100 HP), Fire & Ice Dragons, roaming monsters, and aerial Doombots.
 
 ## Supplied assets (Mission 1)
 

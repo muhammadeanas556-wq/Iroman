@@ -1,60 +1,89 @@
-/* Mission framework HUD. Uses the existing HUD palette and sits above the canvas. */
+/* Clean, minimal, mobile & laptop friendly Mission HUD.
+ * Only a compact Objectives panel sits in the top-right corner; the main play
+ * area remains unobstructed on both phones and desktops. */
 #ms37{position:fixed;inset:0;pointer-events:none;z-index:30;font-family:inherit;color:#e9f2f6}
 #ms37[hidden]{display:none}
 #ms37 [hidden]{display:none!important}
-#ms37 .ms-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,88vw);padding:26px 30px;background:linear-gradient(180deg,rgba(7,11,15,.9),rgba(7,11,15,.78));border:1px solid rgba(255,118,37,.55);border-left:4px solid #ff7625;box-shadow:0 18px 60px rgba(0,0,0,.55)}
-#ms37 .ms-intro{top:34%;animation:ms-in .5s ease-out}
-#ms37 .ms-card>span{display:block;font-size:12px;letter-spacing:.32em;color:#ff7625;font-weight:700}
-#ms37 .ms-card h2{margin:6px 0 10px;font-size:40px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;line-height:1}
-#ms37 .ms-card p{margin:0 0 12px;font-size:15px;line-height:1.5;color:#c9d6dd}
-#ms37 .ms-card small{display:block;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#8fa5b0}
-#ms37 .ms-panel{z-index:3;background:rgba(7,11,15,.82)!important;position:absolute;right:22px;top:96px;width:min(320px,42vw);background:rgba(7,11,15,.66);border:1px solid rgba(255,255,255,.12);border-top:2px solid #ff7625;padding:10px 14px 12px}
-#ms37 .ms-panel .ms-head{position:static;display:flex;justify-content:space-between;font-size:11px;letter-spacing:.26em;text-transform:uppercase;color:#ff9a5a;margin-bottom:8px;font-weight:700}
-#ms37 .ms-panel .ms-head b{color:#c9d6dd;font-weight:600;letter-spacing:.12em}
-#ms37 ul{list-style:none;margin:0;padding:0}
-#ms37 .ms-side{margin-top:9px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.16)}
-#ms37 li{display:grid;grid-template-columns:16px 1fr auto;gap:8px;align-items:start;font-size:13px;line-height:1.3;padding:3px 0;color:#e9f2f6}
-#ms37 li i{width:10px;height:10px;margin-top:3px;border:2px solid #ff7625;border-radius:50%}
+
+/* Compact top-center mission intro toast (never blocks the middle of the screen) */
+#ms37 .ms-intro{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:min(360px,78vw);padding:8px 14px;background:rgba(7,11,15,.76);border:1px solid rgba(255,118,37,.45);border-left:3px solid #ff7625;text-align:left;animation:ms-in .35s ease-out}
+#ms37 .ms-intro>span{display:block;font-size:10px;letter-spacing:.26em;color:#ff8a3d;font-weight:700}
+#ms37 .ms-intro h2{margin:2px 0;font-size:18px;letter-spacing:.1em;text-transform:uppercase;font-weight:800;line-height:1.1}
+#ms37 .ms-intro p{display:none}
+#ms37 .ms-intro small{display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#9ab0bc}
+
+/* Compact corner Objectives card (top-right, collapsible, mobile & laptop friendly) */
+#ms37 .ms-panel{z-index:3;position:absolute;right:12px;top:12px;width:min(238px,44vw);background:rgba(7,11,15,.72);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.12);border-left:2px solid #ff7625;border-radius:4px;padding:7px 10px 8px;pointer-events:auto}
+#ms37 .ms-panel .ms-head{position:static;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#ff9a5a;margin-bottom:5px;font-weight:700;cursor:pointer;user-select:none}
+#ms37 .ms-panel .ms-head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ms37 .ms-panel .ms-head b{color:#b7c9d3;font-weight:600;letter-spacing:.08em;flex-shrink:0}
+#ms37 .ms-panel[data-min="1"] ul{display:none}
+#ms37 .ms-panel[data-min="1"] .ms-head{margin-bottom:0}
+#ms37 ul{list-style:none;margin:0;padding:0;max-height:34vh;overflow:auto}
+#ms37 .ms-side{margin-top:5px;padding-top:5px;border-top:1px dashed rgba(255,255,255,.14)}
+#ms37 li{display:grid;grid-template-columns:11px 1fr auto;gap:6px;align-items:start;font-size:11.5px;line-height:1.25;padding:2px 0;color:#e9f2f6}
+#ms37 li i{width:7px;height:7px;margin-top:3px;border:1.5px solid #ff7625;border-radius:50%}
 #ms37 .ms-side li i{border-color:#5cf0ff;border-radius:2px}
-#ms37 li em{font-style:normal;color:#ff9a5a;font-variant-numeric:tabular-nums}
-#ms37 li[data-state=done]{color:#7d8d96}
+#ms37 li em{font-style:normal;color:#ff9a5a;font-variant-numeric:tabular-nums;font-size:11px}
+#ms37 li[data-state=done]{color:#788891}
 #ms37 li[data-state=done] span{text-decoration:line-through}
 #ms37 li[data-state=done] i{background:#5ee08a;border-color:#5ee08a}
 #ms37 li[data-state=failed] i{background:#ff4a3a;border-color:#ff4a3a}
-#ms37 .ms-prompt{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);padding:10px 22px;background:rgba(7,11,15,.78);border:1px solid rgba(255,118,37,.5);font-size:15px;letter-spacing:.08em;text-align:center;max-width:88vw}
-#ms37 .ms-alert{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:5px 16px;font-size:12px;letter-spacing:.3em;font-weight:800;background:rgba(7,11,15,.7);border:1px solid #ffc04a;color:#ffc04a}
-#ms37 .ms-alert[data-level="2"]{border-color:#ff4a3a;color:#ff4a3a;animation:ms-pulse .8s infinite}
-#ms37 .ms-boss{position:absolute;left:24px;top:92px;width:min(380px,46vw);text-align:left;padding:10px 14px;background:rgba(7,11,15,.8);border:1px solid rgba(255,118,37,.42);border-left:3px solid #ff7625;z-index:3}
-#ms37 .ms-boss span{font-size:12px;letter-spacing:.3em;text-transform:uppercase;font-weight:800;color:#ff9a5a}
-#ms37 .ms-boss i{display:block;height:9px;margin:5px 0;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25)}
+
+/* Keep main play screen completely clear of center prompts and flashing alert bars */
+#ms37 .ms-prompt,#ms37 .ms-alert{display:none!important}
+
+/* Sleek Boss bar tucked neatly under top-left suit info */
+#ms37 .ms-boss{position:absolute;left:14px;top:64px;width:min(285px,44vw);text-align:left;padding:6px 10px;background:rgba(7,11,15,.72);backdrop-filter:blur(6px);border:1px solid rgba(255,118,37,.38);border-left:2px solid #ff7625;border-radius:4px;z-index:3}
+#ms37 .ms-boss span{font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;font-weight:800;color:#ff9a5a;display:block}
+#ms37 .ms-boss i{display:block;height:6px;margin:4px 0 3px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden}
 #ms37 .ms-boss u{display:block;height:100%;background:linear-gradient(90deg,#ff4a3a,#ff9a3a);transition:width .12s linear}
 #ms37 .ms-boss[data-phase="3"] u{background:linear-gradient(90deg,#ff2a1a,#ff6a2a)}
-#ms37 .ms-boss small{font-size:12px;letter-spacing:.14em;color:#c9d6dd;text-transform:uppercase}
-#ms37 .ms-mark{z-index:1;position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;letter-spacing:.14em;font-weight:700;text-shadow:0 1px 3px #000}
-#ms37 .ms-mark i{width:12px;height:12px;border:2px solid #ff7625;transform:rotate(45deg);background:rgba(255,118,37,.25)}
-#ms37 .ms-mark[data-kind=side] i{border-color:#5cf0ff;background:rgba(92,240,255,.2)}
+#ms37 .ms-boss small{font-size:10px;letter-spacing:.08em;color:#c9d6dd;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Subtle minimal target diamond pips */
+#ms37 .ms-mark{z-index:1;position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:1px;font-size:9.5px;letter-spacing:.1em;font-weight:700;text-shadow:0 1px 3px #000;opacity:.88}
+#ms37 .ms-mark i{width:9px;height:9px;border:1.5px solid #ff7625;transform:rotate(45deg);background:rgba(255,118,37,.22)}
+#ms37 .ms-mark[data-kind=side] i{border-color:#5cf0ff;background:rgba(92,240,255,.18)}
 #ms37 .ms-mark[data-kind=side]{color:#5cf0ff}
-#ms37 .ms-mark[data-edge="1"] i{opacity:.8}
-#ms37 .ms-result{pointer-events:auto;top:46%}
+#ms37 .ms-mark[data-edge="1"] i{opacity:.65}
+
+/* Result & Mission Select modals */
+#ms37 .ms-card.ms-result{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);width:min(520px,90vw);padding:20px 24px;background:linear-gradient(180deg,rgba(7,11,15,.92),rgba(7,11,15,.82));border:1px solid rgba(255,118,37,.55);border-left:4px solid #ff7625;box-shadow:0 18px 60px rgba(0,0,0,.55);pointer-events:auto}
+#ms37 .ms-result>span{display:block;font-size:11px;letter-spacing:.28em;color:#ff7625;font-weight:700}
+#ms37 .ms-result h2{margin:4px 0 8px;font-size:28px;letter-spacing:.1em;text-transform:uppercase;font-weight:800;line-height:1.1}
+#ms37 .ms-result p{margin:0 0 12px;font-size:13.5px;line-height:1.45;color:#c9d6dd}
 #ms37 .ms-result[data-outcome=loss]{border-color:rgba(255,74,58,.6);border-left-color:#ff4a3a}
 #ms37 .ms-result[data-outcome=loss]>span{color:#ff4a3a}
-#ms37 dl{margin:6px 0 14px;display:grid;gap:4px}
-#ms37 dl div{display:flex;justify-content:space-between;font-size:14px;border-bottom:1px solid rgba(255,255,255,.08);padding:3px 0}
+#ms37 dl{margin:6px 0 12px;display:grid;gap:3px}
+#ms37 dl div{display:flex;justify-content:space-between;font-size:13px;border-bottom:1px solid rgba(255,255,255,.08);padding:3px 0}
 #ms37 dt{color:#8fa5b0}#ms37 dd{margin:0;font-variant-numeric:tabular-nums}
-#ms37 nav{display:flex;gap:10px;flex-wrap:wrap}
-#ms37 button{pointer-events:auto;cursor:pointer;font:inherit;font-size:13px;letter-spacing:.14em;text-transform:uppercase;padding:10px 16px;color:#e9f2f6;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.25)}
+#ms37 nav{display:flex;gap:8px;flex-wrap:wrap}
+#ms37 button{pointer-events:auto;cursor:pointer;font:inherit;font-size:12px;letter-spacing:.12em;text-transform:uppercase;padding:9px 14px;color:#e9f2f6;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.25)}
 #ms37 button:hover,#ms37 button:focus-visible{border-color:#ff7625;outline:none}
 #ms37 button.primary{background:#ff7625;border-color:#ff7625;color:#140a04;font-weight:800}
-#ms37 .ms-select{position:absolute;inset:0;pointer-events:auto;display:flex;align-items:center;justify-content:center;background:rgba(3,6,9,.78)}
-#ms37 .ms-select>div{width:min(560px,90vw)}
-#ms37 .ms-select h2{margin:0;font-size:34px;letter-spacing:.16em;text-transform:uppercase}
-#ms37 .ms-select p{margin:4px 0 16px;color:#8fa5b0}
-#ms37 ol{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px;max-height:56vh;overflow:auto}
-#ms37 ol li{grid-template-columns:44px 1fr auto;align-items:center;padding:10px 14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);cursor:pointer;font-size:15px}
+#ms37 .ms-select{position:absolute;inset:0;pointer-events:auto;display:flex;align-items:center;justify-content:center;background:rgba(3,6,9,.8)}
+#ms37 .ms-select>div{width:min(540px,92vw)}
+#ms37 .ms-select h2{margin:0;font-size:28px;letter-spacing:.14em;text-transform:uppercase}
+#ms37 .ms-select p{margin:4px 0 12px;color:#8fa5b0;font-size:13px}
+#ms37 ol{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px;max-height:58vh;overflow:auto}
+#ms37 ol li{display:grid;grid-template-columns:38px 1fr auto;align-items:center;padding:8px 12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);cursor:pointer;font-size:14px}
 #ms37 ol li:hover{border-color:#ff7625}
 #ms37 ol li[data-locked="1"]{opacity:.45;cursor:default}
-#ms37 ol li b{color:#ff7625;font-size:20px}
-#ms37 ol li small{display:block;color:#8fa5b0;font-size:12px;letter-spacing:.08em}
-@keyframes ms-in{from{opacity:0;transform:translate(-50%,-46%)}to{opacity:1;transform:translate(-50%,-50%)}}
-@keyframes ms-pulse{50%{opacity:.5}}
-@media (max-width:760px){#ms37 .ms-panel{top:70px;right:8px;width:min(260px,58vw)}#ms37 .ms-card h2{font-size:28px}}
+#ms37 ol li b{color:#ff7625;font-size:17px}
+#ms37 ol li small{display:block;color:#8fa5b0;font-size:11px;letter-spacing:.06em}
+
+@keyframes ms-in{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* Mobile portrait & small-screen layout */
+@media (max-width:760px){
+ #ms37 .ms-panel{right:8px;top:8px;width:min(198px,52vw);padding:5px 8px 6px}
+ #ms37 .ms-panel .ms-head{font-size:9px;letter-spacing:.12em}
+ #ms37 li{font-size:10.5px;gap:5px}
+ #ms37 .ms-boss{left:8px;top:54px;width:min(196px,46vw);padding:5px 8px}
+ #ms37 .ms-boss span{font-size:9.5px}
+ #ms37 .ms-boss small{display:none}
+ #ms37 .ms-intro{top:8px;width:min(240px,62vw);padding:6px 10px}
+ #ms37 .ms-intro h2{font-size:14px}
+ #ms37 .ms-result h2{font-size:22px}
+}

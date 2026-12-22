@@ -2,17 +2,17 @@ import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
 import * as Monsters from './missions37-monsters.js'
+import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
-// Mission 4 / Syndicate Factories
-// Alpine mountain town with four fortified weapons factories and civilian worker transports.
-// Special mechanic: destroying a factory while its local perimeter defenses are still active
-// triggers a Syndicate retaliation squad targeting civilians in the central town.
+// Mission 3 / Army Base Raid (Syndicate Factories)
+// Built around the real 3D Army Base Compound (barracks, motor pool, helipad, gate checkpoint).
 export const factories04={
  id:'factories',
- title:'Syndicate Factories',
- location:'Valdoria Alpine Valley  /  Mountain Sector',
- introSeconds:6.0,
+ title:'Army Base Raid',
+ location:'Syndicate Army Base  /  Alpine Valley',
+ assets:['army'],
+ introSeconds:3.0,
  origin:[15800,0,6200],
  briefing:'Four alpine factories are mass-producing stolen weapons around Valdoria Town. Clear each factory perimeter before detonating the facility — striking recklessly will provoke Syndicate retaliation against the civilian workers.',
  outro:'All four weapons factories are demolished and Valdoria Town is safe. Syndicate arms production in the region has collapsed.',
@@ -39,12 +39,7 @@ export const factories04={
   K2.mountainGround(w,620,620,ox,oz)
   K.road(w,...P(-190,0),...P(190,0),10)
   K.road(w,...P(0,-190),...P(0,190),10)
-  K.rocks(w,65,{x0:ox-240,x1:ox+240,z0:oz-240,z1:oz+240},41)
-
-  // Central mountain town structures & civilian loop
-  for(const [x,z,sx,sz,h] of [
-   [-28,-26,14,12,8],[28,-26,14,12,8],[-28,28,14,12,7],[28,28,14,12,9]
-  ])K.block(w,...P(x,z),sx,sz,h)
+  buildCompound(w,'army',{scale:1.75,hideGround:true})
   const civRoute=[P(-52,-52),P(52,-52),P(52,52),P(-52,52)]
   for(let i=0;i<4;i++){
    const p=civRoute[i]
@@ -65,7 +60,6 @@ export const factories04={
    const aa=K.turret(w,ox+x+(x<0?24:-24),0,oz+z+(z<0?18:-18),{name:'Factory AA '+(idx+1),hp:145,range:140,aa:true,dmg:6})
    const apc=K.apc(w,...P(x+(x<0?18:-18),z+(z<0?-20:20)),{yaw:x<0?1.57:-1.57})
    S.defenses.push(aa,apc)
-   K.watchtower(w,...P(x+(x<0?-22:22),z))
    K.barrel(w,...P(x+12,z+8));K.barrel(w,...P(x-12,z-8))
    M(idx%2?'demon':'lurker',x+14,z-10)
    const fac=K2.factory(w,...P(x,z),{

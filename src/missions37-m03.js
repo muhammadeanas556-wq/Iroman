@@ -1,18 +1,18 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as Monsters from './missions37-monsters.js'
+import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 const {hypot,sin,cos}=Math
 
-// Mission 3 / Stolen Arsenal
-// A sprawling desert canyon operation with seven fortified weapons caches,
-// anti-aircraft batteries, evacuating weapons convoys, allied fighter cover,
-// and an armored Command Gunship over the central bridge.
+// Mission 2 / Stolen Arsenal
+// Desert outpost operation built around the real 3D Desert Outpost compound.
 export const arsenal03={
  id:'arsenal',
  title:'Stolen Arsenal',
- location:'Redrock Canyon  /  Karak Sector',
- introSeconds:6.5,
+ location:'Desert Outpost  /  Karak Canyon',
+ assets:['desert'],
+ introSeconds:3.0,
  origin:[12600,0,6200],
  briefing:'Seven hidden Redwater weapons depots line Redrock Canyon. Dismantle the outer outposts to uncover the North Stronghold, intercept armored supply convoys before they escape, and keep allied Viper pilots alive in the skies.',
  outro:'All seven Syndicate stockpiles are rubble and the canyon corridor is clear. Viper wing is returning to base intact.',
@@ -43,27 +43,13 @@ export const arsenal03={
   w.s=S
   w.bounds={x0:ox-310,x1:ox+310,z0:oz-340,z1:oz+290}
 
-  // Massive desert canyon floor, highway, mesas, bunkers and central bridge.
+  // Real 3D Desert Outpost compound replacing blocky bunkers & watchtowers.
   K.ground(w,740,760,ox,oz-20)
   K.road(w,...P(0,260),...P(0,-300),12)
-  K.road(w,...P(-170,80),...P(170,80),10)
-  K.road(w,...P(-170,-90),...P(170,-90),10)
-  K.rocks(w,95,{x0:ox-280,x1:ox+280,z0:oz-300,z1:oz+260},19)
-
-  // Towering red-rock canyon walls framing east/west gorge and north tunnel mouth.
-  K.canyonWall(w,...P(-235,-300),...P(-235,240),{h:44,th:32})
-  K.canyonWall(w,...P(235,-300),...P(235,240),{h:44,th:32})
-  K.canyonWall(w,...P(-220,-315),...P(-32,-315),{h:42,th:24})
-  K.canyonWall(w,...P(32,-315),...P(220,-315),{h:42,th:24})
-  // Central elevated bridge spanning the mid-canyon choke point.
-  K.bridge(w,...P(0,-90),86,16,12)
-
-  // Fortified bunkers & watchtowers flanking outposts.
-  for(const [x,z,sx,sz,h] of [
-   [-138,135,18,14,7],[138,125,18,14,7],[-148,-18,20,16,8],[148,-24,20,16,8],
-   [-118,-195,22,16,9],[118,-195,22,16,9],[0,-252,28,18,10]
-  ])K.block(w,...P(x,z),sx,sz,h)
-  for(const [x,z] of [[-78,120],[78,110],[-84,-30],[84,-30],[-64,-180],[64,-180]])K.watchtower(w,...P(x,z))
+  K.rocks(w,50,{x0:ox-280,x1:ox+280,z0:oz-300,z1:oz+260},19)
+  buildCompound(w,'desert',{scale:2.1,offsetZ:-40,hideGround:true})
+  K.canyonWall(w,...P(-245,-300),...P(-245,240),{h:44,th:32})
+  K.canyonWall(w,...P(245,-300),...P(245,240),{h:44,th:32})
 
   // Seven weapons caches: 4 outer canyon outposts + 3 north stronghold outposts.
   const cacheSpecs=[
@@ -83,11 +69,11 @@ export const arsenal03={
    K.barrel(w,...P(x-9,z+6));K.barrel(w,...P(x+9,z+6));K.barrel(w,...P(x,z+10))
   }
 
-  // Six anti-aircraft missile/flak turrets positioned across ridges & bunkers.
+  // Six anti-aircraft missile/flak turrets grounded cleanly around the desert outpost.
   const aaPos=[
-   [-138,7.4,135],[138,7.4,125],
-   [-148,8.4,-18],[148,8.4,-24],
-   [-118,9.4,-195],[118,9.4,-195]
+   [-138,0,135],[138,0,125],
+   [-148,0,-18],[148,0,-24],
+   [-118,0,-195],[118,0,-195]
   ]
   for(let i=0;i<aaPos.length;i++){
    const [x,y,z]=aaPos[i]

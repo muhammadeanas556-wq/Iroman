@@ -2,16 +2,17 @@ import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
 import * as Monsters from './missions37-monsters.js'
+import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
-// Mission 5 / Fortress Compound
-// Heavily fortified hilltop mansion with ten perimeter defenses, three armed missile silos
-// counting down to launch, patrolling enemy battlesuits, and a central weapons reactor.
+// Mission 4 / Jungle Stronghold (Fortress Compound)
+// Built around the real 3D Jungle River Camp (stilt huts, rope bridges, docks, patrol boats, lush trees).
 export const compound05={
  id:'compound',
- title:'Fortress Compound',
- location:'Nefaria Cliffside Estate  /  Northern Ridge',
- introSeconds:6.0,
+ title:'Jungle Stronghold',
+ location:'Jungle River Camp  /  Northern Ridge',
+ assets:['jungle'],
+ introSeconds:3.0,
  origin:[19000,0,6200],
  briefing:'The Syndicate command compound is prepping three stolen long-range missiles. Smash the ten perimeter defenses, destroy all three launch silos before lift-off, and obliterate the mansion reactor core.',
  outro:'The missiles are scrapped and the fortress reactor is gone. The Syndicate leadership has fled into the skies.',
@@ -36,20 +37,7 @@ export const compound05={
   w.bounds={x0:ox-250,x1:ox+250,z0:oz-250,z1:oz+250}
 
   K2.mountainGround(w,580,580,ox,oz)
-  K.road(w,...P(0,210),...P(0,-140),11)
-  K.rocks(w,55,{x0:ox-230,x1:ox+230,z0:oz-230,z1:oz+230},55)
-
-  // Fortified compound walls and central mansion complex
-  K.wall(w,...P(-110,80),...P(-22,80),{h:7,th:2.4})
-  K.wall(w,...P(22,80),...P(110,80),{h:7,th:2.4})
-  K.wall(w,...P(-110,-120),...P(-110,80),{h:7,th:2.4})
-  K.wall(w,...P(110,-120),...P(110,80),{h:7,th:2.4})
-  K.wall(w,...P(-110,-120),...P(110,-120),{h:7,th:2.4})
-  // Grand mansion wings framing the reactor courtyard
-  K.block(w,...P(-44,-55),32,26,14)
-  K.block(w,...P(44,-55),32,26,14)
-  K.block(w,...P(0,-88),66,20,16)
-  for(const [x,z] of [[-105,75],[105,75],[-105,-115],[105,-115]])K.watchtower(w,...P(x,z))
+  buildCompound(w,'jungle',{scale:1.75,hideGround:true})
 
   // Ten perimeter defenses (6 AA turrets + 4 armored vehicles / towers)
   const turretCoords=[[-96,64],[96,64],[-96,-20],[96,-20],[-96,-102],[96,-102]]

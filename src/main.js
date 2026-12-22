@@ -279,6 +279,8 @@ async function launch(){
    touchdown:(p,d)=>{city.roadCut(p,5.6);city.damage(p,5.4,d);alarm(p,36)},
    boom:(p,n,s)=>debris.hit(p,n,s),cue:name=>sound.combat(name)})
  missions=makeMissions(scene,{camera,notify,fx,sound,
+   cityBlock:(o,d,l,r)=>blocks.ray(o,d,l,r),
+   cityGround:(x,z)=>land.ground(x,z),
    hurt:(n,d)=>actions.hurt(n,d),boom:(p,n,s)=>debris.hit(p,n,s),
    kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},
    teleport:(p,y)=>placeAt(p,y),launch:id=>launchMission(id),exit:()=>menu()})
@@ -290,7 +292,7 @@ async function launch(){
  }
  function launchMission(id){
    if(mode==='boot')return
-   if(!missions.assetsReady){notify('Loading mission assets...',2);missions.ready.then(()=>launchMission(id));return}
+   if(!missions.hasAssetsFor(id)){notify('Loading mission 3D assets...',2);missions.ensureAssets(id).then(()=>launchMission(id));return}
    if(mode!=='play')play()
    actions.clear();course.clear()
    if(invasion.active)invasion.reset()
@@ -729,7 +731,7 @@ async function launch(){
  }
  function motion(dt){
    if(actions.dead){
-     const y=(missions?.active?missions.world.floor:land.ground(pos.x,pos.z))+.021
+     const y=(missions?.active&&!missions.inCity?missions.world.floor:land.ground(pos.x,pos.z))+.021
      if(pos.y>y+.01){
        vel.y=Math.max(-48,vel.y-31*dt)
        const h=trace(eye(),down,1.05-vel.y*dt,.1,true)
@@ -912,7 +914,7 @@ async function launch(){
      flying=true;landed=diving=false;preload=deckLoad=0
      if(acro.name)acro.cancel()
    }
-   const missionFloor=missions?.active?missions.world.floor:null
+   const missionFloor=missions?.active&&!missions.inCity?missions.world.floor:null
    let floor=missionFloor??land.ground(pos.x,pos.z)
    if(diving&&(landed||pos.y<=floor+.03)){
      diving=false;vel.setScalar(0);pos.y=Math.max(floor+.08,pos.y)
@@ -931,7 +933,7 @@ async function launch(){
      else if(climb<=0||rolling||preload>0){flying=false;landed=true}
    }
    if(pos.y>CEILING){pos.y=CEILING;vel.y=Math.min(0,vel.y)}
-   if(!missions?.active&&(Math.abs(pos.x)>895||pos.z>895||pos.z< -1311)){
+   if((!missions?.active||missions.inCity)&&(Math.abs(pos.x)>895||pos.z>895||pos.z< -1311)){
      pos.x=clamp(pos.x,-895,895);pos.z=clamp(pos.z,-1311,895)
      notify('City limits   /   R to return',1.4)
    }
@@ -1147,7 +1149,7 @@ async function launch(){
      const wall=trace(base,delta,len,.18,true)
      const d=wall?Math.max(.18,wall.distance-.08):len
      camera.position.copy(base).addScaledVector(delta,d)
-     const camFloor=missions?.active?missions.world.floor:land.ground(camera.position.x,camera.position.z)
+     const camFloor=missions?.active&&!missions.inCity?missions.world.floor:land.ground(camera.position.x,camera.position.z)
      camera.position.y=Math.max(camera.position.y,camFloor+.21)
      hero.root.visible=d>.78
      camera.rotation.set(pitch-rise-0.0405*runwayLens+shake*Math.sin(shakeTime*83)*.047,yaw,bank*(.13+aero.drift*.27)-.26*aero.slip*(1-aim)+.062*Math.sin(aero.roll)+shake*Math.cos(shakeTime*95)*.045,'YXZ')

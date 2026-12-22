@@ -1,17 +1,17 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
+import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
-// Mission 8 / Lost Destroyer
-// Frozen Arctic channel with 4 enemy research bases running energy-field jammers that disrupt
-// sensors inside their domes. Destroy the 4 jammers to reveal the trapped Allied Destroyer
-// and sink the experimental Leviathan Submarine without losing the friendly ship.
+// Mission 7 / Lost Destroyer
+// Built around the real 3D Naval Dockyard (corvettes, dry dock, portal cranes, workshops, containers).
 export const destroyer08={
  id:'lost-destroyer',
  title:'Lost Destroyer',
- location:'Glacier Strait  /  Frozen Research Sea',
- introSeconds:6.0,
+ location:'Naval Dockyard  /  Frozen Research Sea',
+ assets:['dockyard'],
+ introSeconds:3.0,
  origin:[12600,0,9400],
  briefing:'Our experimental naval destroyer has vanished behind four Arctic energy-field jammers. Destroy all four jammer generators to clear sensor interference, clear the coastal batteries, and sink the experimental Leviathan Submarine while keeping the destroyer afloat.',
  outro:'The Leviathan Submarine is sunk and the Allied Destroyer is sailing clear of Glacier Strait.',
@@ -35,9 +35,10 @@ export const destroyer08={
   w.s=S
   w.bounds={x0:ox-300,x1:ox+300,z0:oz-300,z1:oz+280}
 
-  // Frozen ice channel flanked by snow-covered research islands
+  // Real 3D Naval Dockyard surrounded by frozen Arctic sea
   K2.snowGround(w,720,720,ox,oz)
-  K2.waterPlane(w,150,620,ox,oz,0x103852)
+  K2.waterPlane(w,260,660,ox,oz,0x103852)
+  buildCompound(w,'dockyard',{scale:1.8,offsetY:-1.8})
 
   // Four enemy coastal bases with Energy-Field Jammer Generators
   const basePos=[
@@ -47,7 +48,6 @@ export const destroyer08={
    ['NE Jammer Base',145,-115]
   ]
   basePos.forEach(([name,x,z],i)=>{
-   K.block(w,...P(x+(x<0?-24:24),z),18,16,8)
    const jm=K2.jammer(w,...P(x,z),{name,hp:205,range:68})
    S.jammers.push(jm)
    K.barrel(w,...P(x+9,z+7));K.barrel(w,...P(x-9,z-7))

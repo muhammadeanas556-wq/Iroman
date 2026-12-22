@@ -1,17 +1,18 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
+import {buildCompound} from './missions37-env.js'
 const V=T.Vector3
 
-// Mission 6 / Flying Fortress
-// A colossal moving airborne weapons platform advancing over a valley toward a civilian town.
-// Player must catch up in flight, destroy all 6 upper, lower and wing weak points, and bring
-// down the fortress before it reaches the settlement.
+// Mission 5 / Airfield Fortress (Flying Fortress)
+// Real 3D Military Airfield (hangars, control tower, parked jets, fuel farm) under assault
+// by a moving airborne Flying Fortress and a real animated Fire Dragon!
 export const fortress06={
  id:'flying-fortress',
- title:'Flying Fortress',
- location:'High-Altitude Corridor  /  Valdoria Skyway',
- introSeconds:6.0,
+ title:'Airfield Fortress',
+ location:'Military Airfield  /  High-Altitude Corridor',
+ assets:['airfield','fireDragon'],
+ introSeconds:3.0,
  origin:[6200,0,9400],
  briefing:'The Syndicate has launched a massive Flying Fortress aimed straight at the valley town. Take flight immediately, dismantle its six exterior engines and gun batteries from above and below, and bring it down before it reaches the city!',
  outro:'The Flying Fortress broke apart well short of the valley town. Aerial dominance belongs to you.',
@@ -41,11 +42,10 @@ export const fortress06={
   w.bounds={x0:ox-360,x1:ox+360,z0:oz-360,z1:oz+400}
 
   K2.mountainGround(w,820,860,ox,oz+20)
-  K.road(w,...P(0,-300),...P(0,360),12)
-  // Civilian settlement at the south end (+330) the fortress is advancing toward!
-  for(const [x,z,sx,sz,h] of [
-   [-45,330,18,16,12],[0,348,22,18,16],[45,330,18,16,11],[-75,355,14,14,9],[75,355,14,14,10]
-  ])K.skyline(w,...P(x,z),sx,sz,h)
+  // Real 3D Military Airfield complex on the runway below!
+  buildCompound(w,'airfield',{scale:1.95,offsetZ:95})
+  // Real animated 3D Fire Dragon escorting the fortress!
+  K2.dragon(w,ox-55,38,oz-120,{kind:'fire',name:'Airfield Fire Dragon',hp:300,center:new V(ox,w.floor,oz-40),radius:95,alt:36})
 
   // Moving Flying Fortress starting at oz - 220 advancing toward oz + 330 (~195s transit)
   const fort=K2.flyingFortress(w,ox,42,oz-220,{
