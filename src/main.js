@@ -273,12 +273,15 @@ async function launch(){
    sound.impact(false,'salvo')
    shake=Math.max(shake,.062*Math.min(1,45/Math.max(1,pos.distanceTo(target))))
  })
+ targetLock=createTargetLock({getMissions:()=>missions,incidents:actions.incidents,getDeckFight:()=>deckFight,getInvasion:()=>invasion,notify})
  stormbreaker=createStormbreaker(scene,{hero,fx,sound,aimTrace:actions.aimTrace,breakAt,debris,incidents:actions.incidents,
    getMissions:()=>missions,getDeckFight:()=>deckFight,getInvasion:()=>invasion,
-   getPilotPos:()=>pos,getPilotForward:()=>direction(yaw,0),
+   getPilotPos:()=>pos,getPilotVel:()=>vel,getPilotForward:()=>direction(yaw,0),
+   setPilotHeading:(ny,np,alpha=1)=>{const dy=Math.atan2(Math.sin(ny-yaw),Math.cos(ny-yaw));yaw+=dy*alpha;pitch=pitch+(np-pitch)*alpha},
+   enableFlight:()=>{flying=true;landed=diving=false;preload=0},
+   targetLock,
    nudgePilot:(fwd,dist)=>{if(!trace(eye(),fwd,dist+.45,.38,false,true))pos.addScaledVector(fwd,dist)},
    kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
- targetLock=createTargetLock({getMissions:()=>missions,incidents:actions.incidents,getDeckFight:()=>deckFight,getInvasion:()=>invasion,notify})
  ironmanCharge=createIronManCharge({fx,sound,trace,breakAt,debris,incidents:actions.incidents,
    getMissions:()=>missions,getDeckFight:()=>deckFight,getInvasion:()=>invasion,targetLock,
    kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
@@ -977,8 +980,8 @@ async function launch(){
    }
    actions.move(dest,dt)
    if(gear.latched&&(!flying||diving||acro.name||actions.holding||actions.busy&&!actions.rangedFire))gear.release()
-   if(ironmanCharge?.active){
-     // Target-based Repulsor Assault owns velocity; motion() still sweeps collision cleanly.
+   if(ironmanCharge?.active||stormbreaker?.charging){
+     // Target-based Assault / Stormbreaker Forward Charge owns velocity; motion() still sweeps collision cleanly.
    }else if(diving)vel.set(0,-91,0)
    else if(flying){
      if(gear.latched){
@@ -1201,7 +1204,7 @@ async function launch(){
    flightAngle=Math.atan2(Math.sin(flightAngle),Math.cos(flightAngle))
    const circuit=acro.name==='Vertical loop',screw=acro.name==='Corkscrew'
    aero.front.move(dt,pos,heading)
-   const chargeBoost=ironmanCharge?.charging?1:0
+   const chargeBoost=(ironmanCharge?.charging||stormbreaker?.charging)?1:0
    hero.update(dt,{time,transport:port.carry,deckLoad,deckAge:launchAge,kneel,flare,skate:glidePose,skateSide:glideSide,skatePrep:glidePrep,ready,windup,runwayBound,launchChase,
      glideWing:clearRun?T.MathUtils.smoothstep(launchAge,.04,.22)*(1-T.MathUtils.smoothstep(gate,8,66))*
        (1-.764*T.MathUtils.smoothstep(launchAge,.27,.54)*(1-T.MathUtils.smoothstep(gate,-64,-16))):0,
@@ -1257,7 +1260,7 @@ async function launch(){
      // lens as the feet clear the deck or the player aims.
      const runwayLens=pushIn*(1-aim)*(1-orbit)
      const tunnel=launchChase*(1-aim)*(1-orbit)*(1-fire)
-     const desired=61-2.79*tunnel-8.95*runwayLens-4*glide+5.8*aero.front.gain-8*plantView-6*tracking+8*opening+boost*10+(ironmanCharge?.charging?10:ironmanCharge?.state==='prep'?-4:0)-aim*14+fight*3-core*7+aero.drift*6+Math.sin(aero.flip*.5)**2*6+Math.min(3,vel.length()*.066)
+     const desired=61-2.79*tunnel-8.95*runwayLens-4*glide+5.8*aero.front.gain-8*plantView-6*tracking+8*opening+boost*10+(ironmanCharge?.charging?10:stormbreaker?.charging?8:ironmanCharge?.state==='prep'?-4:0)-aim*14+fight*3-core*7+aero.drift*6+Math.sin(aero.flip*.5)**2*6+Math.min(3,vel.length()*.066)
      camera.fov=damp(camera.fov,desired,6,dt)
      const chase=boost*(1-tracking)*(1-aim)*(1-orbit)
      camDist=damp(camDist,4.4+1.17*tunnel+.39*opening+1.49*sweepView+.47*rollView-.493*glidePose-.97*hoverView-1.82*glide-.873*chase-1.19*tracking-.424*pushIn-.45*boost-1.45*aim+fight*.75+core*.48+(actions.holding?1.18:0)+Math.min(.95,vel.length()*.022)*(1-tracking),6,dt)

@@ -45,7 +45,11 @@ export function createStormbreaker(scene, {
   getDeckFight,
   getInvasion,
   getPilotPos,
+  getPilotVel,
   getPilotForward,
+  setPilotHeading,
+  enableFlight,
+  targetLock,
   nudgePilot,
   kick,
   notify
@@ -163,8 +167,14 @@ export function createStormbreaker(scene, {
   let hasQueuedTarget = false
 
   const heavyForward = new V(0, 0, -1)
+  const heavyChargeDir = new V(0, 0, -1)
+  const heavyTargetPos = new V()
   const heavyStrikePoint = new V()
   let heavyLockedTarget = null
+  let heavySubPhase = 'swing' // 'charge' | 'swing'
+  let heavyChargeAge = 0
+  let heavyChargeLimit = 0.24
+  let heavySwingAge = 0
   let strikeDelivered = false
 
   const nextPos = new V()
@@ -237,7 +247,16 @@ export function createStormbreaker(scene, {
 
     root.visible = flyingVis
     if (!flyingVis) light.intensity = 0
-    const poseDesc = state === 'stored' ? null : { state, phase }
+    const poseDesc = state === 'stored'
+      ? null
+      : (state === 'heavy_lightning'
+        ? {
+            state: 'heavy_lightning',
+            phase: heavySubPhase === 'charge'
+              ? Math.min(0.28, 0.14 + (heavyChargeAge / Math.max(0.12, heavyChargeLimit)) * 0.14)
+              : Math.min(1, 0.28 + (heavySwingAge / Math.max(0.1, STATE_DURATIONS.heavy_lightning * 0.72)) * 0.72)
+          }
+        : { state, phase })
     hero.mark85?.setStormbreakerState?.(attachment, poseDesc)
   }
 
@@ -400,7 +419,23 @@ export function createStormbreaker(scene, {
     return true
   }
 
-  // CAPS LOCK Key (or mobile Bolt button): Thor-style close-range Heavy Lightning Strike!
+  function resolveHeavyTargetPoint(lock, out) {
+    if (!lock?.unit) return false
+    if (lock.isAlive && !lock.isAlive()) return false
+    if (lock.getPoint) {
+      lock.getPoint(out)
+      return true
+    }
+    const u = lock.unit
+    const alive = u.alive !== undefined ? u.alive : (u.hp > 0 && u.state !== 'escape')
+    if (!alive) return false
+    const p = u.pos || u.p
+    if (!p) return false
+    out.set(p.x, p.y + (u.height || u.h || 1.5) * 0.52, p.z)
+    return true
+  }
+
+  // CAPS LOCK Key (or mobile Bolt button): Thor-style Forward-Charging Hammer & Lightning Strike!
   function triggerHeavy(pilotPos, pilotForward, aimAxis = null) {
     ensureModel()
     // Prevent overlapping with an active throw or another strike.
@@ -411,6 +446,8 @@ export function createStormbreaker(scene, {
     activeHitSet = new Set()
     strikeDelivered = false
     trailCount = 0
+    heavyChargeAge = 0
+    heavySwingAge = 0
 
     heavyForward.copy(pilotForward || aimAxis || dir)
     heavyForward.y = 0
@@ -419,23 +456,63 @@ export function createStormbreaker(scene, {
 
     const cfg = COMBAT_CONFIG.stormbreaker.heavyLightning
     const searchOrigin = tmpA.copy(pilotPos).addScaledVector(UP, 1.05)
-    const lock = findFrontEnemyTarget({
-      origin: searchOrigin,
-      forward: aimAxis || heavyForward,
-      maxRange: cfg.range,
-      coneCos: cfg.frontConeCos,
-      ...combatSystems()
-    })
-    heavyLockedTarget = lock
-    if (lock) {
-      heavyStrikePoint.copy(lock.point)
-      tmpB.subVectors(lock.point, pilotPos)
-      tmpB.y = 0
-      if (tmpB.lengthSq() > 0.04) heavyForward.copy(tmpB.normalize())
+
+    // Priority 1: Explicitly locked target (if alive & within range); Priority 2: nearest valid enemy in front
+    const explicit = targetLock?.getSelected?.() || null
+    let lock = null
+    if (explicit && explicit.unit && explicit.point.distanceTo(searchOrigin) <= cfg.range * 1.15) {
+      lock = {
+        unit: explicit.unit,
+        point: explicit.point.clone(),
+        getPoint: explicit.getPoint,
+        isAlive: explicit.isAlive
+      }
     } else {
-      heavyStrikePoint.copy(pilotPos).addScaledVector(heavyForward, 5.2)
+      lock = findFrontEnemyTarget({
+        origin: searchOrigin,
+        forward: aimAxis || heavyForward,
+        maxRange: cfg.range,
+        coneCos: cfg.frontConeCos,
+        ...combatSystems()
+      })
     }
 
+    heavyLockedTarget = lock
+    if (lock) {
+      heavyTargetPos.copy(lock.point)
+      heavyStrikePoint.copy(lock.point)
+      tmpB.subVectors(lock.point, searchOrigin)
+      const dist = tmpB.length()
+      if (dist > 0.2) heavyChargeDir.copy(tmpB).divideScalar(dist)
+      else heavyChargeDir.copy(heavyForward)
+      const flat = Math.hypot(heavyChargeDir.x, heavyChargeDir.z)
+      if (flat > 0.05) heavyForward.set(heavyChargeDir.x / flat, 0, heavyChargeDir.z / flat)
+
+      const stopDist = cfg.stopDistance || 3.1
+      if (dist > stopDist + 0.6) {
+        heavySubPhase = 'charge'
+        heavyChargeLimit = Math.max(0.32, Math.min(cfg.maxChargeSeconds || 1.55, (dist / (cfg.chargeSpeed || 68)) + 0.35))
+        enableFlight?.()
+      } else {
+        heavySubPhase = 'swing'
+      }
+    } else {
+      // No enemy in range: sensible short forward hammer lunge & cleave
+      heavyChargeDir.copy(aimAxis || heavyForward).normalize()
+      heavyTargetPos.copy(searchOrigin).addScaledVector(heavyChargeDir, 12)
+      heavyStrikePoint.copy(pilotPos).addScaledVector(heavyForward, 5.2)
+      heavySubPhase = 'charge'
+      heavyChargeLimit = cfg.noTargetLungeSeconds || 0.24
+    }
+
+    // Rotate Iron Man toward target immediately on initiation
+    if (setPilotHeading) {
+      const ny = Math.atan2(-heavyChargeDir.x, -heavyChargeDir.z)
+      const np = Math.asin(T.MathUtils.clamp(heavyChargeDir.y, -0.78, 0.78))
+      setPilotHeading(ny, np, 0.65)
+    }
+
+    fx.flash(searchOrigin, 0x62ecff, 5.5, 0.16)
     sound.combat('charge')
     enterState('drawing')
     return true
@@ -671,49 +748,135 @@ export function createStormbreaker(scene, {
           pos.copy(nextPos)
         }
       } else if (state === 'heavy_lightning') {
-        syncAttachment()
-        const phase = Math.min(1, stateAge / STATE_DURATIONS.heavy_lightning)
+        const cfg = COMBAT_CONFIG.stormbreaker.heavyLightning
+        const pPos = getPilotPos?.()
+        const pVel = getPilotVel?.()
         const bladeW = hero.mark85?.bladeWorldPos ? hero.mark85.bladeWorldPos(bladePos) : null
         const handW = hero.mark85?.handWorldPos ? hero.mark85.handWorldPos(handPos) : null
 
-        // Subtle cinematic forward lunge toward front target during cleave wind-up/strike!
-        if (phase > 0.18 && phase < 0.52 && nudgePilot && heavyLockedTarget) {
-          const pPos = getPilotPos?.()
-          if (pPos && pPos.distanceTo(heavyLockedTarget.point) > 2.9) {
-            nudgePilot(heavyForward, 13.5 * dt)
-          }
-        }
+        if (heavySubPhase === 'charge') {
+          heavyChargeAge += dt
+          const stopDist = cfg.stopDistance || 3.1
+          const maxSpd = cfg.chargeSpeed || 68
+          let shouldSwing = false
 
-        // Overhead sky-charge arcs & glowing cleave blade trail!
-        if (bladeW && handW) {
-          if (phase < 0.52) {
-            tmpA.set(bladeW.x + (Math.random() - 0.5) * 2.2, bladeW.y + 8.5, bladeW.z + (Math.random() - 0.5) * 2.2)
-            addJaggedBolt(tmpA, bladeW, 5, 0.85, true)
+          if (pPos) {
+            const eyeO = tmpC.copy(pPos).addScaledVector(UP, 1.05)
+            if (heavyLockedTarget?.unit) {
+              if (!resolveHeavyTargetPoint(heavyLockedTarget, heavyTargetPos)) {
+                // Enemy died mid-charge: stop chasing & finish cleanly
+                heavyLockedTarget = null
+                shouldSwing = true
+              } else {
+                tmpA.subVectors(heavyTargetPos, eyeO)
+                const dist = tmpA.length()
+                if (dist <= stopDist + 0.35) {
+                  heavyStrikePoint.copy(heavyTargetPos)
+                  shouldSwing = true
+                } else {
+                  tmpA.divideScalar(dist)
+                  heavyChargeDir.lerp(tmpA, Math.min(1, dt * 13)).normalize()
+                  const flat = Math.hypot(heavyChargeDir.x, heavyChargeDir.z)
+                  if (flat > 0.05) heavyForward.set(heavyChargeDir.x / flat, 0, heavyChargeDir.z / flat)
+
+                  // Smooth acceleration ramp + smooth braking as we enter striking distance
+                  const accel = T.MathUtils.smoothstep(heavyChargeAge, 0, 0.14)
+                  const decel = T.MathUtils.smoothstep(dist, stopDist, stopDist + 10)
+                  const spd = maxSpd * (0.35 + 0.65 * accel) * (0.42 + 0.58 * decel)
+                  if (pVel) pVel.copy(heavyChargeDir).multiplyScalar(spd)
+                  else nudgePilot?.(heavyChargeDir, spd * dt)
+
+                  // Prevent getting stuck on solid walls/buildings
+                  const obs = aimTrace ? aimTrace(eyeO, heavyChargeDir, spd * dt + 2.0, 0.45, true) : null
+                  if (obs && !obs.unit && !obs.enemy && !obs.moving) {
+                    if (dist > stopDist + 4.5) {
+                      // Arc cleanly over low street obstacles
+                      heavyChargeDir.y = Math.max(heavyChargeDir.y, 0.42)
+                      heavyChargeDir.normalize()
+                      if (pVel) pVel.copy(heavyChargeDir).multiplyScalar(spd * 0.85)
+                    } else {
+                      heavyStrikePoint.copy(obs.point)
+                      shouldSwing = true
+                    }
+                  }
+                }
+              }
+            } else {
+              // No target: short forward hammer lunge
+              const spd = maxSpd * 0.58 * (1 - 0.4 * (heavyChargeAge / Math.max(0.1, heavyChargeLimit)))
+              if (pVel) pVel.copy(heavyChargeDir).multiplyScalar(spd)
+              else nudgePilot?.(heavyChargeDir, spd * dt)
+            }
+
+            if (setPilotHeading) {
+              const ny = Math.atan2(-heavyChargeDir.x, -heavyChargeDir.z)
+              const np = Math.asin(T.MathUtils.clamp(heavyChargeDir.y, -0.78, 0.78))
+              setPilotHeading(ny, np, Math.min(1, dt * 14))
+            }
           }
-          if (phase >= 0.22 && phase <= 0.68) {
+
+          if (heavyChargeAge >= heavyChargeLimit) shouldSwing = true
+
+          // Intense Thor-style crackling blue-white lightning around raised hammer during charge!
+          if (bladeW && handW) {
             pushTrailPair(handW, bladeW)
             updateRibbonGeometry()
+            for (let k = 0; k < 3; k++) {
+              tmpB.set(
+                bladeW.x + (Math.random() - 0.5) * 2.1,
+                bladeW.y + (Math.random() - 0.5) * 2.1,
+                bladeW.z + (Math.random() - 0.5) * 2.1
+              )
+              addJaggedBolt(bladeW, tmpB, 3, 0.48, k === 0)
+            }
           }
-          for (let k = 0; k < 3; k++) {
-            tmpB.set(
-              bladeW.x + (Math.random() - 0.5) * 1.9,
-              bladeW.y + (Math.random() - 0.5) * 1.9,
-              bladeW.z + (Math.random() - 0.5) * 1.9
-            )
-            addJaggedBolt(bladeW, tmpB, 3, 0.42, k === 0)
+
+          if (shouldSwing) {
+            heavySubPhase = 'swing'
+            heavySwingAge = 0
+            if (pVel) pVel.multiplyScalar(0.28)
+            sound.combat('sweep')
           }
-        }
+          syncAttachment()
+        } else {
+          // SWING & IMPACT PHASE: powerful hammer cleave + sky lightning discharge + enemy knockback!
+          heavySwingAge += dt
+          if (pVel) pVel.multiplyScalar(Math.exp(-dt * 12))
+          const swingDur = STATE_DURATIONS.heavy_lightning * 0.72
+          const phase = Math.min(1, heavySwingAge / swingDur)
+          syncAttachment()
 
-        if (!strikeDelivered && phase >= 0.48) {
-          deliverHeavyLightningStrike()
-        }
+          if (bladeW && handW) {
+            if (phase < 0.42) {
+              tmpA.set(bladeW.x + (Math.random() - 0.5) * 2.2, bladeW.y + 8.5, bladeW.z + (Math.random() - 0.5) * 2.2)
+              addJaggedBolt(tmpA, bladeW, 5, 0.85, true)
+            }
+            if (phase <= 0.72) {
+              pushTrailPair(handW, bladeW)
+              updateRibbonGeometry()
+            }
+            for (let k = 0; k < 3; k++) {
+              tmpB.set(
+                bladeW.x + (Math.random() - 0.5) * 1.9,
+                bladeW.y + (Math.random() - 0.5) * 1.9,
+                bladeW.z + (Math.random() - 0.5) * 1.9
+              )
+              addJaggedBolt(bladeW, tmpB, 3, 0.42, k === 0)
+            }
+          }
 
-        if (stateAge >= STATE_DURATIONS.heavy_lightning) {
-          if (!strikeDelivered) deliverHeavyLightningStrike()
-          trailCount = 0
-          ribbon.visible = false
-          heavyCooldown = COMBAT_CONFIG.stormbreaker.heavyLightning.cooldown
-          enterState('storing')
+          if (!strikeDelivered && phase >= 0.34) {
+            deliverHeavyLightningStrike()
+          }
+
+          if (heavySwingAge >= swingDur) {
+            if (!strikeDelivered) deliverHeavyLightningStrike()
+            trailCount = 0
+            ribbon.visible = false
+            heavyLockedTarget = null
+            heavyCooldown = cfg.cooldown
+            enterState('storing')
+          }
         }
       } else if (state === 'storing') {
         syncAttachment()
@@ -840,6 +1003,8 @@ export function createStormbreaker(scene, {
     get states() { return STORMBREAKER_STATES },
     get stateHistory() { return stateHistory },
     get active() { return state !== 'stored' },
+    get charging() { return state === 'heavy_lightning' && heavySubPhase === 'charge' },
+    get heavyPhase() { return heavySubPhase },
     get flyingVisible() { return root.visible },
     get travelled() { return travelled },
     get cooldown() { return throwCooldown },

@@ -33,7 +33,12 @@ export const COMBAT_CONFIG = {
       normalDamagePct: 0.25,
       bossDamagePct: 0.14,
       shieldedBossPct: 0.115,
-      range: 13.5,
+      range: 95,
+      chargeSpeed: 68,
+      stopDistance: 3.1,
+      maxChargeSeconds: 1.55,
+      noTargetLungeSeconds: 0.24,
+      knockback: 9.5,
       blastRadius: 8.6,
       frontConeCos: 0.18,
       closeGuaranteedRadius: 3.4,
@@ -230,6 +235,19 @@ export function applyStormbreakerAttack({
         hits++
         totalDamage += dealt
         if (boss) bossHit = true
+        // Apply physical knockback & brief hit-stun on heavy hammer/lightning impact
+        if (attackKind === 'heavy_lightning' && forward && u.alive && !boss) {
+          const kb = COMBAT_CONFIG.stormbreaker.heavyLightning.knockback || 9.5
+          const pushX = forward.x * kb * 0.42
+          const pushZ = forward.z * kb * 0.42
+          u.pos.x += pushX
+          u.pos.z += pushZ
+          if (w.collide) w.collide(u.pos, u.radius || 0.8, u)
+          if (u.group) u.group.position.copy(u.pos)
+          u.stun = Math.max(u.stun || 0, 0.55)
+        } else if (attackKind === 'heavy_lightning' && boss && u.alive) {
+          u.stun = Math.max(u.stun || 0, 0.28)
+        }
       }
     }
     if (hits > 0 && w.noise && origin) w.noise(origin, 38, null)
