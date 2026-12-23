@@ -664,61 +664,59 @@ export function attachMark85(rig) {
       rHand = [-0.20 * toBack, 0, 0]
       grip = 1 - sm(0.46, 0.68, p)
     } else if (s === 'heavy_lightning') {
-      // Cinematic 3-stage Thor Heavy Lightning Strike:
-      // 0.00..0.40: Skyward two-handed/braced overhead charge (calls lightning)
-      // 0.40..0.60: Thunderous overhead forward cleave slam
-      // 0.60..1.00: Heavy impact follow-through & recovery
+      // REAL Thor-Style Two-Handed Overhead Jumping Hammer Slam:
+      // 0.00..0.24: Prep crouch & two-handed central grip on Stormbreaker handle
+      // 0.24..0.54: Physical upward jump with BOTH hands raising Stormbreaker high overhead
+      // 0.54..0.74: Forceful two-handed overhead downward hammer slam into ground/enemy
+      // 0.74..1.00: Impact follow-through & smooth recovery
       blend = 1
       grip = 1
-      if (p < 0.40) {
-        const upK = sm(0, 0.40, p)
-        spineRx = 0.24 * upK
-        spineRy = -0.26 * upK
-        rArm = [
-          T.MathUtils.lerp(1.30, 2.74, upK),
-          T.MathUtils.lerp(-0.18, -0.24, upK),
-          T.MathUtils.lerp(0.16, 0.22, upK)
-        ]
-        rFore = [T.MathUtils.lerp(0.65, 0.44, upK), 0, 0.12]
-        rHand = [0.16 * upK, 0, 0]
-        lArm = [
-          T.MathUtils.lerp(0.65, 2.15, upK),
-          0.32 * upK,
-          T.MathUtils.lerp(-0.18, -0.42, upK)
-        ]
-        lFore = [0.58 * upK, 0, 0]
-      } else if (p < 0.62) {
-        const slam = sm(0.40, 0.56, p)
-        spineRx = T.MathUtils.lerp(0.24, -0.38, slam)
-        spineRy = T.MathUtils.lerp(-0.26, 0.28, slam)
-        rArm = [
-          T.MathUtils.lerp(2.74, 0.56, slam),
-          T.MathUtils.lerp(-0.24, 0.26, slam),
-          T.MathUtils.lerp(0.22, -0.18, slam)
-        ]
-        rFore = [T.MathUtils.lerp(0.44, 0.22, slam), 0, 0]
-        rHand = [T.MathUtils.lerp(0.16, -0.28, slam), 0, 0]
-        lArm = [
-          T.MathUtils.lerp(2.15, 0.48, slam),
-          T.MathUtils.lerp(0.32, -0.26, slam),
-          -0.46
-        ]
-        lFore = [0.64, 0, 0]
+      let crouchY = 0
+      if (p < 0.24) {
+        const k = sm(0, 0.24, p)
+        crouchY = -0.20 * k
+        spineRx = -0.14 * k
+        spineRy = -0.08 * k
+        rArm = [T.MathUtils.lerp(1.22, 1.85, k), -0.16 * k, -0.26 * k]
+        rFore = [T.MathUtils.lerp(0.55, 0.78, k), 0, -0.24 * k]
+        rHand = [0.10 * k, 0, 0]
+        lArm = [T.MathUtils.lerp(0.65, 1.85, k), 0.16 * k, 0.26 * k]
+        lFore = [T.MathUtils.lerp(0.45, 0.78, k), 0, 0.24 * k]
+      } else if (p < 0.54) {
+        const upK = sm(0.24, 0.48, p)
+        crouchY = T.MathUtils.lerp(-0.20, 0.08, upK)
+        spineRx = T.MathUtils.lerp(-0.14, 0.30, upK)
+        spineRy = -0.06 * (1 - upK)
+        // Both arms rise symmetrically high overhead holding Stormbreaker with both hands!
+        rArm = [T.MathUtils.lerp(1.85, 2.92, upK), -0.10, -0.24]
+        rFore = [T.MathUtils.lerp(0.78, 0.48, upK), 0, -0.26]
+        rHand = [0.22 * upK, 0, 0]
+        lArm = [T.MathUtils.lerp(1.85, 2.92, upK), 0.10, 0.24]
+        lFore = [T.MathUtils.lerp(0.78, 0.48, upK), 0, 0.26]
+      } else if (p < 0.74) {
+        const slam = sm(0.54, 0.68, p)
+        crouchY = T.MathUtils.lerp(0.08, -0.26, slam)
+        spineRx = T.MathUtils.lerp(0.30, -0.52, slam)
+        spineRy = 0.06 * slam
+        // Both hands slam Stormbreaker forcefully downward together!
+        rArm = [T.MathUtils.lerp(2.92, 0.52, slam), -0.08, -0.24]
+        rFore = [T.MathUtils.lerp(0.48, 0.24, slam), 0, -0.22]
+        rHand = [T.MathUtils.lerp(0.22, -0.34, slam), 0, 0]
+        lArm = [T.MathUtils.lerp(2.92, 0.52, slam), 0.08, 0.24]
+        lFore = [T.MathUtils.lerp(0.48, 0.24, slam), 0, 0.22]
       } else {
-        const rec = sm(0.62, 1.0, p)
-        spineRx = T.MathUtils.lerp(-0.38, -0.06, rec)
-        spineRy = T.MathUtils.lerp(0.28, -0.08, rec)
-        rArm = [
-          T.MathUtils.lerp(0.56, 1.18, rec),
-          T.MathUtils.lerp(0.26, -0.12, rec),
-          T.MathUtils.lerp(-0.18, 0.14, rec)
-        ]
-        rFore = [T.MathUtils.lerp(0.22, 0.58, rec), 0, 0.08 * rec]
-        rHand = [T.MathUtils.lerp(-0.28, 0.04, rec), 0, 0]
-        lArm = [T.MathUtils.lerp(0.48, 0.22, rec), -0.18 * (1 - rec), -0.24 * (1 - rec)]
-        lFore = [0.45 * (1 - rec), 0, 0]
-        blend = 1 - 0.18 * rec
+        const rec = sm(0.74, 1.0, p)
+        crouchY = T.MathUtils.lerp(-0.26, 0, rec)
+        spineRx = T.MathUtils.lerp(-0.52, -0.04, rec)
+        spineRy = 0.06 * (1 - rec)
+        rArm = [T.MathUtils.lerp(0.52, 1.18, rec), T.MathUtils.lerp(-0.08, -0.12, rec), T.MathUtils.lerp(-0.24, 0.14, rec)]
+        rFore = [T.MathUtils.lerp(0.24, 0.56, rec), 0, T.MathUtils.lerp(-0.22, 0.08, rec)]
+        rHand = [T.MathUtils.lerp(-0.34, 0.04, rec), 0, 0]
+        lArm = [T.MathUtils.lerp(0.52, 0.20, rec), 0.08 * (1 - rec), 0.24 * (1 - rec)]
+        lFore = [0.24 * (1 - rec), 0, 0.22 * (1 - rec)]
+        blend = 1 - 0.2 * rec
       }
+      return { blend, spineRx, spineRy, rArm, rFore, rHand, lArm, lFore, grip, crouchY, twoHanded: true }
     }
 
     return { blend, spineRx, spineRy, rArm, rFore, rHand, lArm, lFore, grip }
@@ -806,7 +804,7 @@ export function attachMark85(rig) {
     if (bones.Hips && hipsRestRoot) {
       vTmp.set(
         hipsRestRoot.x + pivot.position.x,
-        hipsRestRoot.y + (pivot.position.y - REST_PIVOT_Y),
+        hipsRestRoot.y + (pivot.position.y - REST_PIVOT_Y) + (ov?.crouchY || 0),
         hipsRestRoot.z + pivot.position.z
       )
       markRoot.localToWorld(vTmp)
@@ -857,11 +855,12 @@ export function attachMark85(rig) {
           qPoseA.copy(baseFore).multiply(qPoseB.setFromEuler(ePose.set(ov.rHand[0], ov.rHand[1], ov.rHand[2], 'YXZ')))
           baseHand.slerp(qPoseA, b)
         } else if (ov.lArm) {
+          const lb = ov.twoHanded ? b : b * 0.85
           qPoseA.copy(qSpineW).multiply(qPoseB.setFromEuler(ePose.set(ov.lArm[0], ov.lArm[1], ov.lArm[2], 'YXZ')))
-          baseArm.slerp(qPoseA, b * 0.85)
+          baseArm.slerp(qPoseA, lb)
           if (ov.lFore) {
             qPoseA.copy(baseArm).multiply(qPoseB.setFromEuler(ePose.set(ov.lFore[0], ov.lFore[1], ov.lFore[2], 'YXZ')))
-            baseFore.slerp(qPoseA, b * 0.85)
+            baseFore.slerp(qPoseA, lb)
           }
         }
       }

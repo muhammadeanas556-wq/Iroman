@@ -3,7 +3,7 @@ import {detectDeviceProfile} from './device-tier.js'
 const key='aegis.settings.32'
 const levels=['low','medium','high','ultra']
 const presetValues={
- low:   [65,0,0,0,0,0,0,0,false,false],
+ low:   [55,0,0,0,0,0,0,0,false,false],
  medium:[75,1,0,1,1,1,1,1,false,true],
  high:  [90,2,2,1,2,2,2,2,true,true],
  ultra: [100,3,4,2,2,2,2,3,true,true]
@@ -24,7 +24,7 @@ const by=id=>document.getElementById(id)
 const audioRows=[['master','Master volume','All in-game audio'],['ambience','Ambience','Wind, water and rides'],['flight','Flight','Turbines, boost and tricks'],['effects','Effects','Attacks, debris and impacts'],['ui','Interface','Menus and suit assembly']]
 const cap=s=>s[0].toUpperCase()+s.slice(1)
 const selectOptions={
- resolution:[[100,'100%'],[90,'90%'],[75,'75%'],[65,'65%'],[60,'60%'],[50,'50%']],
+ resolution:[[100,'100%'],[90,'90%'],[75,'75%'],[65,'65%'],[55,'55%'],[50,'50%']],
  shadows:[[3,'Ultra'],[2,'High'],[1,'Low'],[0,'Off']],
  aa:[[4,'4× MSAA'],[2,'2× MSAA'],[0,'Off']],
  reflections:[[2,'Full'],[1,'Reduced'],[0,'Sky only']],

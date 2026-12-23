@@ -106,7 +106,7 @@ export function makeMissions(scene,hooks){
   pilot:{flying:false,vel:new V(),boost:0,landed:true},
   dormant:false,phase:'',prompt:null,alertLevel:0,stats:null,boss:null,onBossPhase:null
  }
- let def=null,index=0,state='idle',intro=0,end=null,ending=0,blastId=0
+ let def=null,index=0,state='idle',intro=0,end=null,ending=0,blastId=0,aiTick=0
  const bolts=[],puffs=[],decals=[],blasts=new Map(),timers=[]
  // Drifting dust haze around the pilot (a cheap volumetric cue).
  const DN=240,dp=new Float32Array(DN*3),dseed=Float32Array.from({length:DN},()=>random())
@@ -470,7 +470,16 @@ export function makeMissions(scene,hooks){
    if(intro<=0){state='active';w.dormant=false;def.onStart?.(w)}
   }
   if(!over){
-   for(const u of w.units)u.update?.(dt)
+   aiTick++
+   for(const u of w.units){
+    if(!u.update)continue
+    if(!u.boss&&u.alive&&u.pos){
+     const d2=(u.pos.x-player.x)**2+(u.pos.z-player.z)**2
+     if(d2>160*160){if(((aiTick+u.id)&3)!==0)continue;u.update(dt*4);continue}
+     if(d2>85*85){if(((aiTick+u.id)&1)!==0)continue;u.update(dt*2);continue}
+    }
+    u.update(dt)
+   }
    def.update?.(w,dt)
    if(state==='active'&&def.isComplete?.(w))finish(true)
    if(pos.y<w.floor-22&&w.checkpoint){hooks.teleport?.(w.checkpoint.pos,w.checkpoint.yaw);w.say('Out of bounds  /  Returning to the camp',2)}

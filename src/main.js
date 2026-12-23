@@ -276,7 +276,7 @@ async function launch(){
  targetLock=createTargetLock({getMissions:()=>missions,incidents:actions.incidents,getDeckFight:()=>deckFight,getInvasion:()=>invasion,notify})
  stormbreaker=createStormbreaker(scene,{hero,fx,sound,aimTrace:actions.aimTrace,breakAt,debris,incidents:actions.incidents,
    getMissions:()=>missions,getDeckFight:()=>deckFight,getInvasion:()=>invasion,
-   getPilotPos:()=>pos,getPilotVel:()=>vel,getPilotForward:()=>direction(yaw,0),
+   getPilotPos:()=>pos,getPilotVel:()=>vel,getPilotForward:()=>direction(yaw,0),getCameraPos:()=>camera.position,
    setPilotHeading:(ny,np,alpha=1)=>{const dy=Math.atan2(Math.sin(ny-yaw),Math.cos(ny-yaw));yaw+=dy*alpha;pitch=pitch+(np-pitch)*alpha},
    enableFlight:()=>{flying=true;landed=diving=false;preload=0},
    targetLock,
@@ -1489,7 +1489,7 @@ async function launch(){
    meter.innerHTML='<strong>'+Math.round(1000/ms)+' FPS</strong><span>'+ms.toFixed(1)+' ms</span><span>'+canvas.width+' × '+canvas.height+'</span>'
    frames=msTotal=0
  }
- let prev=null,shadowCooldown=0,camWallDist=5.3
+ let prev=null,shadowCooldown=0,camWallDist=5.3,simTick=0
  function frame(stamp){
    if(prev===null)prev=stamp
    const raw=clamp((stamp-prev)*.001,0,.05);prev=stamp
@@ -1581,8 +1581,10 @@ async function launch(){
      if(flying&&pos.y<10&&vel.lengthSq()>34*34&&time-lastGust>.18){
        crowd.alarm(pos,14);pier.alarm(pos,14);lastGust=time
      }
-     city.update(dt,time,land.ground,pos,vel)
-     crowd.update(dt,pos,land.ground);pier.drawGuests(pos,camera)
+     simTick++
+     const lightCpu=model.video.preset==='low'||touch?.enabled
+     if(!lightCpu||(simTick&1)===0)city.update(lightCpu?dt*2:dt,time,land.ground,pos,vel)
+     if(!lightCpu||(simTick&1)===1){crowd.update(lightCpu?dt*2:dt,pos,land.ground);pier.drawGuests(pos,camera)}
      try{if(blocks.update(dt)&&shadowCooldown<=0){view.shadow();shadowCooldown=.085}}catch(err){console.warn('Building update recovered:',err)}
      stats.update(dt,flying,landed,port.carry)
      try{debris.update(dt,camera)}catch(err){console.warn('Debris update recovered:',err)}
