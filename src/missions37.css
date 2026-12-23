@@ -87,3 +87,18 @@
  #ms37 .ms-intro h2{font-size:14px}
  #ms37 .ms-result h2{font-size:22px}
 }
+
+/* Professional non-blocking Mission Loading Screen (Mobile & Desktop) */
+#ms37 .ms-loading{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:radial-gradient(circle at 50% 42%,rgba(12,24,38,.92),rgba(4,8,14,.97));backdrop-filter:blur(8px);pointer-events:auto;padding:20px}
+#ms37 .ms-loading[hidden]{display:none}
+#ms37 .ms-load-box{width:min(440px,92vw);padding:26px 24px;border-radius:14px;background:rgba(12,20,30,.9);border:1px solid rgba(92,240,255,.32);box-shadow:0 18px 50px rgba(0,0,0,.65);color:#eef6ff;text-align:left}
+#ms37 .ms-load-kicker{display:block;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#62e6ff;font-weight:700;margin-bottom:6px}
+#ms37 .ms-load-title{margin:0 0 16px;font-size:clamp(20px,4vw,26px);letter-spacing:.06em;text-transform:uppercase;color:#fff}
+#ms37 .ms-load-bar{height:8px;width:100%;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;margin-bottom:10px}
+#ms37 .ms-load-bar i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#28c6ff,#7cf7ff);box-shadow:0 0 14px rgba(80,235,255,.65);transition:width .18s ease-out}
+#ms37 .ms-load-meta{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px;color:rgba(230,242,255,.82)}
+#ms37 .ms-load-pct{font-weight:800;color:#7cf7ff;font-variant-numeric:tabular-nums}
+#ms37 .ms-load-err{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:rgba(255,64,48,.16);border:1px solid rgba(255,90,70,.45);color:#ffd2cc;font-size:13px;line-height:1.4}
+#ms37 .ms-load-actions{display:flex;gap:10px;margin-top:16px}
+#ms37 .ms-load-actions button{flex:1;padding:10px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font-weight:700;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+#ms37 .ms-load-actions button.primary{background:#24b8ff;border-color:#6ce6ff;color:#05131f}

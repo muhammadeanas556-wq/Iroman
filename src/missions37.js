@@ -96,9 +96,13 @@ export function makeMissions(scene,hooks){
   if(typeof document==='undefined')return true
   return assetsFor(id).every(k=>isSettled(k))
  }
- function ensureAssets(id){
+ function ensureAssets(id,opts={}){
   if(typeof document==='undefined')return Promise.resolve()
-  return loadMissionAssets(assetsFor(id))
+  return loadMissionAssets(assetsFor(id),opts)
+ }
+ function getDef(id){
+  const i=registry.findIndex(e=>e.id===id)
+  return i>=0?{def:registry[i],index:i}:null
  }
  const player=new V(),chestV=new V()
  const w={
@@ -459,6 +463,18 @@ export function makeMissions(scene,hooks){
  // ---- Lifecycle -------------------------------------------------------------------------
  function wipe(){
   def?.cleanup?.(w)
+  // Dispose per-mission cloned materials & non-shared geometries to prevent mobile GPU memory leaks!
+  root.traverse(o=>{
+   if(o.isMesh){
+    if(o.userData?.clonedMats){
+     for(const m of [].concat(o.material||[]))m?.dispose?.()
+    }
+    if(o.geometry&&!o.userData?.sharedTemplateGeo&&o.geometry!==puffGeo&&o.geometry!==discGeo){
+     // Keep shared unit primitives intact; dispose dynamically created buffer geometries
+     if(o.geometry.userData?.disposable)o.geometry.dispose()
+    }
+   }
+  })
   root.clear()
   w.units.length=w.solids.length=w.effects.length=w.rubble.length=w.marks.length=w.objectives.length=0
   bolts.length=puffs.length=decals.length=timers.length=0
@@ -602,7 +618,14 @@ export function makeMissions(scene,hooks){
   if(hud?.open)openSelect()
  }
  return {
-  start,update,clear,ray,target,openSelect,unlockAll,progress,ready,ensureAssets,hasAssetsFor,
+  start,update,clear,ray,target,openSelect,unlockAll,progress,ready,ensureAssets,hasAssetsFor,getDef,
+  loading:{
+   show:(title,kicker)=>hud?.showLoading?.(title,kicker),
+   update:(pct,stage)=>hud?.updateLoading?.(pct,stage),
+   error:(msg,onRetry,onCancel)=>hud?.showLoadingError?.(msg,onRetry,onCancel),
+   hide:()=>hud?.hideLoading?.(),
+   get open(){return !!hud?.loadingOpen}
+  },
   get assetsReady(){return assetsOk},
   get inCity(){return !!def?.inCity},
   damage:(p,r,d,contact,sustained)=>strike(p,r,d,contact,sustained),

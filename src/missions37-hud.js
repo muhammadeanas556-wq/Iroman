@@ -13,11 +13,22 @@ export function missionHud(camera){
   <div class="ms-alert" hidden></div>
   <div class="ms-boss" hidden><span></span><i><u></u></i><small></small></div>
   <section class="ms-card ms-result" hidden><span></span><h2></h2><dl></dl><p></p><nav></nav></section>
+  <section class="ms-loading" hidden role="status" aria-live="polite">
+   <div class="ms-load-box">
+    <span class="ms-load-kicker">PREPARING MISSION</span>
+    <h2 class="ms-load-title">Loading Mission</h2>
+    <div class="ms-load-bar"><i></i></div>
+    <div class="ms-load-meta"><small class="ms-load-stage">Preparing Mission</small><b class="ms-load-pct">0%</b></div>
+    <p class="ms-load-err" hidden></p>
+    <div class="ms-load-actions" hidden><button type="button" class="primary ms-load-retry">Retry</button><button type="button" class="ms-load-cancel">Back</button></div>
+   </div>
+  </section>
   <section class="ms-select" hidden><div><h2>Missions</h2><p>Choose an operation.</p><ol></ol><button type="button" class="ms-close">Back</button></div></section>`
  document.body.appendChild(root)
  const q=s=>root.querySelector(s)
  const intro=q('.ms-intro'),panel=q('.ms-panel'),prompt=q('.ms-prompt'),alertEl=q('.ms-alert'),boss=q('.ms-boss')
  const result=q('.ms-result'),select=q('.ms-select'),mainList=q('.ms-main'),sideList=q('.ms-side')
+ const loading=q('.ms-loading'),loadKicker=q('.ms-load-kicker'),loadTitle=q('.ms-load-title'),loadFill=q('.ms-load-bar i'),loadStage=q('.ms-load-stage'),loadPct=q('.ms-load-pct'),loadErr=q('.ms-load-err'),loadActs=q('.ms-load-actions'),loadRetry=q('.ms-load-retry'),loadCancel=q('.ms-load-cancel')
  const marks=Array.from({length:3},()=>{
   const m=document.createElement('div');m.className='ms-mark';m.hidden=true
   m.innerHTML='<i></i><span></span>';root.appendChild(m);return m
@@ -120,11 +131,37 @@ export function missionHud(camera){
   root.hidden=false;select.hidden=false
   select.querySelector('.ms-close').onclick=()=>{select.hidden=true;if(!document.body.classList.contains('ms37-on'))root.hidden=true;onClose?.()}
  }
+ function showLoading(title,kicker='PREPARING MISSION'){
+  root.hidden=false;select.hidden=true;result.hidden=true;intro.hidden=true
+  loadErr.hidden=true;loadActs.hidden=true
+  text(loadKicker,kicker);text(loadTitle,title||'Loading Mission')
+  text(loadStage,'Preparing Mission');text(loadPct,'0%')
+  loadFill.style.width='0%'
+  loading.hidden=false
+ }
+ function updateLoading(pct,stage){
+  const p=Math.max(0,Math.min(100,Math.round(pct||0)))
+  loadFill.style.width=p+'%'
+  text(loadPct,p+'%')
+  if(stage)text(loadStage,stage)
+ }
+ function showLoadingError(msg,onRetry,onCancel){
+  loadErr.hidden=false;loadActs.hidden=false
+  text(loadErr,msg||'Failed to load mission assets. Check your connection and retry.')
+  text(loadStage,'Loading Failed')
+  loadRetry.onclick=()=>{loadErr.hidden=true;loadActs.hidden=true;onRetry?.()}
+  loadCancel.onclick=()=>{hideLoading();onCancel?.()}
+ }
+ function hideLoading(){
+  loading.hidden=true
+  if(!document.body.classList.contains('ms37-on')&&select.hidden&&result.hidden)root.hidden=true
+ }
  function clear(){
-  root.hidden=true;intro.hidden=panel.hidden=prompt.hidden=alertEl.hidden=boss.hidden=result.hidden=select.hidden=true
+  root.hidden=true;intro.hidden=panel.hidden=prompt.hidden=alertEl.hidden=boss.hidden=result.hidden=select.hidden=loading.hidden=true
   for(const m of marks)m.hidden=true
   document.body.classList.remove('ms37-on')
  }
- return {begin,paint,finish,list,clear,get open(){return !select.hidden},root,
+ return {begin,paint,finish,list,clear,showLoading,updateLoading,showLoadingError,hideLoading,
+  get open(){return !select.hidden},get loadingOpen(){return !loading.hidden},root,
   dispose(){root.remove()}}
 }

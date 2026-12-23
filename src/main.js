@@ -366,22 +366,49 @@ async function launch(){
    onStart:heroId=>launchAgeOfUltron(heroId),
    onCancel:()=>missions.openSelect()
  })
+ let missionLoading=false
+ const nextFrame=()=>new Promise(r=>typeof requestAnimationFrame==='function'?requestAnimationFrame(()=>r()):setTimeout(r,0))
  async function launchAgeOfUltron(heroId='ironman'){
-   if(mode==='boot')return
+   if(mode==='boot'||missionLoading)return
+   missionLoading=true
    const def=getAvengerById(heroId)
-   notify(`Loading ${def.name} & Age of Ultron assets...`,2)
-   await Promise.all([
-     missions.hasAssetsFor('age_of_ultron')?Promise.resolve():missions.ensureAssets('age_of_ultron'),
-     loadAvengerAssets(['thor','cap','hulk','widow','hawkeye','loki'])
-   ])
-   if(mode!=='play')play()
-   actions.clear();course.clear()
-   if(invasion.active)invasion.reset()
-   reset(false)
-   const spawn=missions.start('age_of_ultron',{heroId:def.id,heroName:def.name})
-   if(spawn)placeAt(spawn.pos,spawn.yaw)
-   avengerCtrl.activate(def.id,missions.world)
-   mission13Hud.show(def.id)
+   const meta=missions.getDef('age_of_ultron')
+   const kicker='MISSION '+String((meta?.index??12)+1).padStart(2,'0')+'  /  '+def.name.toUpperCase()
+   missions.loading.show(meta?.def?.title||'Age of Ultron',kicker)
+   missions.loading.update(6,'Preparing Mission')
+   await nextFrame()
+   try{
+     let mPct=0,avDone=false
+     const report=()=>{
+       const pct=Math.min(82,Math.round(8+mPct*0.58+(avDone?16:0)))
+       missions.loading.update(pct,avDone?'Loading Enemies & Environment':'Loading Avengers & Battlefield Assets')
+     }
+     await Promise.all([
+       missions.hasAssetsFor('age_of_ultron')?(mPct=100,Promise.resolve()):missions.ensureAssets('age_of_ultron',{
+         onProgress:({loaded,total,pct})=>{mPct=pct;missions.loading.update(Math.min(80,Math.round(8+pct*0.58+(avDone?16:0))),`Loading Battlefield Assets (${loaded} / ${total})`)}
+       }),
+       loadAvengerAssets(['thor','cap','hulk','widow','hawkeye','loki']).then(()=>{avDone=true;report()})
+     ])
+     missions.loading.update(86,'Initializing Physics & Squad')
+     await nextFrame()
+     if(mode!=='play')play()
+     actions.clear();course.clear()
+     if(invasion.active)invasion.reset()
+     reset(false)
+     const spawn=missions.start('age_of_ultron',{heroId:def.id,heroName:def.name})
+     missions.loading.update(94,'Preparing Graphics')
+     await nextFrame()
+     if(spawn)placeAt(spawn.pos,spawn.yaw)
+     avengerCtrl.activate(def.id,missions.world)
+     mission13Hud.show(def.id)
+     missions.loading.update(100,'Starting Mission')
+     missions.loading.hide()
+     missionLoading=false
+   }catch(err){
+     console.error('Age of Ultron load failed:',err)
+     missionLoading=false
+     missions.loading.error('Failed to load Age of Ultron assets.',()=>launchAgeOfUltron(heroId),()=>missions.openSelect())
+   }
  }
  function placeAt(p,yw){
    clearKeys();gear.clear();clearMotion()
@@ -389,17 +416,45 @@ async function launch(){
    heading.copy(direction(yaw,pitch));lateral.set(Math.cos(yaw),0,-Math.sin(yaw))
    hints=0;stats.anchor();view.shadow()
  }
- function launchMission(id){
-   if(mode==='boot')return
+ async function launchMission(id){
+   if(mode==='boot'||missionLoading)return
    if(id==='age_of_ultron'){avengerSelect.open();return}
+   missionLoading=true
    avengerCtrl.deactivate();mission13Hud.hide()
-   if(!missions.hasAssetsFor(id)){notify('Loading mission 3D assets...',2);missions.ensureAssets(id).then(()=>launchMission(id));return}
-   if(mode!=='play')play()
-   actions.clear();course.clear()
-   if(invasion.active)invasion.reset()
-   reset(false)
-   const spawn=missions.start(id)
-   if(spawn)placeAt(spawn.pos,spawn.yaw)
+   const meta=missions.getDef(id)
+   const kicker='MISSION '+String((meta?.index??0)+1).padStart(2,'0')
+   missions.loading.show(meta?.def?.title||id,kicker)
+   missions.loading.update(6,'Preparing Mission')
+   await nextFrame()
+   try{
+     if(!missions.hasAssetsFor(id)){
+       await missions.ensureAssets(id,{
+         onProgress:({loaded,total,pct})=>{
+           const scaled=Math.min(82,Math.round(8+pct*0.74))
+           missions.loading.update(scaled,`Loading Enemies & Vehicles (${loaded} / ${total})`)
+         }
+       })
+     }else{
+       missions.loading.update(82,'Cached Assets Ready')
+     }
+     missions.loading.update(88,'Initializing Physics & Environment')
+     await nextFrame()
+     if(mode!=='play')play()
+     actions.clear();course.clear()
+     if(invasion.active)invasion.reset()
+     reset(false)
+     const spawn=missions.start(id)
+     missions.loading.update(95,'Preparing Graphics')
+     await nextFrame()
+     if(spawn)placeAt(spawn.pos,spawn.yaw)
+     missions.loading.update(100,'Starting Mission')
+     missions.loading.hide()
+     missionLoading=false
+   }catch(err){
+     console.error('Mission load failed:',id,err)
+     missionLoading=false
+     missions.loading.error('Failed to load mission assets. Tap Retry to try again.',()=>launchMission(id),()=>missions.openSelect())
+   }
  }
  function breakAt(p,r,d,continuous=false,source='',contact=null){
    try{
