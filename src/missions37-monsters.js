@@ -8,38 +8,38 @@ const turn=(a,b,r)=>a+clamp(wrap(b-a),-r,r)
 const rnd=(a,b)=>a+(b-a)*random()
 const aimFlat=(a,b)=>atan2(b.x-a.x,b.z-a.z)
 
-// Monster roster with exact HP & visual scale tiers (NO battery icons!):
-//  - Small monsters  : 25-30 HP, normal scale (~2.0-2.3m height)
-//  - Medium monsters : 40-50 HP, medium scale (~2.4-2.8m height)
-//  - Large monsters  : 60-80 HP, large scale (~3.1-3.6m height)
-//  - Boss monsters   : 100 HP, clearly oversized (~4.4-5.2m height) with matching collision bounds
+// Monster roster with increased visual sizes & proportionally scaled hitboxes (NO battery icons!):
+//  - Small monsters  : 25-30 HP, enlarged ~1.3x (~2.7-3.0m height) for crisp aerial targeting
+//  - Medium monsters : 40-50 HP, enlarged ~1.3x (~3.2-3.6m height)
+//  - Large monsters  : 60-80 HP, enlarged ~1.28x (~4.0-4.5m height)
+//  - Boss monsters   : 100 HP, towering oversized (~5.4-6.0m height) with matching collision bounds
 export const KINDS={
  // --- Small monsters (25-30 HP) ---
- gargoyle:{model:'gargoyle',tier:'small',style:'leaper',hp:25,scale:1.0,radius:.7,height:2.2,walk:2.0,run:6.2,reach:2.6,windup:.4,dmg:9,leap:14,leapRange:[6,14],cool:[.8,1.4],sight:64,hint:'Leaper'},
- lurker:{model:'lurker',tier:'small',style:'spitter',hp:25,scale:1.02,radius:.58,height:2.1,walk:1.8,run:5.6,reach:2.2,windup:.52,dmg:7,range:[11,26],cool:[1.4,2.2],sight:66,hint:'Acid spitter'},
- nyxarion:{model:'nyxarion',tier:'small',style:'charger',hp:30,scale:1.08,radius:.65,height:2.2,walk:2.1,run:6.6,rush:8.8,reach:2.5,windup:.42,dmg:10,cool:[.75,1.3],sight:66,hint:'Violet Eclipse'},
- aetherion:{model:'aetherion',tier:'small',style:'spitter',hp:30,scale:1.1,radius:.65,height:2.2,walk:1.9,run:5.8,reach:2.3,windup:.5,dmg:8,range:[11,28],cool:[1.3,2.1],sight:68,hint:'Violet Seraph'},
- protector:{model:'protector',tier:'small',style:'leaper',hp:30,scale:1.1,radius:.68,height:2.25,walk:2.0,run:6.1,reach:2.5,windup:.44,dmg:10,leap:14,leapRange:[6,15],cool:[.9,1.5],sight:65,hint:'Fallen Seraph'},
+ gargoyle:{model:'gargoyle',tier:'small',style:'leaper',hp:25,scale:1.32,radius:.92,height:2.85,walk:2.1,run:6.4,reach:3.0,windup:.4,dmg:9,leap:14,leapRange:[6,15],cool:[.8,1.4],sight:66,hint:'Leaper'},
+ lurker:{model:'lurker',tier:'small',style:'spitter',hp:25,scale:1.34,radius:.82,height:2.75,walk:1.9,run:5.8,reach:2.7,windup:.52,dmg:7,range:[11,28],cool:[1.4,2.2],sight:68,hint:'Acid spitter'},
+ nyxarion:{model:'nyxarion',tier:'small',style:'charger',hp:30,scale:1.40,radius:.90,height:2.85,walk:2.1,run:6.6,rush:8.8,reach:3.0,windup:.42,dmg:10,cool:[.75,1.3],sight:68,hint:'Violet Eclipse'},
+ aetherion:{model:'aetherion',tier:'small',style:'spitter',hp:30,scale:1.42,radius:.90,height:2.90,walk:1.9,run:5.8,reach:2.8,windup:.5,dmg:8,range:[11,30],cool:[1.3,2.1],sight:70,hint:'Violet Seraph'},
+ protector:{model:'protector',tier:'small',style:'leaper',hp:30,scale:1.42,radius:.92,height:2.95,walk:2.0,run:6.2,reach:3.0,windup:.44,dmg:10,leap:14,leapRange:[6,16],cool:[.9,1.5],sight:68,hint:'Fallen Seraph'},
 
  // --- Medium monsters (40-50 HP) ---
- demon:{model:'demon',tier:'medium',style:'charger',hp:40,scale:1.08,radius:.68,height:2.45,walk:1.9,run:6.4,rush:8.6,reach:2.6,windup:.42,dmg:12,cool:[.7,1.3],sight:64,hint:'Charger'},
- auric:{model:'auric',tier:'medium',style:'charger',hp:45,scale:1.25,radius:.78,height:2.55,walk:1.9,run:6.0,rush:8.2,reach:2.8,windup:.48,dmg:14,cool:[.8,1.4],sight:62,hint:'Gilded Conqueror'},
- voidNemesis:{model:'voidNemesis',tier:'medium',style:'spitter',hp:45,scale:1.28,radius:.76,height:2.6,walk:1.8,run:5.5,reach:2.6,windup:.52,dmg:12,range:[12,30],cool:[1.3,2.0],sight:68,hint:'Abyssal Angel'},
- flameBull:{model:'flameBull',tier:'medium',style:'charger',hp:50,scale:1.32,radius:.92,height:2.65,walk:2.0,run:6.8,rush:9.4,reach:3.0,windup:.45,dmg:16,slam:3.2,cool:[.9,1.5],sight:64,hint:'Infernal Beast',resist:true},
- umbraxon:{model:'umbraxon',tier:'medium',style:'bruiser',hp:50,scale:1.35,radius:.9,height:2.75,walk:1.7,run:4.6,reach:3.2,windup:.68,dmg:18,slam:3.4,cool:[1.1,1.8],sight:58,hint:'Thornborn Colossus',resist:true},
+ demon:{model:'demon',tier:'medium',style:'charger',hp:40,scale:1.42,radius:.96,height:3.20,walk:1.9,run:6.4,rush:8.6,reach:3.2,windup:.42,dmg:12,cool:[.7,1.3],sight:66,hint:'Charger'},
+ auric:{model:'auric',tier:'medium',style:'charger',hp:45,scale:1.62,radius:1.08,height:3.30,walk:1.9,run:6.0,rush:8.2,reach:3.4,windup:.48,dmg:14,cool:[.8,1.4],sight:64,hint:'Gilded Conqueror'},
+ voidNemesis:{model:'voidNemesis',tier:'medium',style:'spitter',hp:45,scale:1.66,radius:1.06,height:3.38,walk:1.8,run:5.5,reach:3.2,windup:.52,dmg:12,range:[12,32],cool:[1.3,2.0],sight:70,hint:'Abyssal Angel'},
+ flameBull:{model:'flameBull',tier:'medium',style:'charger',hp:50,scale:1.72,radius:1.22,height:3.48,walk:2.0,run:6.8,rush:9.4,reach:3.6,windup:.45,dmg:16,slam:3.8,cool:[.9,1.5],sight:66,hint:'Infernal Beast',resist:true},
+ umbraxon:{model:'umbraxon',tier:'medium',style:'bruiser',hp:50,scale:1.76,radius:1.22,height:3.58,walk:1.7,run:4.6,reach:3.8,windup:.68,dmg:18,slam:4.0,cool:[1.1,1.8],sight:60,hint:'Thornborn Colossus',resist:true},
 
  // --- Large monsters (60-80 HP) ---
- brute:{model:'brute',tier:'large',style:'thrower',hp:65,scale:1.38,radius:.95,height:3.1,walk:1.6,run:4.2,reach:3.4,windup:.82,dmg:20,slam:3.5,range:[12,30],cool:[1.9,2.8],sight:60,hint:'Fireball thrower',resist:true},
- cyclops:{model:'cyclops',tier:'large',style:'bruiser',hp:75,scale:1.42,radius:1.05,height:3.3,walk:1.6,run:4.4,reach:3.8,windup:.76,dmg:22,slam:3.8,cool:[1.1,1.9],sight:56,hint:'Heavy strike',resist:true},
- ironvex:{model:'ironvex',tier:'large',style:'bruiser',hp:75,scale:1.65,radius:1.15,height:3.4,walk:1.6,run:4.3,reach:3.8,windup:.78,dmg:22,slam:4.0,cool:[1.2,2.0],sight:58,hint:'Bronze Colossus',resist:true},
- rhaum:{model:'rhaum',tier:'large',style:'thrower',hp:80,scale:1.7,radius:1.18,height:3.5,walk:1.6,run:4.2,reach:3.6,windup:.8,dmg:24,slam:3.8,range:[13,32],cool:[1.8,2.6],sight:62,hint:'Hellforged Colossus',resist:true},
- ignaroth:{model:'ignaroth',tier:'large',style:'thrower',hp:80,scale:1.72,radius:1.2,height:3.55,walk:1.6,run:4.3,reach:3.7,windup:.8,dmg:24,slam:4.0,range:[13,34],cool:[1.7,2.5],sight:64,hint:'Molten Behemoth',resist:true},
+ brute:{model:'brute',tier:'large',style:'thrower',hp:65,scale:1.78,radius:1.28,height:4.00,walk:1.6,run:4.2,reach:4.1,windup:.82,dmg:20,slam:4.2,range:[12,32],cool:[1.9,2.8],sight:62,hint:'Fireball thrower',resist:true},
+ cyclops:{model:'cyclops',tier:'large',style:'bruiser',hp:75,scale:1.84,radius:1.38,height:4.25,walk:1.6,run:4.4,reach:4.4,windup:.76,dmg:22,slam:4.4,cool:[1.1,1.9],sight:58,hint:'Heavy strike',resist:true},
+ ironvex:{model:'ironvex',tier:'large',style:'bruiser',hp:75,scale:2.08,radius:1.46,height:4.30,walk:1.6,run:4.3,reach:4.5,windup:.78,dmg:22,slam:4.6,cool:[1.2,2.0],sight:60,hint:'Bronze Colossus',resist:true},
+ rhaum:{model:'rhaum',tier:'large',style:'thrower',hp:80,scale:2.14,radius:1.50,height:4.40,walk:1.6,run:4.2,reach:4.3,windup:.8,dmg:24,slam:4.5,range:[13,34],cool:[1.8,2.6],sight:64,hint:'Hellforged Colossus',resist:true},
+ ignaroth:{model:'ignaroth',tier:'large',style:'thrower',hp:80,scale:2.18,radius:1.52,height:4.50,walk:1.6,run:4.3,reach:4.4,windup:.8,dmg:24,slam:4.6,range:[13,36],cool:[1.7,2.5],sight:66,hint:'Molten Behemoth',resist:true},
 
- // --- Boss-class oversized monsters (100 HP, 2.1x-2.5x normal height) ---
- forestGolem:{model:'forestGolem',tier:'boss',boss:true,style:'bruiser',hp:100,scale:2.35,radius:1.75,height:4.8,walk:1.8,run:4.8,reach:4.6,windup:.78,dmg:26,slam:5.2,cool:[1.1,1.8],sight:72,hint:'Forest Guardian Golem',resist:true},
- doomreaver:{model:'doomreaver',tier:'boss',boss:true,style:'charger',hp:100,scale:2.25,radius:1.65,height:4.6,walk:2.0,run:6.2,rush:8.6,reach:4.4,windup:.55,dmg:24,slam:4.8,cool:[.95,1.6],sight:74,hint:'Gilded Doomreaver',resist:true},
- hellforged:{model:'hellforged',tier:'boss',boss:true,style:'thrower',hp:100,scale:2.45,radius:1.85,height:5.0,walk:1.7,run:4.6,reach:4.6,windup:.76,dmg:26,slam:5.2,range:[14,38],cool:[1.5,2.3],sight:76,hint:'Infernal Titan',resist:true},
- malgorath:{model:'malgorath',tier:'boss',boss:true,style:'thrower',hp:100,scale:2.4,radius:1.8,height:4.9,walk:1.7,run:4.7,reach:4.6,windup:.74,dmg:26,slam:5.0,range:[14,38],cool:[1.5,2.2],sight:76,hint:'Hellfire Colossus',resist:true}
+ // --- Boss-class towering oversized monsters (100 HP, 5.4-6.0m tall) ---
+ forestGolem:{model:'forestGolem',tier:'boss',boss:true,style:'bruiser',hp:100,scale:2.80,radius:2.05,height:5.70,walk:1.8,run:4.8,reach:5.4,windup:.78,dmg:26,slam:5.8,cool:[1.1,1.8],sight:76,hint:'Forest Guardian Golem',resist:true},
+ doomreaver:{model:'doomreaver',tier:'boss',boss:true,style:'charger',hp:100,scale:2.72,radius:1.95,height:5.50,walk:2.0,run:6.2,rush:8.6,reach:5.2,windup:.55,dmg:24,slam:5.4,cool:[.95,1.6],sight:78,hint:'Gilded Doomreaver',resist:true},
+ hellforged:{model:'hellforged',tier:'boss',boss:true,style:'thrower',hp:100,scale:2.92,radius:2.15,height:5.95,walk:1.7,run:4.6,reach:5.4,windup:.76,dmg:26,slam:5.8,range:[14,40],cool:[1.5,2.3],sight:80,hint:'Infernal Titan',resist:true},
+ malgorath:{model:'malgorath',tier:'boss',boss:true,style:'thrower',hp:100,scale:2.86,radius:2.10,height:5.80,walk:1.7,run:4.7,reach:5.4,windup:.74,dmg:26,slam:5.6,range:[14,40],cool:[1.5,2.2],sight:80,hint:'Hellfire Colossus',resist:true}
 }
 export const available=kind=>!!(KINDS[kind]&&hasModel(KINDS[kind].model))
 

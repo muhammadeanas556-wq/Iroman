@@ -15,13 +15,13 @@ export const doom13={
  title:'Victor Von Doom',
  location:'Free-Flight Metropolis  /  Doomsday Showdown',
  inCity:true,
- assets:['doom','fireDragon','iceDragon','hellforged','doomreaver','ignaroth','rhaum','flameBull','nyxarion','heavyTank','scoutTank','rocketTruck','stealthJet','vtolJet'],
+ assets:['doom','fireDragon','iceDragon','hellforged','malgorath','forestGolem','doomreaver','ignaroth','rhaum','ironvex','umbraxon','flameBull','nyxarion','auric','voidNemesis','heavyTank','scoutTank','rocketTruck','stealthJet','vtolJet'],
  introSeconds:3.0,
  origin:[0,0,0],
  briefing:'DOOMSDAY: Victor Von Doom (100 HP) has unleashed an army of monsters, oversized Titans, heavy tanks, fighter jets, and Fire & Ice Dragons across the burning metropolis. Crush the invasion and defeat Doom!',
  outro:'Victor Von Doom has fallen and the city is saved. Campaign complete — you are MR NOBODY.',
  objectives:[
-  {id:'invaders',kind:'main',text:'Defeat Doom\'s monster army & heavy armor',max:16},
+  {id:'invaders',kind:'main',text:'Defeat Doom\'s monster army & heavy armor',max:22},
   {id:'dragons',kind:'main',text:'Slay Fire & Ice Dragons (100 HP Bosses)',max:2},
   {id:'doom',kind:'main',text:'Defeat Victor Von Doom (100 HP Boss)'},
   {id:'summons',kind:'side',text:'Defeat Doom\'s Titan reinforcements',max:4,hidden:true}
@@ -83,9 +83,16 @@ export const doom13={
    M('rhaum',78,200,[[78,200],[40,225]]),
    M('brute',0,180,[[0,180],[0,255]]),
    M('cyclops',-16,160,[[-16,160],[16,160]]),
-   // Oversized 100 HP Boss Monsters!
+   // Oversized 100 HP Boss Monsters distributed across war sectors!
    Monsters.bossMonster(w,'hellforged',-65,235,{name:'Hellforged Infernal Titan',hp:100}),
    Monsters.bossMonster(w,'doomreaver',65,235,{name:'Velkaroth Doomreaver',hp:100}),
+   Monsters.bossMonster(w,'forestGolem',-88,165,{name:'Forest Guardian Golem',hp:100}),
+   Monsters.bossMonster(w,'malgorath',88,165,{name:'Malgorath Hellfire Colossus',hp:100}),
+   // Additional distributed street squads across West, East & North sectors
+   M('ironvex',-55,155,[[-55,155],[-20,175]]),
+   M('umbraxon',55,155,[[55,155],[20,175]]),
+   M('auric',-98,255,[[-98,255],[-65,255]]),
+   M('voidNemesis',98,255,[[98,255],[65,255]]),
    // Real 3D Tanks & Enemy Stealth Fighter Jet!
    K.tank(w,0,210,0,{name:'Doomsday Heavy Battle Tank',hp:100,boss:false}),
    K.apc(w,-22,230,{route:[[-22,230],[-22,295],[22,295],[22,230]],variant:'scout'}),

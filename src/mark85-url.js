@@ -1,9 +1,9 @@
-// Embedded optimised custom suit & Stormbreaker GLBs (WebP PBR maps + meshopt).
-// Imported dynamically from main.js / lab.js so Node unit tests never choke on .glb imports.
+// Embedded optimised custom suit & Stormbreaker GLBs.
+// Suit 2 = Mark 85, Suit 4 = Mark 46, Suit 5 = Mark Octane, Suit 6 = Mark 85 Stormbreaker.
 import mark85 from './assets37/mark85.glb'
 import hulkbuster from './assets37/hulkbuster.glb'
-import mark7 from './assets37/mark7.glb'
-import mark50 from './assets37/mark50.glb'
+import mark7 from './assets37/mark46.glb'
+import mark50 from './assets37/mark-octane.glb'
 import stormbreaker from './assets37/stormbreaker.glb'
 
 export default { mark85, hulkbuster, mark7, mark50, stormbreaker }

@@ -30,7 +30,7 @@ const SUIT_CFG = {
   },
   [MARK7_SUIT]: {
     tpl: 'mark7',
-    name: 'Mark VII',
+    name: 'Mark 46',
     armAngle: 0.20,
     handYaw: Math.PI / 2,
     relaxStatue: 0.08,
@@ -38,7 +38,7 @@ const SUIT_CFG = {
   },
   [MARK50_SUIT]: {
     tpl: 'mark50',
-    name: 'Mark 50',
+    name: 'Mark Octane',
     armAngle: 0.90,
     handYaw: Math.PI / 2,
     relaxStatue: 0.72,
@@ -815,6 +815,13 @@ export function attachMark85(rig) {
 
     // 1. Pelvis / Hips position & rotation.
     const qPivotHip = rigDelta(hip, qTmp).clone()
+    if (!bones.Hips) {
+      // Unrigged custom suit GLBs (Suit 4 Mark 46, Suit 5 Mark Octane): follow full flight/hover/banking pivot!
+      markRoot.position.set(pivot.position.x, pivot.position.y - REST_PIVOT_Y, pivot.position.z)
+      markRoot.quaternion.copy(qPivotHip)
+      markRoot.updateMatrixWorld(true)
+      return
+    }
     if (bones.Hips && hipsRestRoot) {
       vTmp.set(
         hipsRestRoot.x + pivot.position.x,

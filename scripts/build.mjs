@@ -9,10 +9,10 @@ const test=process.argv.includes('--test')
 const wordmark=read('src/aegis.svg','utf8').trim()
 mkdirSync(test?'test':'dist/assets',{recursive:true})
 const logoHref=test
-  ? 'data:image/webp;base64,'+read('src/textures/mr-nobody-logo.webp').toString('base64')
-  : './assets/mr-nobody-logo.webp'
-if(!test)copyFileSync('src/textures/mr-nobody-logo.webp','dist/assets/mr-nobody-logo.webp')
-const favicon='<link rel="icon" type="image/webp" href="'+logoHref+'"><link rel="shortcut icon" type="image/webp" href="'+logoHref+'"><link rel="apple-touch-icon" href="'+logoHref+'">'
+  ? 'data:image/png;base64,'+read('src/textures/mr-nobody-logo.png').toString('base64')
+  : './assets/mr-nobody-logo.png'
+if(!test)copyFileSync('src/textures/mr-nobody-logo.png','dist/assets/mr-nobody-logo.png')
+const favicon='<link rel="icon" type="image/png" href="'+logoHref+'"><link rel="shortcut icon" type="image/png" href="'+logoHref+'"><link rel="apple-touch-icon" href="'+logoHref+'">'
 const template=path=>read(path,'utf8').replace('<!--WORDMARK-->',()=>wordmark).replaceAll('MR_NOBODY_LOGO',()=>logoHref).replace('</head>',()=>favicon+'</head>')
 const motors=await build({absWorkingDir,entryPoints:['src/audio24/warm32.js'],bundle:true,format:'iife',platform:'browser',target:'es2022',write:false,minify:true})
 // Release build (Vercel): emit .glb models as separate binary files under dist/assets/ so AEGIS.html

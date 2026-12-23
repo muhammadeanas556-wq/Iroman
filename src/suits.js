@@ -34,8 +34,8 @@ const manifest=[
   ['Barrage','Cascade drive',32,101,1.14,.18,[1.38,.83,1.42]],
   ['Mark 85','Nano alloy',45,156,1.25,.135,[.92,1.48,1.65]],
   ['Hulkbuster','Heavy siege',31,98,1.65,.145,[1.58,.86,.74]],
-  ['Mark VII','Classic armor',42,144,1.18,.155,[.96,1.32,1.48]],
-  ['Mark 50','Bleeding edge',47,162,1.22,.128,[.82,1.54,1.88]],
+  ['Mark 46','Civil War armor',44,152,1.22,.145,[.94,1.40,1.56]],
+  ['Mark Octane','Apex nanotech',47,164,1.28,.126,[.86,1.54,1.88]],
   ['Mark 85 Stormbreaker','Thunder god',46,160,1.45,.124,[.98,1.52,2.05]],
   ['Mark 50 Nanotech','Infinity War',49,168,1.38,.118,[.86,1.62,2.05]]
 ]
@@ -89,8 +89,8 @@ const hardware={
   Comet:{throttle:7.8,run:5.4,sprint:9.45,tip:'Reach full thrust faster. Sprint speed is 25% lower.'},
   'Mark 85':{tip:'High-output nano-alloy frame with balanced speed and impact.'},
   Hulkbuster:{gauntlet:1.5,guard:.08,run:6.4,sprint:11.4,tip:'Heavy siege armor with +50% melee impact and 92% guard.'},
-  'Mark VII':{tip:'Classic Avengers armor with rapid thrust and combat output.'},
-  'Mark 50':{carry:.78,tip:'Nanotech bleeding-edge armor with high speed and glide carry.'},
+  'Mark 46':{tip:'High-agility Civil War armor with rapid repulsor and flight thrust.'},
+  'Mark Octane':{carry:.80,tip:'Next-gen Octane armor with high boost velocity and smooth aerial glide.'},
   'Mark 85 Stormbreaker':{gauntlet:1.3,guard:.12,tip:'Press [Tab] to throw Stormbreaker or [Caps Lock] for a heavy Thor lightning strike.'},
   'Mark 50 Nanotech':{carry:.84,gauntlet:1.25,guard:.10,tip:'Infinity War Nanotech Arsenal: [7] Repulsors, [8] Auto-Cannons, [9] Blade, [0] Shield, [-] Heavy Jump Hammer.'}
 }
@@ -99,11 +99,11 @@ export const suits=manifest.map(([title,spec,cruise,boost,damage,charge,jet],i)=
  throttle:4.1,run:6.9,sprint:12.6,carry:0,gauntlet:1,guard:.18,...hardware[title]
 }))
 
-// Only these three armors can be selected or loaded in play:
-// Suit 1 = Titan (slot 0), Suit 2 = Mark 85 (slot 27), Suit 6 = Mark 85 Stormbreaker (slot 31).
-// Suits 2-27 and removed suits 3 (Hulkbuster), 4 (Mark VII), 5 (Mark 50), 7 (Mark 50 Nanotech)
-// are excluded from the hangar, selection, and shortcuts.
-export const PLAYABLE=[0,27,31]
+// Final playable suit roster (5 active suits):
+// Suit 1 = Titan (0), Suit 2 = Mark 85 (27), Suit 4 = Mark 46 (29),
+// Suit 5 = Mark Octane (30), Suit 6 = Mark 85 Stormbreaker (31).
+// Suit 3 (Hulkbuster, 28) and Suit 7 (Mark 50 Nanotech, 32) remain REMOVED.
+export const PLAYABLE=[0,27,29,30,31]
 export const roster=PLAYABLE.map(i=>({...suits[i],slot:i}))
 
 // Panels are drawn in millimetres. Build a single indexed mesh per joint so

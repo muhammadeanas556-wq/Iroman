@@ -358,8 +358,8 @@ export const ageOfUltron13 = {
       { name: 'East Intersection', x: 110, z: 215 },
       { name: 'North Bridge Approach', x: 0, z: 125 }
     ]
-    const stage1Target = isLowOrMobile ? 10 : 14
-    const stage2Target = isLowOrMobile ? 10 : 14
+    const stage1Target = isLowOrMobile ? 14 : 20
+    const stage2Target = isLowOrMobile ? 14 : 20
     w.obj('stage1').max = stage1Target
     w.obj('stage2').max = stage2Target
 
@@ -423,6 +423,7 @@ export const ageOfUltron13 = {
       const z = zObj.z + sin(ang) * rad
       const kind = alienKinds[i % alienKinds.length]
       const u = (i === 0 ? Monsters.bossMonster(w, 'forestGolem', zObj.x + 18, zObj.z - 14, { name: 'Forest Guardian Golem', hp: 100 }) : null)
+        || (i === 5 ? Monsters.bossMonster(w, 'doomreaver', zObj.x - 20, zObj.z + 12, { name: 'Velkaroth Doomreaver', hp: 100 }) : null)
         || Monsters.monster(w, kind, x, z, { route: [[x, z], [zObj.x, zObj.z + 18]] })
         || K.soldier(w, x, z, { route: [[x, z], [zObj.x, zObj.z + 18]], role: 'heavy' })
       S.chitauri.push(u)

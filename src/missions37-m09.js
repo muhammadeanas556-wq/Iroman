@@ -18,13 +18,13 @@ export const defense09={
  briefing:'A giant Alpha Cyclops Overlord, an Ice Dragon, and a monster vanguard are rampaging through downtown. Hold the city streets, protect the four power substations, and take down the Overlord!',
  outro:'The Alpha Cyclops Overlord has fallen and downtown power is secure.',
  objectives:[
-  {id:'support',kind:'main',text:'Eliminate invading monsters & Ice Dragon',max:6},
+  {id:'support',kind:'main',text:'Eliminate invading monsters & Ice Dragon',max:10},
   {id:'boss',kind:'main',text:'Defeat Alpha Cyclops Overlord'},
   {id:'grid_intact',kind:'side',text:'Keep all 4 city power substations intact'}
  ],
  statRows:w=>[
   ['Substations intact',w.s.stations.filter(s=>s.alive).length+' / 4'],
-  ['Invaders defeated',w.s.support.filter(u=>!u.alive).length+' / 6']
+  ['Invaders defeated',w.s.support.filter(u=>!u.alive).length+' / 10']
  ],
  bossHint:(w,b)=>'Massive Cyclops Overlord — stay airborne above the avenue and punish his heavy slams!',
 
@@ -57,6 +57,10 @@ export const defense09={
    M('aetherion',-14,240,[[-14,240],[14,240]]),
    M('ironvex',14,230,[[14,230],[-14,230]]),
    M('demon',0,215,[[0,215],[0,285]]),
+   M('auric',-48,255,[[-48,255],[-24,255]]),
+   M('umbraxon',48,255,[[48,255],[24,255]]),
+   M('aetherion',-42,195,[[-42,195],[-12,215]]),
+   M('ironvex',42,195,[[42,195],[12,215]]),
    K2.dragon(w,65,42,240,{kind:'ice',name:'Downtown Ice Dragon',hp:100,center,radius:105,alt:40})
   )
   K.allyJet(w,-125,58,240,{name:'Defense VTOL-1',center,radius:140,alt:58,phase:0,hp:220})
