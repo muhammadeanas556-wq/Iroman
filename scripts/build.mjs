@@ -7,8 +7,9 @@ const absWorkingDir=fileURLToPath(new URL('../',import.meta.url))
 process.chdir(absWorkingDir)
 const test=process.argv.includes('--test')
 const wordmark=read('src/aegis.svg','utf8').trim()
-const favicon='<link rel="icon" href="data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#0c1624"/><path fill="#ffc051" d="m12 2 4.5 5.2L12 12 7.5 7.2ZM1 6l5 1 6 8 6-8 5-1-2 4-2 .4-7 10-7-10-2-.4Z"/></svg>').toString('base64')+'">'
-const template=path=>read(path,'utf8').replace('<!--WORDMARK-->',()=>wordmark).replace('</head>',()=>favicon+'</head>')
+const favicon='<link rel="icon" href="data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#0c1624"/><text x="12" y="16.5" text-anchor="middle" font-family="Impact,Arial,sans-serif" font-weight="800" font-size="11.5" fill="#FFFFFF">MN</text></svg>').toString('base64')+'">'
+const logoData='data:image/webp;base64,'+read('src/textures/mr-nobody-logo.webp').toString('base64')
+const template=path=>read(path,'utf8').replace('<!--WORDMARK-->',()=>wordmark).replaceAll('MR_NOBODY_LOGO',()=>logoData).replace('</head>',()=>favicon+'</head>')
 const motors=await build({absWorkingDir,entryPoints:['src/audio24/warm32.js'],bundle:true,format:'iife',platform:'browser',target:'es2022',write:false,minify:true})
 const js=await build({absWorkingDir,entryPoints:['src/main.js'],bundle:true,loader:{'.glb':'dataurl'},format:'iife',platform:'browser',target:'es2022',legalComments:'inline',write:false,minify:!test,define:{...embed19(undefined,true),MOTOR_WORKER:JSON.stringify(motors.outputFiles[0].text),DEBUG:JSON.stringify(test)}})
 const asset=name=>'data:image/jpeg;base64,'+read('src/textures/'+name+'.jpg').toString('base64')

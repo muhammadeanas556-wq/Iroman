@@ -13,6 +13,7 @@ import {createWorldInteriors} from './interiors/world-interiors.js'
 import {gamepad32} from './gamepad32.js'
 import {makeOptions,readOptions} from './settings32.js'
 import {getPresetBudget} from './device-tier.js'
+import {createAdaptiveGraphics,probeGpuCapabilities} from './adaptive-graphics.js'
 import {arcs} from './arc31.js'
 import {works} from './hydro30.js'
 import {mountExpand,mountView} from './sl/controls.js'
@@ -38,7 +39,7 @@ import {flightMoves} from './stunts.js'
 import {maneuvers} from './aero.js'
 import {assemblyDuration,latches} from './assembly.js'
 import {prepare19} from './assets19.js'
-import {prepareMark85, MARK50_SUIT, STORMBREAKER_SUIT} from './mark85.js'
+import {prepareMark85, MARK50_SUIT, MARK50_NANO_SUIT, STORMBREAKER_SUIT} from './mark85.js'
 import {createStormbreaker} from './stormbreaker.js'
 import {createMark50Nano} from './mark50-nano.js'
 import {createIronManCharge} from './ironman-charge.js'
@@ -353,7 +354,7 @@ async function launch(){
    cityGround:(x,z)=>land.ground(x,z),
    getIronManClone:()=>hero.mark85?.statue?.(27)||null,
    updateMission13Hud:st=>mission13Hud.update({...st,cooldowns:avengerCtrl.cooldowns,rage:avengerCtrl.rage}),
-   hurt:(n,d)=>actions.hurt((suit===MARK50_SUIT?mark50Nano.onIncomingDamage(n,d):n)*avengerCtrl.damageScale,d),boom:(p,n,s)=>debris.hit(p,n,s),
+   hurt:(n,d)=>actions.hurt(((suit===MARK50_SUIT||suit===MARK50_NANO_SUIT)?mark50Nano.onIncomingDamage(n,d):n)*avengerCtrl.damageScale,d),boom:(p,n,s)=>debris.hit(p,n,s),
    kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},
    teleport:(p,y)=>placeAt(p,y),launch:id=>launchMission(id),exit:()=>menu()})
  const avengerCtrl=createAvengerController({scene,hero,fx,sound,aimTrace:actions.aimTrace,breakAt,debris,kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
@@ -781,12 +782,12 @@ async function launch(){
        if(avengerCtrl.hero?.id==='thor')avengerCtrl.triggerSlot(2,{origin:eye(),forward:heading,pos})
      }else{
        if(suit===STORMBREAKER_SUIT)heavyStormbreaker()
-       else if(suit===MARK50_SUIT&&mark50Nano.weapon==='hammer')mark50Nano.triggerHammerSlam(pos,direction(yaw,0),heading)
+       else if((suit===MARK50_SUIT||suit===MARK50_NANO_SUIT)&&mark50Nano.weapon==='hammer')mark50Nano.triggerHammerSlam(pos,direction(yaw,0),heading)
        else chargeIronMan()
      }
      return
    }
-   if(suit===MARK50_SUIT&&!avengerCtrl.isCustomHero){
+   if((suit===MARK50_SUIT||suit===MARK50_NANO_SUIT)&&!avengerCtrl.isCustomHero){
      if(k==='Digit7'){mark50Nano.selectWeapon(mark50Nano.targetWeapon==='repulsors'?'normal':'repulsors');return}
      if(k==='Digit8'){mark50Nano.selectWeapon(mark50Nano.targetWeapon==='cannons'?'normal':'cannons');return}
      if(k==='Digit9'){mark50Nano.selectWeapon(mark50Nano.targetWeapon==='blade'?'normal':'blade');return}
@@ -871,7 +872,7 @@ async function launch(){
      if(button===2)avengerCtrl.triggerSlot(1,{origin:eye(),forward:heading,pos})
      return
    }
-   if(down&&suit===MARK50_SUIT&&!avengerCtrl.isCustomHero&&button===0){
+   if(down&&(suit===MARK50_SUIT||suit===MARK50_NANO_SUIT)&&!avengerCtrl.isCustomHero&&button===0){
      if(mark50Nano.weapon==='blade'){mark50Nano.triggerBladeSlash();return}
      if(mark50Nano.weapon==='hammer'){mark50Nano.triggerHammerSlam(pos,direction(yaw,0),heading);return}
    }
@@ -1236,7 +1237,7 @@ async function launch(){
       pathYaw:flightAngle,loop:acro.loop,cork:acro.cork,wallKick:acro.kick,liftBurst:boostLift/.22,
      run:landed?run:0,fly:+(flying||chargeBoost),boost:Math.max(boost,chargeBoost),bank,aim,fire,pitch:circuit||screw?0:fire>.1||['chest','salvo','beam','flame'].includes(actions.state.action)?pitch:actualPitch,suit,
      chargePose:ironmanCharge?.pose||null,
-     nanoPose:suit===MARK50_SUIT?mark50Nano?.getPoseOverride?.():null,
+     nanoPose:(suit===MARK50_SUIT||suit===MARK50_NANO_SUIT)?mark50Nano?.getPoseOverride?.():null,
      ...actions.state,breach:brace,grounded:landed,sprint,turn,vy:vel.y,hand:winding?hand%2:Math.max(0,hand-1)%2,
      strafe,brake:braking,land:Math.max(landing,preload*.36*8),drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,dive:+diving,vertical:clamp(vel.y/20,-1,1)})
    if(preload>0){
@@ -1476,11 +1477,27 @@ async function launch(){
  let msTotal=0,frames=0
  meter.hidden=new URLSearchParams(location.search).get('fps')!=='1'&&!model.video.meter
  let recovery=0,lastVideo=''
+ const gpuProbe=probeGpuCapabilities()
+ const adaptiveGraphics=createAdaptiveGraphics({
+   onScale:nextScale=>{scale=nextScale;view.scale(scale)},
+   onAutoAdjust:(reason)=>{
+     if(!model.video.autoMode)return
+     const order=['ultra','high','medium','low']
+     const idx=order.indexOf(model.video.preset)
+     if(idx>=0&&idx<order.length-1){
+       options.preset(order[idx+1],true)
+     }
+   },
+   onContextLost:()=>notify('WebGL context lost  /  Restoring graphics...',2.6),
+   onContextRestored:()=>{lastVideo='';graphics(model.video);notify('Graphics restored',1.8)}
+ })
+ adaptiveGraphics.bindContextGuard(canvas)
  function graphics(v){
    const key=JSON.stringify({...v,meter:false})
    if(lastVideo===key)return
    lastVideo=key
    scale=1;since=frameCount=recovery=0
+   adaptiveGraphics.reset(1)
    view.configure(v)
    fx.quality(v.preset);hero.quality?.(v.preset)
    if(mode==='pause')view.render(time,pos,0,0,vel)
@@ -1520,17 +1537,10 @@ async function launch(){
    pad.poll(raw)
    drawMeter(raw)
    if(!stepping&&mode==='play'&&model.video.adaptive&&!document.hidden){
-     since+=Math.min(.1,raw);frameCount++
-     if(since>=1.6){
-       lastfps=frameCount/since
-       recovery=lastfps>=58?recovery+1:0
-       const minRes=getPresetBudget(model.video.preset).adaptiveFloor||62
-       const floor=Math.min(1,minRes/model.video.resolution)
-       if(lastfps<49&&scale>floor)scale=Math.max(floor,scale-(lastfps<31?.2:.1))
-       else if(recovery>=3&&scale<1){scale=Math.min(1,scale+.05);recovery=0}
-       view.scale(scale)
-       frameCount=since=0
-     }
+     const minRes=getPresetBudget(model.video.preset).adaptiveFloor||52
+     const floorRatio=Math.min(1,minRes/Math.max(40,model.video.resolution))
+     scale=adaptiveGraphics.sample(raw,{active:true,video:model.video,floorRatio})
+     lastfps=adaptiveGraphics.fps
    }
    // Cap simulation step to 50 ms (max 3 fixed 60 Hz substeps) so heavy destruction spikes never cause physics jumps or rollbacks!
    const dt=Math.min(.05,Math.max(.0001,raw))*(stutter>0?.11:1)
@@ -1558,7 +1568,7 @@ async function launch(){
      if(mode==='play'){
        const stepState={kit,flying,beam:rmb,yaw,pitch}
        gear.tick(dt);projectiles.update(dt);stormbreaker.update(dt)
-       mark50Nano.update(dt,suit===MARK50_SUIT&&!avengerCtrl.isCustomHero)
+       mark50Nano.update(dt,(suit===MARK50_SUIT||suit===MARK50_NANO_SUIT)&&!avengerCtrl.isCustomHero)
        ironmanCharge.update(dt,pos,vel,(ny,np,alpha=1)=>{
          const dy=Math.atan2(Math.sin(ny-yaw),Math.cos(ny-yaw))
          yaw+=dy*alpha
@@ -1619,7 +1629,7 @@ async function launch(){
    if(!stepping)requestAnimationFrame(frame)
  }
  addEventListener('resize',()=>{if(mode==='pause')view.render(time,pos)})
- if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,stormbreaker,mark50Nano,ironmanCharge,targetLock,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
+ if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping)requestAnimationFrame(frame)
 }

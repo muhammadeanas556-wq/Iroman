@@ -1,11 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="wordmark" viewBox="0 0 430 88" fill="none" stroke="none" role="img" aria-label="MR NOBODY">
   <title>MR NOBODY</title>
-  <defs>
-    <linearGradient id="titanium" x1="0" x2=".065" y1="0" y2="1"><stop stop-color="#fff"/><stop offset=".44" stop-color="#edf6ff"/><stop offset=".45" stop-color="#d5e4f0"/><stop offset="1" stop-color="#96b2ca"/></linearGradient>
-    <linearGradient id="amber" x1="0" x2=".07" y1="0" y2="1"><stop stop-color="#ffe29a"/><stop offset=".44" stop-color="#ffc559"/><stop offset=".45" stop-color="#ffb538"/><stop offset="1" stop-color="#f18622"/></linearGradient>
-  </defs>
-  <g transform="skewX(-7) translate(10 0)">
-    <text x="0" y="68" font-family="'Oxanium', 'Barlow Condensed', sans-serif" font-weight="800" font-size="66" letter-spacing="2" fill="url(#amber)">MR</text>
-    <text x="116" y="68" font-family="'Oxanium', 'Barlow Condensed', sans-serif" font-weight="800" font-size="66" letter-spacing="2" fill="url(#titanium)">NOBODY</text>
-  </g>
+  <text x="2" y="72" font-family="'Barlow Condensed', 'Impact', 'Arial Narrow', sans-serif" font-weight="800" font-size="78" letter-spacing="2.5" fill="#FFFFFF">MR NOBODY</text>
 </svg>

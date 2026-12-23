@@ -36,7 +36,8 @@ const manifest=[
   ['Hulkbuster','Heavy siege',31,98,1.65,.145,[1.58,.86,.74]],
   ['Mark VII','Classic armor',42,144,1.18,.155,[.96,1.32,1.48]],
   ['Mark 50','Bleeding edge',47,162,1.22,.128,[.82,1.54,1.88]],
-  ['Mark 85 Stormbreaker','Thunder god',46,160,1.45,.124,[.98,1.52,2.05]]
+  ['Mark 85 Stormbreaker','Thunder god',46,160,1.45,.124,[.98,1.52,2.05]],
+  ['Mark 50 Nanotech','Infinity War',49,168,1.38,.118,[.86,1.62,2.05]]
 ]
 
 // Gaskets, graphite, shell, edge, accent, underplate, vents, light pipe,
@@ -73,7 +74,8 @@ export const finishes=[
  [0x0d090a,0x3e2d2c,0x8c1215,0xd4a94f,0xb8221e,0x520b0d,0x090606,0xffe066,0xfff7cc,0xc99c42,0xffea94,0x876a2e],
  [0x0a080b,0x34323a,0xae0d18,0xc4c8d0,0xd41a24,0x66080f,0x07060a,0x54d6ff,0xdcf8ff,0xc8a349,0xfce29a,0x8d7238],
  [0x09090e,0x373440,0xb3101b,0xd4af54,0xd91c28,0x6a0912,0x06050a,0x9cf4ff,0xf0feff,0xdfb85a,0xfff2b8,0x9b7e3c],
- [0x060a12,0x2a3346,0x9e0b14,0xd0ac54,0x1ac8ff,0x580a14,0x050810,0x28e4ff,0xd8fcff,0xd8b65c,0xfff2b4,0x6a8ca8]
+ [0x060a12,0x2a3346,0x9e0b14,0xd0ac54,0x1ac8ff,0x580a14,0x050810,0x28e4ff,0xd8fcff,0xd8b65c,0xfff2b4,0x6a8ca8],
+ [0x08080e,0x34303c,0x9c0a14,0xd8b254,0x3cecff,0x5c0810,0x05050a,0x7cf2ff,0xeefeff,0xe2bc5e,0xfff4bc,0x8e7238]
 ]
 // These drives affect gameplay independently of optional high-detail geometry.
 const hardware={
@@ -89,7 +91,8 @@ const hardware={
   Hulkbuster:{gauntlet:1.5,guard:.08,run:6.4,sprint:11.4,tip:'Heavy siege armor with +50% melee impact and 92% guard.'},
   'Mark VII':{tip:'Classic Avengers armor with rapid thrust and combat output.'},
   'Mark 50':{carry:.78,tip:'Nanotech bleeding-edge armor with high speed and glide carry.'},
-  'Mark 85 Stormbreaker':{gauntlet:1.3,guard:.12,tip:'Press [Tab] to throw Stormbreaker or [Caps Lock] for a heavy Thor lightning strike.'}
+  'Mark 85 Stormbreaker':{gauntlet:1.3,guard:.12,tip:'Press [Tab] to throw Stormbreaker or [Caps Lock] for a heavy Thor lightning strike.'},
+  'Mark 50 Nanotech':{carry:.84,gauntlet:1.25,guard:.10,tip:'Infinity War Nanotech Arsenal: [7] Repulsors, [8] Auto-Cannons, [9] Blade, [0] Shield, [-] Heavy Jump Hammer.'}
 }
 export const suits=manifest.map(([title,spec,cruise,boost,damage,charge,jet],i)=>({
  title,spec,cruise,boost,damage,charge,jet,color:finishes[i][7],
@@ -100,7 +103,7 @@ export const suits=manifest.map(([title,spec,cruise,boost,damage,charge,jet],i)=
 // custom GLB suits (Mark 85, Hulkbuster, Mark VII, Mark 50, Mark 85 Stormbreaker =
 // suits 28-32). Suits 2-27 stay out of the hangar, selection and game entirely.
 // `slot` is the stable internal armor index used by the rig, finishes and audio.
-export const PLAYABLE=[0,27,28,29,30,31]
+export const PLAYABLE=[0,27,28,29,30,31,32]
 export const roster=PLAYABLE.map(i=>({...suits[i],slot:i}))
 
 // Panels are drawn in millimetres. Build a single indexed mesh per joint so
@@ -840,7 +843,7 @@ function driveFx(rig){
   const hands=[]
   for(const palm of rig.palms)hands.push(attach(palm,arc))
   return {set(i){
-    const [count,winding,wave,width,speed]=drives[i]
+    const [count,winding,wave,width,speed]=drives[i]||drives[30]
     tint.value.setHex(suits[i].color)
     shape.value.set(count,winding,wave,width)
     rate.value=speed
@@ -900,7 +903,8 @@ const movement=[
   [.36,.42,.08,.54,.22,.05,2.4,.12,.21],
   [.11,.15,.19,.24,.16,-.06,3.7,-.15,.11],
   [-.09,.24,.28,.12,.18,.11,5.9,.22,.07],
-  [.26,.34,.22,.28,.19,.08,4.9,-.21,.14]
+  [.26,.34,.22,.28,.19,.08,4.9,-.21,.14],
+  [-.09,.24,.28,.12,.18,.11,5.9,.22,.07]
 ]
 export function suitRig(rig){
   const {spine,head,limbs}=rig
@@ -1031,6 +1035,7 @@ export function suitRig(rig){
           case 29: arm.rotation.z-=s*.24*rev;elbow.rotation.x+=.34*follow;wrist.rotation.y+=s*.22*release;break
           case 30: arm.rotation.z+=s*.42*follow;wrist.rotation.z-=s*.38*rev;break
           case 31: arm.rotation.x+=.36*follow;arm.rotation.z+=s*.33*rev;wrist.rotation.y+=s*.41*cycle;break
+          case 32: arm.rotation.z+=s*.46*follow;elbow.rotation.x+=.28*rev;wrist.rotation.z-=s*.34*rev;break
         }
       }
     }

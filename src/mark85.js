@@ -8,7 +8,8 @@ export const HULKBUSTER_SUIT = 28
 export const MARK7_SUIT = 29
 export const MARK50_SUIT = 30
 export const STORMBREAKER_SUIT = 31
-export const isCustomSuit = index => index >= MARK85_SUIT && index <= STORMBREAKER_SUIT
+export const MARK50_NANO_SUIT = 32
+export const isCustomSuit = index => index >= MARK85_SUIT && index <= MARK50_NANO_SUIT
 
 const SUIT_CFG = {
   [MARK85_SUIT]: {
@@ -50,6 +51,15 @@ const SUIT_CFG = {
     handYaw: Math.PI / 2,
     relaxStatue: 0.34,
     stormbreaker: true
+  },
+  [MARK50_NANO_SUIT]: {
+    tpl: 'mark50',
+    name: 'Mark 50 Nanotech',
+    armAngle: 0.90,
+    handYaw: Math.PI / 2,
+    relaxStatue: 0.72,
+    stormbreaker: false,
+    nanoWings: true
   }
 }
 
@@ -798,7 +808,7 @@ export function attachMark85(rig) {
     const ov = (!state?.showcase && !state?.statue)
       ? (activeSuit === STORMBREAKER_SUIT
         ? computeWeaponOverrides(weaponPose)
-        : (activeSuit === MARK50_SUIT && state?.nanoPose
+        : ((activeSuit === MARK50_SUIT || activeSuit === MARK50_NANO_SUIT) && state?.nanoPose
           ? computeWeaponOverrides(state.nanoPose)
           : computeChargeOverrides(state?.chargePose)))
       : null
@@ -943,6 +953,29 @@ export function attachMark85(rig) {
       const backBone = findBone('Spine1') || findBone('Spine2') || findBone('Spine')
       if (backBone) buildBackStormbreaker(backBone, g, null)
       g.updateMatrixWorld(true)
+    }
+    if (cfg.nanoWings) {
+      // Showcase twin Infinity War Mark 50 back wing-cannons in the hangar bay!
+      const backBone = findBone('Spine2') || findBone('Spine1') || findBone('Spine')
+      if (backBone) {
+        const red = new T.MeshStandardMaterial({ color: 0x8f0d16, metalness: 0.86, roughness: 0.24 })
+        const dark = new T.MeshStandardMaterial({ color: 0x2e333c, metalness: 0.82, roughness: 0.34 })
+        const glow = new T.MeshBasicMaterial({ color: 0x7ef3ff, toneMapped: false })
+        for (const side of [-1, 1]) {
+          const w = new T.Group()
+          w.position.set(side * 0.16, 0.14, -0.14)
+          w.rotation.set(-0.32, 0, -side * 0.46)
+          const pod = new T.Mesh(new T.CylinderGeometry(0.036, 0.068, 0.58, 8), red)
+          pod.position.y = 0.28
+          const rail = new T.Mesh(new T.BoxGeometry(0.03, 0.24, 0.04), glow)
+          rail.position.set(0, 0.48, 0.02)
+          const fin = new T.Mesh(new T.BoxGeometry(0.07, 0.26, 0.09), dark)
+          fin.position.set(0, 0.18, -0.02)
+          w.add(pod, rail, fin)
+          backBone.add(w)
+        }
+        g.updateMatrixWorld(true)
+      }
     }
     return g
   }
