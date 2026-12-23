@@ -764,7 +764,9 @@ async function launch(){
      if(k==='KeyF'&&!avengerCtrl.canFly)return
    }
    if(k==='CapsLock'){
-     if(!avengerCtrl.isCustomHero){
+     if(avengerCtrl.isCustomHero){
+       if(avengerCtrl.hero?.id==='thor')avengerCtrl.triggerSlot(2,{origin:eye(),forward:heading,pos})
+     }else{
        if(suit===STORMBREAKER_SUIT)heavyStormbreaker()
        else chargeIronMan()
      }

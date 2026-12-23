@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 
 const cache = new Map()
 const inflight = new Map()
@@ -44,7 +45,7 @@ export async function loadAvengerAssets(keys = ['thor', 'cap', 'hulk', 'widow', 
     if (!url) return Promise.resolve(null)
     const p = loader.loadAsync(url).then(gltf => {
       polishModel(gltf.scene, key)
-      cache.set(key, gltf.scene)
+      cache.set(key, { scene: gltf.scene, clips: gltf.animations || [] })
       inflight.delete(key)
       return gltf.scene
     }).catch(e => {
@@ -62,13 +63,15 @@ export function hasAvengerModel(key) {
 }
 
 export function cloneAvengerModel(key) {
-  const tpl = cache.get(key)
-  if (!tpl) return null
-  const g = tpl.clone(true)
+  const entry = cache.get(key)
+  if (!entry) return null
+  const tpl = entry.scene || entry
+  const g = cloneSkinned(tpl)
   // Clone materials only if needed for hit-flash isolation
   const mats = []
   g.traverse(o => {
     if (!o.isMesh) return
+    o.frustumCulled = !o.isSkinnedMesh
     const arr = Array.isArray(o.material) ? o.material : [o.material]
     const next = arr.map(m => {
       const c = m.clone()
@@ -77,5 +80,5 @@ export function cloneAvengerModel(key) {
     })
     o.material = Array.isArray(o.material) ? next : next[0]
   })
-  return { scene: g, mats }
+  return { scene: g, mats, clips: entry.clips || [] }
 }

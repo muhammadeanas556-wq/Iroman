@@ -258,32 +258,18 @@ export async function makeView(canvas,video) {
       }
     })
   }
-  const MICRO_DETAIL_RE=/\b(?:Condenser|Mechanical|Balcony|Escape|Awning|Planter|Hydrant|Bench|Trash|Bollard|Vent|Pipe|Antenna)\b/i
-  function applyDetailLod(level){
-    // level 0 (Low): hide tiny decorative rooftop/facade micro-greebles to cut ~250K+ triangles on integrated GPUs
-    // while keeping 100% of buildings, streets, landmarks, and destructible blocks intact.
-    if(scene.userData._lastDetailLod===level)return
-    scene.userData._lastDetailLod=level
-    const hideMicro=level===0
-    scene.traverse(obj=>{
-      if(!obj.isMesh)return
-      const nm=obj.name||obj.parent?.name||''
-      if(MICRO_DETAIL_RE.test(nm)){
-        if(obj.userData._origVis===undefined)obj.userData._origVis=obj.visible
-        obj.visible=hideMicro?false:obj.userData._origVis
-      }
-    })
-  }
   function configure(v){
     const budget=getPresetBudget(v.preset)
-    const fxScale=[0.42,0.75,1.0][v.effects??2]??1.0
-    const distScale=[0.52,0.78,1.0,1.25][v.viewDist??2]??1.0
-    const farDist=[1100,1850,2900,4200][v.viewDist??2]??4200
-    if(camera.far!==farDist){camera.far=farDist;camera.updateProjectionMatrix()}
+    const fxScale=[0.45,0.75,1.0][v.effects??2]??1.0
+    const distScale=[0.55,0.78,1.0,1.25][v.viewDist??2]??1.0
+    // CRITICAL: Keep camera.far at 4200 ALWAYS!
+    // The skybox sphere has radius 3000 and optic.js zAt() depth reconstruction is calibrated for near=0.07, far=4200.
+    // View Distance scales traffic, pedestrian crowd, and planar reflection distances without clipping sky/horizon/clouds.
+    if(camera.far!==4200){camera.far=4200;camera.updateProjectionMatrix()}
     scene.userData.renderBudget=budget
     scene.userData.effectsQuality=v.effects??2
     scene.userData.textureQuality=v.textures??1
-    scene.userData.viewDistance=farDist
+    scene.userData.viewDistance=[1100,1850,2900,4200][v.viewDist??2]??4200
     scene.userData.trafficMaxDist=Math.round(Math.min(hw.trafficMaxDist*1.25,budget.trafficMaxDist*distScale))
     scene.userData.trafficLod0=budget.trafficLod0
     scene.userData.trafficLod1=budget.trafficLod1
@@ -292,7 +278,6 @@ export async function makeView(canvas,video) {
     scene.userData.reflectionFar=Math.round(Math.min(hw.reflectionFar*1.2,budget.reflectionFar*distScale))
     scene.userData.stormbreakerLod=Math.max(hw.stormbreakerLodBias>1?1:0,budget.stormbreakerLod,v.effects===0?2:0)
     applyTextureQuality(v.textures)
-    applyDetailLod(v.effects??2)
     const maxShadow=hw.tier==='low'?2048:3072
     const size=Math.min(maxShadow,[0,1024,2048,3072][v.shadows])
     const softType=v.shadows>=2&&hw.tier!=='low'?T.PCFSoftShadowMap:T.PCFShadowMap

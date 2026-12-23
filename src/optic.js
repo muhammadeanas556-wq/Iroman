@@ -144,14 +144,13 @@ export function optics(renderer){
   u.aoTaps.value=budget.aoSamples||4
   u.sharpen.value=budget.sharpen
   clouds=v.clouds;u.cloudsOn.value=clouds>0
-  // Use 8-bit RGBA when HDR bloom is disabled (cuts framebuffer bandwidth in half on Intel HD 4400 & mobile GPUs!)
-  const wantType=v.bloom?T.HalfFloatType:T.UnsignedByteType
+  // CRITICAL: Keep main render target as HalfFloatType ALWAYS so linear-light HDR values
+  // (sun, sky, reflections) are never clamped to [0,1] before ACESFilmic tone mapping.
   const maxAllowed=hw.tier==='low'?Math.min(2,v.aa):v.aa
   const samples=Math.min(renderer.capabilities.maxSamples,maxAllowed)
-  if(main.samples!==samples||main.texture.type!==wantType){
+  if(main.samples!==samples){
    main.dispose()
    main.samples=samples
-   main.texture.type=wantType
   }
  }
  function pass(mat,target){
