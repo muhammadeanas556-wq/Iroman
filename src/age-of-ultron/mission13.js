@@ -7,6 +7,7 @@ import { cloneAvengerModel } from './assets.js'
 import { createAIAvengers } from './ai-avengers.js'
 import { createBattlefieldDestruction } from './destruction.js'
 import { detectDeviceProfile } from '../device-tier.js'
+import { createCharacterAnimator } from '../char-animator.js'
 
 const V = T.Vector3
 const { sin, cos, atan2, hypot, min, max, random, PI } = Math
@@ -161,17 +162,22 @@ function spawnLokiBoss(w, x, z, center) {
   const g = new T.Group()
   g.name = 'LokiBoss'
   const built = cloneAvengerModel('loki')
+  let lokiMesh = null
   if (built?.scene) {
-    built.scene.scale.setScalar(1.38)
+    // Enlarged slightly (1.95x) so Loki is clearly visible and easy to target in battle!
+    built.scene.scale.setScalar(1.95)
     g.add(built.scene)
+    lokiMesh = built.scene
   } else {
-    const body = new T.Mesh(new T.CapsuleGeometry(0.45, 1.5, 6, 12), new T.MeshStandardMaterial({ color: 0x125a32, metalness: 0.45, roughness: 0.35 }))
-    body.position.y = 1.25
+    const body = new T.Mesh(new T.CapsuleGeometry(0.55, 1.9, 6, 12), new T.MeshStandardMaterial({ color: 0x125a32, metalness: 0.45, roughness: 0.35 }))
+    body.position.y = 1.65
     g.add(body)
+    lokiMesh = body
   }
+  const lokiAnim = createCharacterAnimator(g, lokiMesh, { role: 'loki', forwardSign: 1, height: 4.1 })
   // Glowing green scepter energy halo + mystic ring
   const aura = new T.Mesh(
-    new T.TorusGeometry(1.4, 0.06, 8, 28).rotateX(PI / 2),
+    new T.TorusGeometry(1.9, 0.08, 8, 28).rotateX(PI / 2),
     new T.MeshBasicMaterial({ color: 0x2cff7a, transparent: true, opacity: 0.72, toneMapped: false })
   )
   aura.position.y = 0.18
@@ -185,10 +191,11 @@ function spawnLokiBoss(w, x, z, center) {
     name: 'LOKI — GOD OF MISCHIEF',
     hp: 100,
     maxHp: 100,
-    radius: 1.75,
-    height: 3.4,
+    radius: 2.05,
+    height: 4.1,
     shape: 'cyl',
     pos: new V(x, w.groundAt ? w.groundAt(x, z) : w.floor, z),
+    anim: lokiAnim,
     yaw: 0,
     phase: 1,
     teleportT: 5.5,
@@ -249,6 +256,7 @@ function spawnLokiBoss(w, x, z, center) {
   }
 
   u.onHit = () => {
+    lokiAnim.hit(false)
     const f = u.hp / u.maxHp
     if (u.phase === 1 && f < 0.65) {
       u.phase = 2
@@ -285,6 +293,7 @@ function spawnLokiBoss(w, x, z, center) {
     if (u.phase === 1 && u.pos.y < gy) u.pos.y = gy
     g.position.copy(u.pos)
     g.rotation.y = u.yaw
+    lokiAnim.update(dt, { alive: u.alive, speed: Math.abs(spd), flying: u.phase >= 2, yaw: u.yaw })
 
     // Teleportation
     u.teleportT -= dt
@@ -308,7 +317,8 @@ function spawnLokiBoss(w, x, z, center) {
     u.fireT -= dt
     if (u.fireT <= 0) {
       u.fireT = u.phase === 3 ? 0.55 : u.phase === 2 ? 0.8 : 1.05
-      const o = u.pos.clone().add(new V(0, 2.0, 0))
+      lokiAnim.trigger('cast', 0.42, 'right')
+      const o = u.pos.clone().add(new V(0, 2.5, 0))
       const dir = tgt.clone().sub(o).normalize()
       w.fireBolt(o, dir, { speed: 62, dmg: 9, owner: u, color: 0x35ff84, life: 2.8 })
       w.hooks.fx?.flash(o, 0x35ff84, 2.5, 0.1)

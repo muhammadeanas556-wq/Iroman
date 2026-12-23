@@ -31,9 +31,9 @@ const SUIT_CFG = {
   [MARK7_SUIT]: {
     tpl: 'mark7',
     name: 'Mark 46',
-    armAngle: 0.20,
-    handYaw: Math.PI / 2,
-    relaxStatue: 0.08,
+    armAngle: 0.68,
+    handYaw: 0,
+    relaxStatue: 0.42,
     stormbreaker: false
   },
   [MARK50_SUIT]: {

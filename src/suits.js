@@ -99,11 +99,10 @@ export const suits=manifest.map(([title,spec,cruise,boost,damage,charge,jet],i)=
  throttle:4.1,run:6.9,sprint:12.6,carry:0,gauntlet:1,guard:.18,...hardware[title]
 }))
 
-// Final playable suit roster (5 active suits):
-// Suit 1 = Titan (0), Suit 2 = Mark 85 (27), Suit 4 = Mark 46 (29),
-// Suit 5 = Mark Octane (30), Suit 6 = Mark 85 Stormbreaker (31).
-// Suit 3 (Hulkbuster, 28) and Suit 7 (Mark 50 Nanotech, 32) remain REMOVED.
-export const PLAYABLE=[0,27,29,30,31]
+// Final playable suit roster (4 active suits):
+// Suit 1 = Titan (0), Suit 2 = Mark 85 (27), Suit 3 = Mark 46 (29),
+// Suit 4 (old Mark Octane, 30) REMOVED, Stormbreaker = Mark 85 Stormbreaker (31).
+export const PLAYABLE=[0,27,29,31]
 export const roster=PLAYABLE.map(i=>({...suits[i],slot:i}))
 
 // Panels are drawn in millimetres. Build a single indexed mesh per joint so

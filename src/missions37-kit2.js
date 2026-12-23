@@ -1,6 +1,7 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
 import { instance, plain, hasModel } from './missions37-assets.js'
+import { createCharacterAnimator } from './char-animator.js'
 const V = T.Vector3
 const { PI, sin, cos, atan2, hypot, min, max, abs, random } = Math
 const clamp = (x, a, b) => max(a, min(x, b))
@@ -354,6 +355,7 @@ export function rivalBoss(w, x, y, z, { name = 'Cobalt Titan', hp = 1050, center
     K.C(coreM, .32, .65, s * .48, -.2, 0, u.group)
   }
   u.onHit = () => {
+    u.anim?.hit(false)
     const f = u.hp / u.maxHp
     if (u.phase === 1 && f < .65) { u.phase = 2; w.say(name + ' overcharging armor!', 2.4) }
     else if (u.phase === 2 && f < .32) { u.phase = 3; w.say(name + ' critical  /  Full overdrive!', 2.4) }
@@ -541,25 +543,25 @@ export function dragon(w, x, y, z, { kind = 'fire', name = null, hp = 320, cente
   return u
 }
 
-// ---- FINAL BOSS: VICTOR VON DOOM (100 HP, All Iconic Powers, City Battle Ready!) -------
+// ---- FINAL BOSS: VICTOR VON DOOM (100 HP, Enlarged 4.2m + Full Procedural Animation!) --
 export function victorVonDoom(w, x, z, { center, roam = 165, hp = 100, onPhase = null, onSummon = null } = {}) {
   const u = base(w, 'doom', {
-    w, hp, maxHp: hp, radius: 1.9, height: 3.4, blocks: false, targetable: true, boss: true,
+    w, hp, maxHp: hp, radius: 2.25, height: 4.35, blocks: false, targetable: true, boss: true,
     name: 'VICTOR VON DOOM', center: center.clone(), roam, phase: 1, act: 'stalk', actT: 2.4,
     shieldOn: false, shieldT: 0, fireT: 0, beamTarget: new V(), stunT: 0, hovered: 0, onPhase, onSummon,
     doomBones: {}, doomRest: {},
     bossLabel() { return 'VICTOR VON DOOM  —  ' + Math.max(0, Math.ceil(this.hp)) + ' / ' + this.maxHp + ' HP' }
   })
-  u.pos.set(x, w.floor, z); u.group.position.copy(u.pos)
+  u.pos.set(x, w.groundAt ? w.groundAt(x, z) : w.floor, z); u.group.position.copy(u.pos)
 
-  // Mount the user's real Victor Von Doom 3D model (src/assets37/doom.glb), auto-scaled to 3.2m tall!
+  // Mount Victor Von Doom (doom.glb), enlarged to 4.2m tall for clear visibility & targeting!
   const inst = hasModel('doom') ? instance('doom') : null
   if (inst) {
     const m = inst.scene
     m.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(m), sz = new V()
     box.getSize(sz)
-    const sc = sz.y > 0.05 ? 3.2 / sz.y : 1
+    const sc = sz.y > 0.05 ? 4.2 / sz.y : 1.3
     m.scale.setScalar(sc)
     m.position.y = -box.min.y * sc
     u.group.add(m); u.model = m; u.mats = inst.mats
@@ -570,21 +572,21 @@ export function victorVonDoom(w, x, z, { center, roam = 165, hp = 100, onPhase =
       }
     })
   } else {
-    // Procedural fallback for headless Node unit tests
     const armor = K.mat('doomArmor', 0x6c757e, .3, .85)
     const cloak = K.mat('doomCloak', 0x0e4d28, .85, .05)
     const glow = new T.MeshBasicMaterial({ color: 0x35ff84, toneMapped: false })
-    K.B(cloak, 1.9, 2.8, 1.2, 0, 1.5, -.2, u.group)
-    K.B(armor, 1.3, 1.4, .9, 0, 1.9, .15, u.group)
-    K.S(armor, .42, 0, 2.95, .15, u.group)
-    K.B(glow, .45, .12, .15, 0, 2.98, .55, u.group)
+    K.B(cloak, 2.3, 3.6, 1.5, 0, 1.8, -.2, u.group)
+    K.B(armor, 1.6, 1.8, 1.1, 0, 2.4, .15, u.group)
+    K.S(armor, .52, 0, 3.7, .15, u.group)
+    K.B(glow, .55, .14, .18, 0, 3.75, .65, u.group)
   }
+  u.anim = createCharacterAnimator(u.group, u.model, { role: 'doom', forwardSign: 1, height: 4.2 })
 
   // Mystic Aura of Haazareth (emerald energy dome) + glowing rune halo + Doom Beam laser!
   const auraM = new T.MeshBasicMaterial({ color: 0x2cff7a, transparent: true, opacity: .24, wireframe: true, depthWrite: false, toneMapped: false })
-  const aura = new T.Mesh(unitSphere, auraM); aura.scale.setScalar(3.3); aura.position.y = 1.8; aura.visible = false; u.group.add(aura); u.aura = aura
+  const aura = new T.Mesh(unitSphere, auraM); aura.scale.setScalar(4.1); aura.position.y = 2.2; aura.visible = false; u.group.add(aura); u.aura = aura
   const haloM = new T.MeshBasicMaterial({ color: 0x32ff82, transparent: true, opacity: .7, side: T.DoubleSide, depthWrite: false, toneMapped: false })
-  const halo = new T.Mesh(unitTorus, haloM); halo.rotation.x = PI / 2; halo.scale.setScalar(2.6); halo.position.y = .15; u.group.add(halo); u.halo = halo
+  const halo = new T.Mesh(unitTorus, haloM); halo.rotation.x = PI / 2; halo.scale.setScalar(3.2); halo.position.y = .15; u.group.add(halo); u.halo = halo
   const beamM = new T.MeshBasicMaterial({ color: 0x4cff84, transparent: true, opacity: .88, toneMapped: false, depthWrite: false })
   const beamMesh = new T.Mesh(unitBox, beamM); beamMesh.visible = false; w.root.add(beamMesh); u.beamMesh = beamMesh
 
@@ -598,6 +600,7 @@ export function victorVonDoom(w, x, z, { center, roam = 165, hp = 100, onPhase =
   }
 
   u.onHit = () => {
+    u.anim?.hit(false)
     const f = u.hp / u.maxHp
     if (u.phase === 1 && f < .66) {
       u.phase = 2; u.shieldOn = true; u.shieldT = 6; u.act = 'shield'; u.actT = 2.5
@@ -631,17 +634,16 @@ export function victorVonDoom(w, x, z, { center, roam = 165, hp = 100, onPhase =
     const wantAlt = u.phase >= 2 ? 12 + sin(w.time * 1.5) * 4 : (u.act === 'beam_charge' ? 8 : 2 + sin(w.time * 2) * 1.2)
     u.pos.y += (w.floor + wantAlt - u.pos.y) * min(1, dt * 3)
 
-    // Menacing sorcerer battle stance relative to Doom's bind pose (avoids Mixamo T-pose)
-    const poseBone = (name, rx, ry, rz) => {
-      const b = u.doomBones[name], r0 = u.doomRest[name]
-      if (!b || !r0) return
-      b.quaternion.copy(r0).multiply(new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)))
+    if (u.act === 'beam_charge' || u.act === 'beam_fire' || u.act === 'eldritch_salvo' || u.act === 'shock_nova') {
+      if ((u._lastAct || '') !== u.act) u.anim?.trigger('cast', 0.65, 'both')
     }
-    const castR = (u.act === 'beam_charge' || u.act === 'beam_fire' || u.act === 'eldritch_salvo')
-    poseBone('RightArm', castR ? .15 : .88, 0, castR ? .55 : .18 + sin(w.time * 2.4) * .08)
-    poseBone('LeftArm', u.shieldOn ? .15 : .88, 0, u.shieldOn ? -.55 : -.18 - sin(w.time * 2.4) * .08)
-    poseBone('RightForeArm', 0, 0, castR ? .15 : .42)
-    poseBone('LeftForeArm', 0, 0, u.shieldOn ? -.15 : -.42)
+    u._lastAct = u.act
+    u.anim?.update(dt, {
+      alive: u.alive,
+      speed: u.act === 'stalk' ? 11 : 0,
+      flying: u.phase >= 2 || u.act === 'beam_charge',
+      yaw: u.yaw
+    })
 
     u.actT -= dt
     if (u.act === 'stalk') {

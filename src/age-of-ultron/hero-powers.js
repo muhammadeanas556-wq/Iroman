@@ -1,20 +1,29 @@
 import * as T from 'three'
 import { getAvengerById } from './roster.js'
 import { cloneAvengerModel } from './assets.js'
+import {
+  createCharacterAnimator,
+  buildMjolnirMesh,
+  buildStormbreakerMesh,
+  buildCapShieldMesh
+} from '../char-animator.js'
 
 const V = T.Vector3
 const UP = new V(0, 1, 0)
 const { min, max, sin } = Math
 
-// Distinct playable superhero controller for Mission 13: AGE OF ULTRON.
-// Handles hero avatar swap (for Thor, Cap, Hulk, Black Widow, Hawkeye; keeps real Iron Man suit for 'ironman'),
-// hero-specific abilities (LMB, RMB, 1/Q, 2/E, 3/X), projectiles (Mjolnir boomerang, Cap ricochet shield,
-// Hulk boulder/slam/rage, Widow dual pistols/stingers/stealth, Hawkeye explosive/electric/split arrows),
-// and movement/flight rules.
+// Complete playable superhero controller for Mission 13: AGE OF ULTRON.
+// Features articulated procedural animation & hand-mounted weapons for all 5 non-Iron-Man Avengers:
+//  - Thor: Dual Weapons (Mjolnir left + Stormbreaker right), TAB+1 Mjolnir, TAB+2 Stormbreaker, TAB Dual Throw, CAPS LOCK Dual Melee Smash, Lightning, Flight
+//  - Hulk: Super-Jump + Landing Smash, Alternating Power Punches, Two-Handed Ground Smash (NO flight, NO repulsors!)
+//  - Captain America: Vibranium Shield (throw + ricochet + return) + Mjolnir hammer melee & lightning
+//  - Black Widow: Dual Pistols in both hands, muzzle-origin shots, aiming & recoil animations
+//  - Hawkeye: Recurve Bow + Arrow draw & release animations, physical arrow projectiles
 export function createAvengerController({ scene, hero, fx, sound, aimTrace, breakAt, debris, kick, notify }) {
   let active = false
   let heroDef = getAvengerById('ironman')
   let avatarRoot = null
+  let charAnim = null
   let savedHeroVis = new Map()
   let missionWorld = null
   let cds = [0, 0, 0, 0, 0] // LMB, RMB, 1/Q, 2/E, 3/X
@@ -22,6 +31,10 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
   let stealthTimer = 0
   let guardTimer = 0
   let animTime = 0
+  let punchSide = 1
+  let shotSide = 1
+  let wasAirborne = false
+  let peakAirY = 0
   const activeProjs = []
   const fxBeams = []
 
@@ -72,15 +85,17 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     active = true
     cds = [0, 0, 0, 0, 0]
     rageTimer = stealthTimer = guardTimer = 0
+    wasAirborne = false; peakAirY = 0
 
     if (heroDef.id !== 'ironman') {
       avatarRoot = new T.Group()
       avatarRoot.name = 'PlayableAvenger_' + heroDef.id
       const built = heroDef.modelKey ? cloneAvengerModel(heroDef.modelKey) : null
+      let modelScene = null
       if (built?.scene) {
-        // Face -Z to match AEGIS player camera forward axis!
         built.scene.rotation.y = Math.PI
         avatarRoot.add(built.scene)
+        modelScene = built.scene
       } else {
         const cap = new T.Mesh(
           new T.CapsuleGeometry(0.32, 1.15, 6, 12),
@@ -88,7 +103,13 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
         )
         cap.position.y = 0.92
         avatarRoot.add(cap)
+        modelScene = cap
       }
+      charAnim = createCharacterAnimator(avatarRoot, modelScene, {
+        role: heroDef.id,
+        forwardSign: -1,
+        height: heroDef.id === 'hulk' ? 2.55 : 1.9
+      })
       hero.root.add(avatarRoot)
       hideIronMan(true)
     }
@@ -97,6 +118,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
   function deactivate() {
     active = false
     missionWorld = null
+    charAnim = null
     if (avatarRoot) {
       avatarRoot.removeFromParent()
       avatarRoot = null
@@ -131,36 +153,102 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     return best
   }
 
-  function hurt(u, dmg, point, dir) {
+  function hurt(u, dmg, point, dir, kb = 0) {
     if (!missionWorld || !u || !u.alive) return
     const mult = rageTimer > 0 ? 1.5 : 1.0
-    missionWorld.hurtUnit(u, dmg * mult, { point: point.clone(), dir, source: 'player' })
+    missionWorld.hurtUnit(u, dmg * mult, { point: point.clone(), dir, source: 'player', exactDamage: true })
+    if (kb > 0 && u.alive && !u.solid) {
+      u.vx = (u.vx || 0) + dir.x * kb
+      u.vz = (u.vz || 0) + dir.z * kb
+      if (!u.boss) u.vy = max(u.vy || 0, min(7, kb * 0.4))
+    }
   }
 
-  // Launch a visual physical projectile (Mjolnir/Stormbreaker boomerang, Cap ricochet shield, Hulk boulder, Hawkeye explosive arrow)
-  function launchSpecialProjectile({ kind, origin, dir, speed, dmg, color, bounces = 0, boomerang = false, blastRadius = 0, maxRange = 95, maxTime = 1.25 }) {
-    const geo = kind === 'shield'
-      ? new T.CylinderGeometry(0.42, 0.42, 0.08, 18)
-      : kind === 'hammer'
-        ? new T.BoxGeometry(0.32, 0.24, 0.52)
-        : kind === 'boulder'
-          ? new T.DodecahedronGeometry(0.55, 0)
-          : new T.CylinderGeometry(0.05, 0.05, 1.1, 6).rotateX(Math.PI / 2)
-    const mat = new T.MeshStandardMaterial({
-      color,
-      emissive: color,
-      emissiveIntensity: 0.75,
-      metalness: kind === 'boulder' ? 0.1 : 0.8,
-      roughness: kind === 'boulder' ? 0.9 : 0.25
-    })
-    const mesh = new T.Mesh(geo, mat)
+  // Launch a physical weapon projectile (Mjolnir, Stormbreaker, Cap Vibranium Shield, Hulk Boulder, Hawkeye Arrow)
+  function launchSpecialProjectile({ kind, weaponKey = null, origin, dir, speed, dmg, color, bounces = 0, boomerang = false, blastRadius = 0, maxRange = 140, maxTime = 1.6 }) {
+    let mesh
+    if (kind === 'mjolnir') mesh = buildMjolnirMesh()
+    else if (kind === 'stormbreaker') mesh = buildStormbreakerMesh()
+    else if (kind === 'shield') mesh = buildCapShieldMesh()
+    else if (kind === 'boulder') {
+      mesh = new T.Mesh(new T.DodecahedronGeometry(0.58, 0), new T.MeshStandardMaterial({ color: 0x6f736d, roughness: 0.92, metalness: 0.08 }))
+    } else {
+      // Physical Arrow
+      mesh = new T.Group()
+      const shaft = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 1.15, 6).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: 0x2a2434, metalness: 0.7 }))
+      const tip = new T.Mesh(new T.ConeGeometry(0.055, 0.22, 6).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color, toneMapped: false }))
+      tip.position.z = 0.62
+      mesh.add(shaft, tip)
+    }
+    if (weaponKey && charAnim) charAnim.setWeaponVisible(weaponKey, false)
     mesh.position.copy(origin)
+    mesh.lookAt(origin.clone().add(dir))
     scene.add(mesh)
     activeProjs.push({
-      kind, mesh, pos: origin.clone(), dir: dir.clone().normalize(),
+      kind, weaponKey, mesh, pos: origin.clone(), dir: dir.clone().normalize(),
       speed, dmg, color, bouncesLeft: bounces, boomerang, returning: false,
       blastRadius, maxRange, maxTime, travelled: 0, age: 0, hitSet: new Set()
     })
+  }
+
+  // Dedicated Thor TAB / TAB+1 / TAB+2 throw system:
+  //  - 'mjolnir'      (TAB + 1): Throws Mjolnir from left hand -> damages -> returns to left hand
+  //  - 'stormbreaker' (TAB + 2): Throws Stormbreaker from right hand -> damages -> returns to right hand
+  //  - 'both'         (TAB):     Throws BOTH Mjolnir & Stormbreaker together -> independent hits -> both return!
+  function triggerThorThrow(mode = 'both', { origin, forward }) {
+    if (!active || heroDef.id !== 'thor' || !missionWorld) return false
+    const aim = findAimTarget(origin, forward, 260, 0.5)
+    const targetPt = aim ? aim.point : origin.clone().addScaledVector(forward, 65)
+    const dir = targetPt.clone().sub(origin).normalize()
+    const rightV = new V().crossVectors(forward, UP).normalize()
+
+    const alreadyOut = key => activeProjs.some(p => p.weaponKey === key)
+    let launched = false
+
+    if ((mode === 'mjolnir' || mode === 'both') && !alreadyOut('mjolnir')) {
+      const startL = origin.clone().addScaledVector(rightV, -0.55).addScaledVector(forward, 0.8)
+      launchSpecialProjectile({ kind: 'mjolnir', weaponKey: 'mjolnir', origin: startL, dir, speed: 128, dmg: 15, color: 0x6ceeff, boomerang: true, blastRadius: 5.2, maxRange: 220, maxTime: 2.0 })
+      charAnim?.trigger('throw', 0.42, 'left')
+      launched = true
+    }
+    if ((mode === 'stormbreaker' || mode === 'both') && !alreadyOut('stormbreaker')) {
+      const startR = origin.clone().addScaledVector(rightV, 0.55).addScaledVector(forward, 0.8)
+      launchSpecialProjectile({ kind: 'stormbreaker', weaponKey: 'stormbreaker', origin: startR, dir, speed: 136, dmg: 15, color: 0x8ef8ff, boomerang: true, blastRadius: 6.0, maxRange: 240, maxTime: 2.1 })
+      charAnim?.trigger('throw', 0.42, 'right')
+      launched = true
+    }
+    if (launched) {
+      sound.thunder?.(false); kick(0.11, 0.24)
+      notify(mode === 'mjolnir' ? 'Mjolnir Throw!' : mode === 'stormbreaker' ? 'Stormbreaker Throw!' : 'Dual Hammer Throw!', 0.85)
+    }
+    return launched
+  }
+
+  // Dedicated Thor CAPS LOCK Dual-Weapon Heavy Melee Smash!
+  function triggerThorDualMelee({ origin, forward, pos }) {
+    if (!active || heroDef.id !== 'thor' || !missionWorld) return false
+    if (cds[3] > 0) return false
+    cds[3] = 1.2
+    charAnim?.trigger('dual_slam', 0.62, 'both')
+    const aim = findAimTarget(origin, forward, 28, 0.35)
+    const flatFwd = new V(forward.x, 0, forward.z).normalize()
+    if (aim?.unit) {
+      const to = aim.unit.pos.clone().sub(pos); to.y = 0
+      const d = to.length()
+      if (d > 3.2) pos.addScaledVector(to.normalize(), min(d - 2.6, 12))
+    } else {
+      pos.addScaledVector(flatFwd, 5.5)
+    }
+    const impactPt = pos.clone().addScaledVector(flatFwd, 2.2)
+    fx.wave(impactPt, 14); fx.flash(impactPt, 0x7ef6ff, 12.0, 0.32)
+    spawnBeam(impactPt.clone().add(new V(0, 38, 0)), impactPt, 0x9ef8ff, 0.34, 4.4)
+    missionWorld?.destruction?.applyCharacterImpact?.('thor_lightning', impactPt, UP, 9.0)
+    for (const u of enemiesInRange(impactPt, 13)) {
+      const kdir = u.pos.clone().sub(impactPt); kdir.y = 0.25; kdir.normalize()
+      hurt(u, 25, u.pos, kdir, 14)
+    }
+    sound.thunder?.(true); kick(0.24, 0.55); notify('THOR DUAL-WEAPON THUNDER SMASH!', 1.0)
+    return true
   }
 
   // Trigger ability slot: 0=LMB, 1=RMB, 2=1/Q, 3=2/E, 4=3/X
@@ -172,10 +260,9 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     const targetPt = aim ? aim.point : origin.clone().addScaledVector(forward, 48)
     const dir = targetPt.clone().sub(origin).normalize()
 
-    // IRON MAN enhanced Mission 13 abilities (slots 2, 3, 4; LMB/RMB also handled by base suit)
+    // IRON MAN enhanced Mission 13 abilities
     if (id === 'ironman') {
       if (slotIndex === 2) {
-        // Homing missile salvo
         cds[2] = 4.5
         const targets = enemiesInRange(origin, 95).slice(0, 4)
         for (const u of (targets.length ? targets : [null])) {
@@ -183,188 +270,222 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
           spawnBeam(origin, pt, 0xffaa38, 0.24, 1.6)
           fx.wave(pt, 6.5); fx.flash(pt, 0xffa838, 5.0, 0.18)
           missionWorld?.destruction?.applyCharacterImpact?.('ironman_blast', pt, dir, 6.0)
-          if (u) hurt(u, 36, pt, dir)
+          if (u) hurt(u, 25, pt, dir, 8)
         }
         sound.combat('salvo'); kick(0.11, 0.25); notify('Micro-Missile Salvo!', 0.9)
         return true
       }
       if (slotIndex === 3) {
-        // 360 Repulsor Nova
         cds[3] = 5.5
         fx.wave(pos, 15); fx.flash(pos, 0x5aeaff, 9.0, 0.24)
-        for (const u of enemiesInRange(pos, 15)) hurt(u, 44, u.pos, dir)
+        for (const u of enemiesInRange(pos, 15)) hurt(u, 25, u.pos, dir, 12)
         sound.impact(true); kick(0.16, 0.4); notify('Repulsor Nova!', 0.9)
         return true
       }
       if (slotIndex === 4) {
-        // Unibeam Ultimate
         cds[4] = 12.0
         spawnBeam(origin, targetPt, 0x70f4ff, 0.52, 5.2)
         fx.wave(targetPt, 14); fx.flash(targetPt, 0x70f4ff, 12.0, 0.32)
         missionWorld?.destruction?.applyCharacterImpact?.('ironman_blast', targetPt, dir, 10.5)
-        for (const u of enemiesInRange(targetPt, 13)) hurt(u, 95, targetPt, dir)
-        if (aim?.unit) hurt(aim.unit, 60, targetPt, dir)
+        for (const u of enemiesInRange(targetPt, 13)) hurt(u, 45, targetPt, dir, 12)
+        if (aim?.unit) hurt(aim.unit, 25, targetPt, dir, 10)
         sound.combat('chest'); kick(0.24, 0.6); notify('UNIBEAM ULTIMATE!', 1.2)
         return true
       }
       return false
     }
 
-    // THOR
+    // THOR (Dual Mjolnir + Stormbreaker + Lightning)
     if (id === 'thor') {
       if (slotIndex === 0) {
         cds[0] = 0.34
-        const close = enemiesInRange(pos, 7.5)
+        punchSide = -punchSide
+        charAnim?.trigger('melee', 0.34, punchSide > 0 ? 'right' : 'left')
+        const close = enemiesInRange(pos, 8.0)
         for (const u of close.slice(0, 3)) {
-          const pt = u.pos.clone().add(new V(0, 1.2, 0))
+          const pt = u.pos.clone().add(new V(0, 1.4, 0))
           spawnBeam(origin, pt, 0x62e8ff, 0.14, 1.8)
-          hurt(u, 34, pt, dir)
+          hurt(u, 18, pt, dir, 9)
         }
         fx.flash(origin.clone().addScaledVector(forward, 1.8), 0x62e8ff, 3.2, 0.12)
         sound.combat('punch'); kick(0.08, 0.15)
         return true
       }
       if (slotIndex === 1) {
-        cds[1] = 1.1
-        launchSpecialProjectile({ kind: 'hammer', origin: origin.clone().addScaledVector(forward, 0.8), dir, speed: 148, dmg: 52, color: 0x6ceeff, boomerang: true, blastRadius: 6.5, maxRange: 340, maxTime: 2.55 })
-        sound.thunder?.(false); kick(0.09, 0.22); notify('Stormbreaker / Mjolnir Throw!', 0.8)
+        // RMB: Directed Lightning Bolt Throw toward targeted enemy!
+        cds[1] = 0.65
+        charAnim?.trigger('cast', 0.38, 'right')
+        spawnBeam(origin, targetPt, 0x7cf4ff, 0.24, 2.8)
+        fx.flash(targetPt, 0x7cf4ff, 7.0, 0.2)
+        fx.wave(targetPt, 6.0)
+        if (aim?.unit) hurt(aim.unit, 22, targetPt, dir, 8)
+        for (const u of enemiesInRange(targetPt, 6.0)) if (u !== aim?.unit) hurt(u, 12, u.pos, dir, 5)
+        sound.thunder?.(false); kick(0.1, 0.22); notify('Thor Lightning Bolt!', 0.8)
         return true
       }
       if (slotIndex === 2) {
         cds[2] = 4.0
+        charAnim?.trigger('cast', 0.48, 'both')
         const sky = targetPt.clone().add(new V(0, 42, 0))
         spawnBeam(sky, targetPt, 0x9cf6ff, 0.36, 4.2)
         fx.wave(targetPt, 10); fx.flash(targetPt, 0x6ceeff, 10.0, 0.25)
         missionWorld?.destruction?.applyCharacterImpact?.('thor_lightning', targetPt, UP, 8.0)
-        for (const u of enemiesInRange(targetPt, 10)) hurt(u, 62, targetPt, dir)
+        for (const u of enemiesInRange(targetPt, 10)) hurt(u, 30, targetPt, dir, 12)
         sound.thunder?.(true); kick(0.18, 0.45); notify('Sky Lightning!', 0.9)
         return true
       }
-      if (slotIndex === 3) {
-        cds[3] = 6.0
-        fx.wave(pos, 16); fx.flash(pos, 0x70f2ff, 11.0, 0.28)
-        missionWorld?.destruction?.applyCharacterImpact?.('thor_lightning', pos, UP, 10.0)
-        for (const u of enemiesInRange(pos, 16)) hurt(u, 72, u.pos, UP)
-        sound.thunder?.(true); kick(0.22, 0.55); notify('Thunder Ground Slam!', 1.0)
-        return true
-      }
+      if (slotIndex === 3) return triggerThorDualMelee({ origin, forward, pos })
       if (slotIndex === 4) {
         cds[4] = 13.0
+        charAnim?.trigger('dual_slam', 0.72, 'both')
         const list = enemiesInRange(pos, 65).slice(0, 6)
         const pts = list.length ? list.map(u => u.pos.clone().add(new V(0, 1.5, 0))) : [targetPt]
         for (const pt of pts) {
           spawnBeam(pt.clone().add(new V(0, 46, 0)), pt, 0xa8f8ff, 0.45, 4.8)
           fx.wave(pt, 11); fx.flash(pt, 0x62e8ff, 9.5, 0.26)
-          for (const u of enemiesInRange(pt, 11)) hurt(u, 85, pt, UP)
+          for (const u of enemiesInRange(pt, 11)) hurt(u, 45, pt, UP, 14)
         }
         sound.thunder?.(true); kick(0.28, 0.7); notify('LIGHTNING STORM ULTIMATE!', 1.3)
         return true
       }
     }
 
-    // CAPTAIN AMERICA
+    // CAPTAIN AMERICA (Vibranium Shield + Mjolnir!)
     if (id === 'cap') {
       if (slotIndex === 0) {
-        cds[0] = 0.28
-        for (const u of enemiesInRange(pos, 6.5).slice(0, 2)) {
-          hurt(u, 28, u.pos, dir)
-          fx.flash(u.pos.clone().add(new V(0, 1.2, 0)), 0x5ab0ff, 2.5, 0.1)
+        // LMB: Mjolnir Hammer Melee + Lightning Strike!
+        cds[0] = 0.34
+        charAnim?.trigger('melee', 0.34, 'right')
+        for (const u of enemiesInRange(pos, 7.2).slice(0, 3)) {
+          const pt = u.pos.clone().add(new V(0, 1.3, 0))
+          spawnBeam(origin, pt, 0x62e8ff, 0.14, 1.5)
+          hurt(u, 20, pt, dir, 10)
+          fx.flash(pt, 0x62e8ff, 3.0, 0.12)
         }
-        sound.combat('punch'); kick(0.06, 0.1)
+        sound.thunder?.(false); kick(0.08, 0.15)
         return true
       }
       if (slotIndex === 1) {
-        cds[1] = 1.8
-        launchSpecialProjectile({ kind: 'shield', origin: origin.clone().addScaledVector(forward, 0.8), dir, speed: 58, dmg: 42, color: 0x3c9aff, bounces: 4, boomerang: true })
-        sound.combat('throw'); kick(0.07, 0.14); notify('Vibranium Shield Ricochet!', 0.85)
+        // RMB: Vibranium Shield Throw & Ricochet Return!
+        if (activeProjs.some(p => p.weaponKey === 'shield')) return false
+        cds[1] = 1.4
+        charAnim?.trigger('throw', 0.42, 'left')
+        launchSpecialProjectile({ kind: 'shield', weaponKey: 'shield', origin: origin.clone().addScaledVector(forward, 0.8), dir, speed: 68, dmg: 22, color: 0x3c9aff, bounces: 4, boomerang: true })
+        sound.combat('throw'); kick(0.08, 0.16); notify('Vibranium Shield Ricochet!', 0.85)
         return true
       }
       if (slotIndex === 2) {
         cds[2] = 4.5; guardTimer = 3.0
-        fx.wave(pos, 10); fx.flash(pos, 0x4ca8ff, 6.0, 0.2)
-        for (const u of enemiesInRange(pos, 10)) hurt(u, 36, u.pos, dir)
-        sound.combat('parry'); kick(0.12, 0.25); notify('Vibranium Guard Active!', 1.0)
+        charAnim?.trigger('dual_slam', 0.55, 'both')
+        fx.wave(pos, 11); fx.flash(pos, 0x5aeaff, 7.5, 0.22)
+        for (const u of enemiesInRange(pos, 11)) hurt(u, 25, u.pos, dir, 12)
+        sound.thunder?.(true); kick(0.14, 0.3); notify('Shield + Mjolnir Shockwave!', 1.0)
         return true
       }
       if (slotIndex === 3) {
         cds[3] = 5.0
+        charAnim?.trigger('melee', 0.45, 'left')
         pos.addScaledVector(new V(forward.x, 0, forward.z).normalize(), 7.5)
         fx.wave(pos, 9); fx.flash(pos, 0x5ab8ff, 7.0, 0.2)
         missionWorld?.destruction?.applyCharacterImpact?.('cap_shield', pos, dir, 5.5)
-        for (const u of enemiesInRange(pos, 9)) hurt(u, 58, u.pos, dir)
+        for (const u of enemiesInRange(pos, 9)) hurt(u, 30, u.pos, dir, 14)
         sound.impact(true); kick(0.16, 0.35); notify('Charging Shield Bash!', 0.9)
         return true
       }
       if (slotIndex === 4) {
         cds[4] = 11.5
-        launchSpecialProjectile({ kind: 'shield', origin: origin.clone().addScaledVector(forward, 0.8), dir, speed: 72, dmg: 76, color: 0x70d0ff, bounces: 6, boomerang: true, blastRadius: 7 })
+        charAnim?.trigger('throw', 0.48, 'left')
+        launchSpecialProjectile({ kind: 'shield', weaponKey: 'shield', origin: origin.clone().addScaledVector(forward, 0.8), dir, speed: 76, dmg: 38, color: 0x70d0ff, bounces: 6, boomerang: true, blastRadius: 7 })
         fx.wave(pos, 13); sound.impact(true); kick(0.22, 0.5); notify('VIBRANIUM SHIELD ULTIMATE!', 1.2)
         return true
       }
     }
 
-    // HULK
+    // HULK (Punches, Ground Smash, High Super-Jump — ZERO flight, ZERO repulsors!)
     if (id === 'hulk') {
       if (slotIndex === 0) {
-        cds[0] = 0.42
-        fx.wave(pos.clone().addScaledVector(forward, 2.2), 6.5)
-        for (const u of enemiesInRange(pos, 8.2)) hurt(u, 52, u.pos, dir)
-        sound.impact(false); kick(0.12, 0.2)
+        // Alternating Heavy Hulk Punches with knockback!
+        cds[0] = 0.38
+        punchSide = -punchSide
+        charAnim?.trigger('punch', 0.38, punchSide > 0 ? 'right' : 'left')
+        const hitPt = pos.clone().addScaledVector(forward, 2.6)
+        fx.wave(hitPt, 6.5); fx.flash(hitPt, 0x4eff72, 3.8, 0.14)
+        for (const u of enemiesInRange(hitPt, 7.5)) hurt(u, 22, u.pos, dir, 16)
+        sound.impact(false); kick(0.14, 0.22)
         return true
       }
       if (slotIndex === 1) {
-        cds[1] = 2.2
-        launchSpecialProjectile({ kind: 'boulder', origin: origin.clone().addScaledVector(forward, 1.2), dir, speed: 54, dmg: 64, color: 0x6dff80, blastRadius: 8.5 })
-        sound.combat('throw'); kick(0.13, 0.24); notify('Gamma Boulder Hurl!', 0.85)
+        // Two-Handed Hulk Ground Smash!
+        cds[1] = 1.6
+        charAnim?.trigger('smash', 0.62, 'both')
+        const slamPt = pos.clone().addScaledVector(new V(forward.x, 0, forward.z).normalize(), 3.2)
+        fx.wave(slamPt, 14); fx.flash(slamPt, 0x4eff72, 9.5, 0.25)
+        missionWorld?.destruction?.applyCharacterImpact?.('hulk_smash', slamPt, UP, 9.5)
+        for (const u of enemiesInRange(slamPt, 13)) {
+          const kdir = u.pos.clone().sub(slamPt); kdir.y = 0.35; kdir.normalize()
+          hurt(u, 30, u.pos, kdir, 18)
+        }
+        sound.impact(true); kick(0.24, 0.5); notify('HULK SMASH!', 0.9)
         return true
       }
       if (slotIndex === 2) {
-        cds[2] = 4.8
-        const conePt = pos.clone().addScaledVector(forward, 8)
-        fx.wave(conePt, 14); fx.flash(conePt, 0x4eff6e, 8.5, 0.24)
+        cds[2] = 4.2
+        charAnim?.trigger('smash', 0.58, 'both')
+        const conePt = pos.clone().addScaledVector(forward, 7.5)
+        fx.wave(conePt, 15); fx.flash(conePt, 0x4eff6e, 8.5, 0.24)
         missionWorld?.destruction?.applyCharacterImpact?.('hulk_smash', conePt, dir, 9.5)
-        for (const u of enemiesInRange(conePt, 14)) hurt(u, 68, u.pos, dir)
-        sound.impact(true); kick(0.2, 0.45); notify('HULK THUNDER CLAP!', 1.0)
+        for (const u of enemiesInRange(conePt, 14)) hurt(u, 35, u.pos, dir, 20)
+        sound.impact(true); kick(0.22, 0.48); notify('HULK THUNDER CLAP!', 1.0)
         return true
       }
       if (slotIndex === 3) {
         cds[3] = 10.0; rageTimer = 8.0
+        charAnim?.trigger('smash', 0.5, 'both')
         fx.wave(pos, 12); fx.flash(pos, 0x38ff5e, 10.0, 0.3)
         sound.impact(true); kick(0.18, 0.45); notify('HULK RAGE MODE (+50% DMG)!', 1.4)
         return true
       }
       if (slotIndex === 4) {
         cds[4] = 13.5
+        charAnim?.trigger('smash', 0.72, 'both')
         fx.wave(pos, 22); fx.flash(pos, 0x4eff72, 14.0, 0.35)
         missionWorld?.destruction?.applyCharacterImpact?.('hulk_smash', pos, UP, 13.5)
-        for (const u of enemiesInRange(pos, 22)) hurt(u, 115, u.pos, UP)
+        for (const u of enemiesInRange(pos, 22)) hurt(u, 55, u.pos, UP, 24)
         sound.impact(true); kick(0.32, 0.72); notify('WORLDBREAKER GAMMA SLAM!', 1.4)
         return true
       }
     }
 
-    // BLACK WIDOW
+    // BLACK WIDOW (Dual Pistols in hands, muzzle-origin gunfire & aiming recoil!)
     if (id === 'widow') {
       if (slotIndex === 0) {
-        cds[0] = 0.16
-        spawnBeam(origin, targetPt, 0xff5a6e, 0.10, 0.65)
-        if (aim?.unit) hurt(aim.unit, 20, targetPt, dir)
+        cds[0] = 0.15
+        shotSide = -shotSide
+        const hand = shotSide > 0 ? 'right' : 'left'
+        charAnim?.trigger('shoot', 0.16, hand)
+        const muzzle = charAnim ? charAnim.getMuzzleWorld(hand) : origin.clone()
+        spawnBeam(muzzle, targetPt, 0xffd26a, 0.09, 0.55)
+        fx.flash(muzzle, 0xffc84a, 1.4, 0.05)
+        if (aim?.unit) hurt(aim.unit, 12, targetPt, dir, 3)
         fx.flash(targetPt, 0xff6b7c, 2.0, 0.08); sound.shot(false, 0, 20)
         return true
       }
       if (slotIndex === 1) {
         cds[1] = 1.5
-        spawnBeam(origin, targetPt, 0x4ee8ff, 0.22, 1.8)
+        charAnim?.trigger('shoot', 0.28, 'both')
+        const muzzle = charAnim ? charAnim.getMuzzleWorld('right') : origin.clone()
+        spawnBeam(muzzle, targetPt, 0x4ee8ff, 0.22, 1.8)
         fx.wave(targetPt, 6.5); fx.flash(targetPt, 0x4ee8ff, 5.0, 0.18)
-        for (const u of enemiesInRange(targetPt, 6.5)) hurt(u, 42, targetPt, dir)
+        for (const u of enemiesInRange(targetPt, 6.5)) hurt(u, 22, targetPt, dir, 6)
         sound.thunder?.(false); kick(0.08, 0.2); notify("Widow's Bite Shock!", 0.85)
         return true
       }
       if (slotIndex === 2) {
         cds[2] = 5.0; stealthTimer = 3.5
+        charAnim?.trigger('melee', 0.35, 'right')
         if (aim?.unit && aim.point.distanceTo(pos) < 28) {
           pos.copy(aim.unit.pos).addScaledVector(dir, -2.5)
-          hurt(aim.unit, 78, aim.point, dir)
+          hurt(aim.unit, 38, aim.point, dir, 10)
           fx.flash(aim.point, 0xff4f64, 6.0, 0.2)
         }
         sound.trick('dash'); kick(0.11, 0.25); notify('Stealth Takedown!', 1.0)
@@ -372,68 +493,76 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
       }
       if (slotIndex === 3) {
         cds[3] = 4.2
+        charAnim?.trigger('smash', 0.42, 'both')
         fx.wave(pos, 10); fx.flash(pos, 0x4ee8ff, 6.5, 0.2)
         missionWorld?.destruction?.applyCharacterImpact?.('widow_emp', pos, UP, 5.0)
-        for (const u of enemiesInRange(pos, 10)) hurt(u, 48, u.pos, UP)
+        for (const u of enemiesInRange(pos, 10)) hurt(u, 26, u.pos, UP, 8)
         sound.trick('backroll'); kick(0.1, 0.22); notify('Acrobatic Electro-Mines!', 0.9)
         return true
       }
       if (slotIndex === 4) {
         cds[4] = 11.0
+        charAnim?.trigger('shoot', 0.45, 'both')
         for (const u of enemiesInRange(pos, 32).slice(0, 6)) {
           const pt = u.pos.clone().add(new V(0, 1.4, 0))
           spawnBeam(origin, pt, 0x52ecff, 0.34, 2.2)
-          fx.wave(pt, 7); hurt(u, 76, pt, dir)
+          fx.wave(pt, 7); hurt(u, 36, pt, dir, 8)
         }
         sound.thunder?.(true); kick(0.22, 0.55); notify('EMP CHAIN-SHOCK ULTIMATE!', 1.2)
         return true
       }
     }
 
-    // HAWKEYE
+    // HAWKEYE (Recurve Bow + Arrow Draw & Release + Physical Flying Arrows!)
     if (id === 'hawkeye') {
       if (slotIndex === 0) {
-        cds[0] = 0.24
-        spawnBeam(origin, targetPt, 0xc78aff, 0.14, 0.85)
-        if (aim?.unit) hurt(aim.unit, 32, targetPt, dir)
-        fx.flash(targetPt, 0xc78aff, 2.5, 0.1); sound.combat('orb')
+        cds[0] = 0.28
+        charAnim?.trigger('bow', 0.32, 'left')
+        const bowPos = charAnim ? charAnim.getMuzzleWorld('left') : origin.clone()
+        launchSpecialProjectile({ kind: 'arrow', origin: bowPos, dir, speed: 112, dmg: 18, color: 0xc78aff, blastRadius: 0, maxRange: 140, maxTime: 1.4 })
+        sound.combat('orb')
         return true
       }
       if (slotIndex === 1) {
-        cds[1] = 2.0
-        launchSpecialProjectile({ kind: 'arrow', origin: origin.clone().addScaledVector(forward, 0.8), dir, speed: 84, dmg: 56, color: 0xff8c32, blastRadius: 9.0 })
+        cds[1] = 1.8
+        charAnim?.trigger('bow', 0.42, 'left')
+        const bowPos = charAnim ? charAnim.getMuzzleWorld('left') : origin.clone()
+        launchSpecialProjectile({ kind: 'arrow', origin: bowPos, dir, speed: 94, dmg: 28, color: 0xff8c32, blastRadius: 8.5, maxRange: 160, maxTime: 1.8 })
         sound.combat('throw'); kick(0.09, 0.2); notify('Explosive Arrow!', 0.85)
         return true
       }
       if (slotIndex === 2) {
         cds[2] = 3.8
-        spawnBeam(origin, targetPt, 0x58eaff, 0.28, 2.2)
+        charAnim?.trigger('bow', 0.42, 'left')
+        const bowPos = charAnim ? charAnim.getMuzzleWorld('left') : origin.clone()
+        spawnBeam(bowPos, targetPt, 0x58eaff, 0.28, 2.2)
         fx.wave(targetPt, 9); fx.flash(targetPt, 0x58eaff, 7.0, 0.22)
-        for (const u of enemiesInRange(targetPt, 9)) hurt(u, 54, targetPt, dir)
+        for (const u of enemiesInRange(targetPt, 9)) hurt(u, 28, targetPt, dir, 8)
         sound.thunder?.(false); kick(0.12, 0.28); notify('Electric Shock Arrow!', 0.9)
         return true
       }
       if (slotIndex === 3) {
         cds[3] = 5.5
+        charAnim?.trigger('bow', 0.45, 'left')
+        const bowPos = charAnim ? charAnim.getMuzzleWorld('left') : origin.clone()
         const list = enemiesInRange(pos, 95).slice(0, 5)
         for (const u of (list.length ? list : [null])) {
           const pt = u ? u.pos.clone().add(new V(0, (u.height || 2) * 0.5, 0)) : targetPt
-          spawnBeam(origin, pt, 0xd496ff, 0.24, 1.3)
-          fx.flash(pt, 0xd496ff, 3.8, 0.14)
-          if (u) hurt(u, 48, pt, dir)
+          launchSpecialProjectile({ kind: 'arrow', origin: bowPos, dir: pt.clone().sub(bowPos).normalize(), speed: 105, dmg: 24, color: 0xd496ff, blastRadius: 3.5 })
         }
         sound.combat('salvo'); kick(0.12, 0.25); notify('5-Target Split Volley!', 0.95)
         return true
       }
       if (slotIndex === 4) {
         cds[4] = 12.0
+        charAnim?.trigger('bow', 0.55, 'left')
         const list = enemiesInRange(pos, 100).slice(0, 7)
         for (const u of (list.length ? list : [null])) {
           const pt = u ? u.pos.clone().add(new V(0, 1.5, 0)) : targetPt
           spawnBeam(pt.clone().add(new V(0, 35, 0)), pt, 0xff9a3a, 0.36, 2.4)
           fx.wave(pt, 9.5); fx.flash(pt, 0xff9a3a, 8.0, 0.22)
           missionWorld?.destruction?.applyCharacterImpact?.('hawkeye_blast', pt, UP, 6.5)
-          for (const v of enemiesInRange(pt, 9.5)) hurt(v, 70, pt, UP)
+          for (const v of enemiesInRange(pt, 9.5)) hurt(v, 36, pt, UP, 10)
         }
         sound.impact(true); kick(0.24, 0.55); notify('RAIN OF TRICK ARROWS ULTIMATE!', 1.2)
         return true
@@ -442,7 +571,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     return false
   }
 
-  function update(dt, pilotPos) {
+  function update(dt, pilotPos, motionInfo = {}) {
     if (!active) return
     animTime += dt
     for (let i = 0; i < cds.length; i++) cds[i] = max(0, cds[i] - dt)
@@ -450,50 +579,80 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     if (stealthTimer > 0) stealthTimer = max(0, stealthTimer - dt)
     if (guardTimer > 0) guardTimer = max(0, guardTimer - dt)
 
-    if (avatarRoot) {
-      hideIronMan(true)
-      avatarRoot.position.y = heroDef.canFly ? sin(animTime * 3.5) * 0.12 : 0
-      avatarRoot.scale.setScalar(rageTimer > 0 ? 1.12 : 1.0)
+    // Hulk High-Jump Landing Shockwave Smash!
+    const airborne = !!motionInfo.airborne
+    if (heroDef.id === 'hulk') {
+      if (airborne) {
+        if (!wasAirborne) peakAirY = pilotPos.y
+        peakAirY = max(peakAirY, pilotPos.y)
+      } else if (wasAirborne && peakAirY - pilotPos.y > 4.0) {
+        charAnim?.trigger('smash', 0.55, 'both')
+        fx.wave(pilotPos, 15); fx.flash(pilotPos, 0x4eff72, 10.0, 0.26)
+        missionWorld?.destruction?.applyCharacterImpact?.('hulk_smash', pilotPos, UP, 9.0)
+        for (const u of enemiesInRange(pilotPos, 14)) {
+          const kdir = u.pos.clone().sub(pilotPos); kdir.y = 0.35; kdir.normalize()
+          hurt(u, 28, u.pos, kdir, 18)
+        }
+        sound.impact(true); kick(0.26, 0.55); notify('HULK JUMP SMASH!', 0.9)
+      }
+      wasAirborne = airborne
     }
 
-    // Update active special projectiles (Mjolnir, Cap shield ricochet, Hulk boulder, explosive arrows)
+    if (avatarRoot) {
+      hideIronMan(true)
+      avatarRoot.scale.setScalar(rageTimer > 0 ? 1.12 : 1.0)
+      charAnim?.update(dt, {
+        alive: true,
+        speed: motionInfo.speed || 0,
+        flying: !!motionInfo.flying,
+        airborne,
+        vy: motionInfo.vy || 0,
+        yaw: motionInfo.yaw || 0
+      })
+    }
+
+    // Update active physical projectiles (Mjolnir, Stormbreaker, Cap Shield, Hulk Boulder, Hawkeye Arrows)
     for (let i = activeProjs.length - 1; i >= 0; i--) {
       const p = activeProjs[i]
       p.age += dt
-      p.mesh.rotation.y += dt * 18
-      p.mesh.rotation.x += dt * (p.kind === 'hammer' ? 22 : 4)
+      if (p.kind === 'mjolnir' || p.kind === 'stormbreaker') {
+        p.mesh.rotation.x += dt * 22
+      } else if (p.kind === 'shield') {
+        p.mesh.rotation.y += dt * 24
+      } else if (p.kind === 'boulder') {
+        p.mesh.rotation.x += dt * 8; p.mesh.rotation.y += dt * 10
+      }
 
       if (p.returning) {
-        const backTarget = pilotPos.clone().add(new V(0, 1.2, 0))
+        const backTarget = pilotPos.clone().add(new V(0, 1.25, 0))
         const toP = backTarget.sub(p.pos)
         const d = toP.length()
-        if (d < 3.2 || p.age > (p.maxTime || 1.5) + 2.6) {
+        if (d < 3.4 || p.age > (p.maxTime || 1.6) + 2.4) {
+          if (p.weaponKey && charAnim) charAnim.setWeaponVisible(p.weaponKey, true)
           p.mesh.removeFromParent()
           activeProjs.splice(i, 1)
           continue
         }
         p.dir.copy(toP).divideScalar(d)
-        p.pos.addScaledVector(p.dir, Math.min(250, p.speed * 1.45) * dt)
+        p.pos.addScaledVector(p.dir, Math.min(240, p.speed * 1.45) * dt)
       } else {
         const stepDist = p.speed * dt
-        // Swept world/building raycast so fast throws hit distant buildings reliably
         const envHit = aimTrace ? aimTrace(p.pos, p.dir, stepDist + 0.65, 0.55, true) : null
-        // Swept enemy check along the frame segment
         let hit = null
         const sub = Math.max(1, Math.ceil(stepDist / 3.8))
         for (let s = 1; s <= sub && !hit; s++) {
           const probe = p.pos.clone().addScaledVector(p.dir, (stepDist * s) / sub)
-          hit = enemiesInRange(probe, 5.0).find(u => !p.hitSet.has(u)) || null
+          hit = enemiesInRange(probe, 4.8).find(u => !p.hitSet.has(u)) || null
           if (hit) { p.pos.copy(probe); p.travelled += (stepDist * s) / sub }
         }
         if (hit) {
           p.hitSet.add(hit)
           const pt = hit.pos.clone().add(new V(0, (hit.height || 2) * 0.5, 0))
-          hurt(hit, p.dmg, pt, p.dir)
+          hurt(hit, p.dmg, pt, p.dir, 10)
           fx.flash(pt, p.color, 4.8, 0.16)
           if (p.blastRadius > 0) {
             fx.wave(pt, p.blastRadius)
-            for (const u of enemiesInRange(pt, p.blastRadius)) if (!p.hitSet.has(u)) { p.hitSet.add(u); hurt(u, p.dmg * 0.7, pt, p.dir) }
+            for (const u of enemiesInRange(pt, p.blastRadius)) if (!p.hitSet.has(u)) { p.hitSet.add(u); hurt(u, p.dmg * 0.7, pt, p.dir, 7) }
           }
           sound.impact(p.blastRadius > 0)
           if (p.bouncesLeft > 0) {
@@ -504,42 +663,52 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
             } else if (p.boomerang) {
               p.returning = true
             } else {
+              if (p.weaponKey && charAnim) charAnim.setWeaponVisible(p.weaponKey, true)
               p.mesh.removeFromParent(); activeProjs.splice(i, 1); continue
             }
           } else if (p.boomerang) {
             p.returning = true
           } else {
+            if (p.weaponKey && charAnim) charAnim.setWeaponVisible(p.weaponKey, true)
             p.mesh.removeFromParent(); activeProjs.splice(i, 1); continue
           }
         } else if (envHit && !envHit.unit && !envHit.enemy) {
           p.pos.copy(envHit.point)
-          fx.wave(p.pos, p.blastRadius || 6.5)
-          fx.flash(p.pos, p.color, 7.5, 0.18)
-          if (breakAt?.(p.pos, p.blastRadius || 7.2, p.dir, false, 'stormbreaker_env')) {
+          fx.wave(p.pos, p.blastRadius || 5.5)
+          fx.flash(p.pos, p.color, 6.5, 0.16)
+          if (breakAt?.(p.pos, p.blastRadius || 6.0, p.dir, false, 'stormbreaker_env')) {
             debris?.hit?.(p.pos, envHit.normal || UP, 1.2, true)
           }
           sound.thunder?.(false)
           if (p.boomerang) p.returning = true
-          else { p.mesh.removeFromParent(); activeProjs.splice(i, 1); continue }
+          else {
+            if (p.weaponKey && charAnim) charAnim.setWeaponVisible(p.weaponKey, true)
+            p.mesh.removeFromParent(); activeProjs.splice(i, 1); continue
+          }
         } else {
           p.pos.addScaledVector(p.dir, stepDist)
           p.travelled += stepDist
-          if (p.travelled >= (p.maxRange || 95) || p.age >= (p.maxTime || 1.25)) {
+          if (p.travelled >= (p.maxRange || 95) || p.age >= (p.maxTime || 1.5)) {
             if (p.boomerang) p.returning = true
-            else { p.mesh.removeFromParent(); activeProjs.splice(i, 1); continue }
+            else {
+              if (p.weaponKey && charAnim) charAnim.setWeaponVisible(p.weaponKey, true)
+              p.mesh.removeFromParent(); activeProjs.splice(i, 1); continue
+            }
           }
         }
       }
       p.mesh.position.copy(p.pos)
+      if (p.kind === 'arrow') p.mesh.lookAt(p.pos.clone().add(p.dir))
     }
 
     for (let i = fxBeams.length - 1; i >= 0; i--) {
       const b = fxBeams[i]
       b.life -= dt
       if (b.life <= 0) {
-        b.mesh.removeFromParent(); fxBeams.splice(i, 1)
+        b.mesh.removeFromParent()
+        fxBeams.splice(i, 1)
       } else {
-        const s = Math.max(0.15, b.life / b.max)
+        const s = max(0.15, b.life / b.max)
         b.mesh.scale.x = b.mesh.scale.y = s * 1.4
       }
     }
@@ -549,6 +718,8 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     activate,
     deactivate,
     triggerSlot,
+    triggerThorThrow,
+    triggerThorDualMelee,
     update,
     get active() { return active },
     get hero() { return heroDef },
@@ -556,6 +727,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     get canFly() { return !active || heroDef.canFly },
     get cooldowns() { return cds },
     get rage() { return rageTimer },
+    get animator() { return charAnim },
     get damageScale() { return guardTimer > 0 ? 0.25 : stealthTimer > 0 ? 0.45 : 1.0 }
   }
 }

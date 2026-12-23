@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { AVENGERS_ROSTER } from './roster.js'
 import { cloneAvengerModel } from './assets.js'
+import { createCharacterAnimator } from '../char-animator.js'
 
 const V = T.Vector3
 const UP = new V(0, 1, 0)
@@ -73,12 +74,17 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
     g.add(ring)
     w.root.add(g)
 
+    const anim = def.id !== 'ironman'
+      ? createCharacterAnimator(g, built.scene, { role: def.id, forwardSign: 1, height: def.id === 'hulk' ? 2.55 : 1.9 })
+      : null
+
     const mate = {
       id: def.id,
       name: def.name,
       def,
       group: g,
       model: built.scene,
+      anim,
       pos: new V(sx, def.canFly ? gy + 8 + slot * 2 : gy, sz),
       vel: new V(),
       yaw: Math.PI,
@@ -87,6 +93,7 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
       fireCd: 0.6 + slot * 0.25,
       specialCd: 3.5 + slot * 0.7,
       leapT: 0,
+      moveSpeed: 0,
       status: 'ENGAGING ' + (homeZone.name || 'SECTOR').toUpperCase(),
       homeZone,
       seed: slot * 1.73,
@@ -154,6 +161,7 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
       w.hurtUnit(target, heavy ? 24 : 11, { point: to, dir, source: 'ally' })
       mate.status = heavy ? 'UNIBEAM' : 'REPULSORS'
     } else if (id === 'thor') {
+      mate.anim?.trigger(heavy ? 'dual_slam' : 'throw', heavy ? 0.6 : 0.42, 'both')
       spawnAttackFX(from, to, 0x62eaff, 0.22, heavy ? 2.5 : 1.5)
       if (heavy) {
         const sky = to.clone().add(new V(0, 34, 0))
@@ -163,27 +171,33 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
         destruction?.applyCharacterImpact?.('thor_lightning', to, dir, 6.2)
       }
       w.hooks.fx?.flash(to, 0x6aeaff, heavy ? 5.5 : 2.6, 0.16)
-      w.hurtUnit(target, heavy ? 28 : 14, { point: to, dir, source: 'ally' })
+      w.hurtUnit(target, heavy ? 25 : 14, { point: to, dir, source: 'ally' })
       mate.status = heavy ? 'LIGHTNING' : 'MJOLNIR'
     } else if (id === 'cap') {
+      mate.anim?.trigger(heavy ? 'throw' : 'melee', 0.42, heavy ? 'left' : 'right')
       spawnAttackFX(from, to, 0x4ca6ff, 0.18, 1.8)
       w.hooks.fx?.flash(to, 0x68c4ff, 2.5, 0.12)
       if (heavy) destruction?.applyCharacterImpact?.('cap_shield', to, dir, 4.0)
       w.hurtUnit(target, heavy ? 20 : 12, { point: to, dir, source: 'ally' })
-      mate.status = heavy ? 'SHIELD THROW' : 'SHIELD BASH'
+      mate.status = heavy ? 'SHIELD THROW' : 'MJOLNIR STRIKE'
     } else if (id === 'hulk') {
+      mate.anim?.trigger(heavy ? 'smash' : 'punch', heavy ? 0.62 : 0.38, 'both')
       w.hooks.fx?.wave(to, heavy ? 9.0 : 4.5)
       w.hooks.fx?.flash(to, 0x4eff72, heavy ? 5.0 : 2.5, 0.16)
       if (heavy) destruction?.applyCharacterImpact?.('hulk_smash', to, dir, 7.2)
-      w.hurtUnit(target, heavy ? 32 : 17, { point: to, dir, source: 'ally' })
+      w.hurtUnit(target, heavy ? 28 : 16, { point: to, dir, source: 'ally' })
       mate.status = heavy ? 'GAMMA SLAM' : 'HULK SMASH'
     } else if (id === 'widow') {
-      spawnAttackFX(from, to, heavy ? 0x4ae6ff : 0xff5a6e, 0.12, heavy ? 1.5 : 0.7)
+      mate.anim?.trigger('shoot', 0.22, 'both')
+      const gunFrom = mate.anim ? mate.anim.getMuzzleWorld('right') : from
+      spawnAttackFX(gunFrom, to, heavy ? 0x4ae6ff : 0xffd26a, 0.12, heavy ? 1.5 : 0.7)
       w.hooks.fx?.flash(to, heavy ? 0x4ae6ff : 0xff5a6e, 2.0, 0.10)
       w.hurtUnit(target, heavy ? 18 : 9, { point: to, dir, source: 'ally' })
       mate.status = heavy ? "WIDOW'S BITE" : 'DUAL PISTOLS'
     } else if (id === 'hawkeye') {
-      spawnAttackFX(from, to, heavy ? 0xff9438 : 0xc388ff, 0.16, heavy ? 1.6 : 0.9)
+      mate.anim?.trigger('bow', 0.38, 'left')
+      const bowFrom = mate.anim ? mate.anim.getMuzzleWorld('left') : from
+      spawnAttackFX(bowFrom, to, heavy ? 0xff9438 : 0xc388ff, 0.16, heavy ? 1.6 : 0.9)
       if (heavy) w.hooks.fx?.wave(to, 5.5)
       w.hooks.fx?.flash(to, heavy ? 0xff9438 : 0xc388ff, heavy ? 3.8 : 1.9, 0.13)
       w.hurtUnit(target, heavy ? 22 : 12, { point: to, dir, source: 'ally' })
@@ -287,10 +301,23 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
         }
       }
 
+      const prevX = mate.pos.x, prevZ = mate.pos.z
       mate.group.position.copy(mate.pos)
       mate.group.rotation.y = mate.yaw
-      // Subtle athletic bob/hover motion
-      mate.model.position.y = mate.def.canFly ? sin(time * 3.4 + mate.seed) * 0.18 : abs(sin(time * 7 + mate.seed)) * 0.06
+      const spd = hypot(mate.pos.x - (mate._px ?? prevX), mate.pos.z - (mate._pz ?? prevZ)) / max(0.008, dt)
+      mate._px = mate.pos.x; mate._pz = mate.pos.z
+      if (mate.anim) {
+        mate.anim.update(dt, {
+          alive: true,
+          speed: spd,
+          flying: mate.def.canFly,
+          airborne: mate.leapT > 0,
+          vy: mate.leapT > 0.35 ? 6 : -6,
+          yaw: mate.yaw
+        })
+      } else {
+        mate.model.position.y = mate.def.canFly ? sin(time * 3.4 + mate.seed) * 0.18 : abs(sin(time * 7 + mate.seed)) * 0.06
+      }
     }
   }
 

@@ -141,35 +141,44 @@ function locomote(u,speed){
  else if(speed<K.walk*1.7)u.play('Walk',.2,clamp(speed/K.walk,.6,1.6))
  else u.play('Run',.2,clamp(speed/K.run,.7,1.5))
 }
-// Procedural locomotion & attack pose for static sculpted GLB monsters (clips.length === 0)
+// Procedural locomotion, breathing, torso twist, lunge & death pose for static sculpted GLB monsters
 function animateProceduralMonster(u,dt){
  if(u.hasClips)return
  if(!u.alive){
   u.dieFall=min(1,u.dieFall+dt*2.4)
   u.model.rotation.x=-1.42*u.dieFall*u.dieFall
   u.model.position.y=.18*u.dieFall
-  u.model.rotation.z=0
+  u.model.rotation.z=.15*u.dieFall
   return
  }
  const spd=u.moveSpeed||0
+ const baseSc=u.baseScale||(u.baseScale=u.model.scale.x)
  if(spd>.2){
-  u.walkPhase+=dt*(3.8+spd*.95)
-  const bob=abs(sin(u.walkPhase))*.18*(u.K.boss?1.35:1)
+  u.walkPhase+=dt*(4.4+spd*1.05)
+  const s=sin(u.walkPhase)
+  const bob=abs(s)*.22*(u.K.boss?1.35:1)
   u.model.position.y=bob
-  u.model.rotation.z=sin(u.walkPhase)*.08
-  u.model.rotation.x=clamp(spd*.035,0,.22)
+  u.model.rotation.z=s*.11
+  u.model.rotation.y=cos(u.walkPhase)*.14
+  u.model.rotation.x=clamp(spd*.042,0,.28)
+  u.model.scale.set(baseSc,baseSc,baseSc)
  }else{
-  u.walkPhase+=dt*2.2
-  u.model.position.y=sin(u.walkPhase)*.04
-  u.model.rotation.z=sin(u.walkPhase*.5)*.025
+  u.walkPhase+=dt*2.4
+  const br=sin(u.walkPhase)
+  u.model.position.y=abs(br)*.04
+  u.model.rotation.z=sin(u.walkPhase*.5)*.03
+  u.model.rotation.y=0
   u.model.rotation.x=0
+  u.model.scale.set(baseSc,baseSc*(1+br*.02),baseSc)
  }
  if(u.act==='attack'){
   const p=clamp(u.atkT/max(.1,u.K.windup),0,1.4)
-  u.model.rotation.x=p<1?-.25*p:.42*(1-(p-1)/.4)
-  u.model.position.z=p>=1?.45*(1-(p-1)/.4):0
+  u.model.rotation.x=p<1?-.32*p:.52*(1-(p-1)/.4)
+  u.model.rotation.y=p<1?-.28*p:.38*(1-(p-1)/.4)
+  u.model.position.z=p>=1?.62*(1-(p-1)/.4):-.18*p
  }else if(u.act==='roar'){
-  u.model.rotation.x=-.22*sin(u.age*14)
+  u.model.rotation.x=-.26*abs(sin(u.age*12))
+  u.model.scale.set(baseSc*1.04,baseSc*1.06,baseSc*1.04)
   u.model.position.z=0
  }else{
   u.model.position.z=0

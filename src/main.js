@@ -824,12 +824,31 @@ async function launch(){
    }
    if(interiors?.handleKey?.(k))return
    if(avengerCtrl.active){
-     if(k==='Tab'&&avengerCtrl.hero.id==='thor'){if(avengerCtrl.triggerSlot(1,{origin:eye(),forward:heading,pos}))return}
-     if(k==='CapsLock'&&avengerCtrl.hero.id==='thor'){if(avengerCtrl.triggerSlot(3,{origin:eye(),forward:heading,pos}))return}
+     if(avengerCtrl.hero.id==='thor'){
+       if(k==='Tab'){
+         keys.add('Tab')
+         if(!window._thorTabTimer){
+           window._thorTabTimer=setTimeout(()=>{
+             window._thorTabTimer=null
+             if(avengerCtrl.active&&avengerCtrl.hero.id==='thor')avengerCtrl.triggerThorThrow('both',{origin:eye(),forward:heading})
+           },175)
+         }
+         return
+       }
+       if((k==='Digit1'||k==='Digit2')&&(keys.has('Tab')||window._thorTabTimer)){
+         if(window._thorTabTimer){clearTimeout(window._thorTabTimer);window._thorTabTimer=null}
+         avengerCtrl.triggerThorThrow(k==='Digit1'?'mjolnir':'stormbreaker',{origin:eye(),forward:heading})
+         return
+       }
+       if(k==='CapsLock'){if(avengerCtrl.triggerThorDualMelee({origin:eye(),forward:heading,pos}))return}
+     }
+     if(k==='Tab'&&avengerCtrl.hero.id==='cap'){if(avengerCtrl.triggerSlot(1,{origin:eye(),forward:heading,pos}))return}
+     if(k==='CapsLock'&&avengerCtrl.hero.id==='cap'){if(avengerCtrl.triggerSlot(2,{origin:eye(),forward:heading,pos}))return}
+     if(k==='CapsLock'&&avengerCtrl.hero.id==='hulk'){if(avengerCtrl.triggerSlot(1,{origin:eye(),forward:heading,pos}))return}
      if(k==='Digit1'||k==='KeyQ'){if(avengerCtrl.triggerSlot(2,{origin:eye(),forward:heading,pos}))return}
      if(k==='Digit2'||k==='KeyE'){if(avengerCtrl.triggerSlot(3,{origin:eye(),forward:heading,pos}))return}
      if(k==='Digit3'||k==='KeyX'||(k==='KeyR'&&avengerCtrl.isCustomHero)){if(avengerCtrl.triggerSlot(4,{origin:eye(),forward:heading,pos}))return}
-     if(k==='Space'&&!avengerCtrl.canFly&&landed){vel.y=avengerCtrl.hero.jumpPower||14;pos.y+=.08;landed=false;return}
+     if(k==='Space'&&!avengerCtrl.canFly&&landed){vel.y=avengerCtrl.hero.id==='hulk'?22:(avengerCtrl.hero.jumpPower||15);pos.y+=.08;landed=false;return}
      if(k==='KeyF'&&!avengerCtrl.canFly)return
    }
    if(k==='CapsLock'){
@@ -1649,7 +1668,7 @@ async function launch(){
          deckFight.update(dt,pos)
          if(invasion.active)invasion.update(dt,pos)
          if(missions.active)missions.update(dt,pos,{flying,vel,boost,landed})
-         if(avengerCtrl.active)avengerCtrl.update(dt,pos)
+         if(avengerCtrl.active)avengerCtrl.update(dt,pos,{speed:vel.length(),flying,airborne:!landed&&!flying,vy:vel.y,yaw})
          interiors?.update(dt,pos,time)
        }
        if(externalFight()!==encounterVisible){
