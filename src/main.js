@@ -38,8 +38,9 @@ import {flightMoves} from './stunts.js'
 import {maneuvers} from './aero.js'
 import {assemblyDuration,latches} from './assembly.js'
 import {prepare19} from './assets19.js'
-import {prepareMark85, STORMBREAKER_SUIT} from './mark85.js'
+import {prepareMark85, MARK50_SUIT, STORMBREAKER_SUIT} from './mark85.js'
 import {createStormbreaker} from './stormbreaker.js'
+import {createMark50Nano} from './mark50-nano.js'
 import {createIronManCharge} from './ironman-charge.js'
 import {createTargetLock} from './target-lock.js'
 import {hangar} from './hangar.js'
@@ -112,7 +113,7 @@ async function launch(){
  const launchTip='Hold W + Shift   /   Lean and launch',jumpTip='Take off with Space, then tap U'
  const padLaunch='Left stick ↑ + RB   /   Lean and launch',psLaunch=padLaunch.replace('RB','R1')
  const padJump='Take off with A, then LB + LT',psJump='Take off with ✕, then L1 + L2'
- let touch,carrier,deckFight,invasion,missions,stormbreaker,ironmanCharge,targetLock,interiors,encounterVisible=false
+ let touch,carrier,deckFight,invasion,missions,stormbreaker,mark50Nano,ironmanCharge,targetLock,interiors,encounterVisible=false
  const hintFor=(keys,ps,xbox)=>touch?.enabled?(keys===launchTip?'Push the stick fully forward to launch':'Tap Lift, then Moves'): document.body.dataset.input==='gamepad'?document.body.dataset.pad==='ps'?ps:xbox:keys
  let practiceStart=false,padOpen=true,nextPadCheck=0
  let brace=0,braceTimer=0,preload=0,lastGust=-20
@@ -285,6 +286,15 @@ async function launch(){
  ironmanCharge=createIronManCharge({fx,sound,trace,breakAt,debris,incidents:actions.incidents,
    getMissions:()=>missions,getDeckFight:()=>deckFight,getInvasion:()=>invasion,targetLock,
    kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
+ mark50Nano=createMark50Nano(scene,{hero,fx,sound,aimTrace:actions.aimTrace,breakAt,debris,incidents:actions.incidents,
+   getMissions:()=>missions,getDeckFight:()=>deckFight,getInvasion:()=>invasion,
+   getPilotPos:()=>pos,getPilotVel:()=>vel,getPilotForward:()=>direction(yaw,0),getCameraPos:()=>camera.position,
+   setPilotHeading:(ny,np,alpha=1)=>{const dy=Math.atan2(Math.sin(ny-yaw),Math.cos(ny-yaw));yaw+=dy*alpha;pitch=pitch+(np-pitch)*alpha},
+   enableFlight:()=>{flying=true;landed=diving=false;preload=0},
+   targetLock,
+   getHealth:()=>actions.stats?.().hp??100,
+   healPilot:amt=>actions.heal?.(amt),
+   kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
  function chargeIronMan(){
    if(mode!=='play'||actions.dead||pier.riding)return
    const axis=invasion.active?camera.getWorldDirection(new V()):heading
@@ -343,7 +353,7 @@ async function launch(){
    cityGround:(x,z)=>land.ground(x,z),
    getIronManClone:()=>hero.mark85?.statue?.(27)||null,
    updateMission13Hud:st=>mission13Hud.update({...st,cooldowns:avengerCtrl.cooldowns,rage:avengerCtrl.rage}),
-   hurt:(n,d)=>actions.hurt(n*avengerCtrl.damageScale,d),boom:(p,n,s)=>debris.hit(p,n,s),
+   hurt:(n,d)=>actions.hurt((suit===MARK50_SUIT?mark50Nano.onIncomingDamage(n,d):n)*avengerCtrl.damageScale,d),boom:(p,n,s)=>debris.hit(p,n,s),
    kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},
    teleport:(p,y)=>placeAt(p,y),launch:id=>launchMission(id),exit:()=>menu()})
  const avengerCtrl=createAvengerController({scene,hero,fx,sound,aimTrace:actions.aimTrace,breakAt,debris,kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
@@ -424,7 +434,7 @@ async function launch(){
    if(invasion.active)invasion.reset()
    encounterVisible=false;document.body.classList.remove('encounter33')
    stats.flush()
-   projectiles.clear();stormbreaker?.reset?.();ironmanCharge?.reset?.();targetLock?.clear?.();actions.reset();gear.clear(true);clearMotion()
+   projectiles.clear();stormbreaker?.reset?.();mark50Nano?.reset?.();ironmanCharge?.reset?.();targetLock?.clear?.();actions.reset();gear.clear(true);clearMotion()
    power=1;lockedOut=false;shotDelay=shockCD=ruptureCD=0;rupture=null
    if(jump){
      if(missions.active){
@@ -771,9 +781,18 @@ async function launch(){
        if(avengerCtrl.hero?.id==='thor')avengerCtrl.triggerSlot(2,{origin:eye(),forward:heading,pos})
      }else{
        if(suit===STORMBREAKER_SUIT)heavyStormbreaker()
+       else if(suit===MARK50_SUIT&&mark50Nano.weapon==='hammer')mark50Nano.triggerHammerSlam(pos,direction(yaw,0),heading)
        else chargeIronMan()
      }
      return
+   }
+   if(suit===MARK50_SUIT&&!avengerCtrl.isCustomHero){
+     if(k==='Digit7'){mark50Nano.selectWeapon(mark50Nano.targetWeapon==='repulsors'?'normal':'repulsors');return}
+     if(k==='Digit8'){mark50Nano.selectWeapon(mark50Nano.targetWeapon==='cannons'?'normal':'cannons');return}
+     if(k==='Digit9'){mark50Nano.selectWeapon(mark50Nano.targetWeapon==='blade'?'normal':'blade');return}
+     if(k==='Digit0'){mark50Nano.selectWeapon(mark50Nano.targetWeapon==='shield'?'normal':'shield');return}
+     if(k==='Minus'){mark50Nano.selectWeapon(mark50Nano.targetWeapon==='hammer'?'normal':'hammer');return}
+     if(k==='Equal'){mark50Nano.selectWeapon('normal');return}
    }
    keys.add(k)
    if(k==='Digit5'){gear.shield();return}
@@ -851,6 +870,10 @@ async function launch(){
      if(button===0)avengerCtrl.triggerSlot(0,{origin:eye(),forward:heading,pos})
      if(button===2)avengerCtrl.triggerSlot(1,{origin:eye(),forward:heading,pos})
      return
+   }
+   if(down&&suit===MARK50_SUIT&&!avengerCtrl.isCustomHero&&button===0){
+     if(mark50Nano.weapon==='blade'){mark50Nano.triggerBladeSlash();return}
+     if(mark50Nano.weapon==='hammer'){mark50Nano.triggerHammerSlam(pos,direction(yaw,0),heading);return}
    }
    if(button===0){lmb=down;if(down&&actions.canFire)queuedShot=true}
    if(button===2)rmb=down
@@ -980,8 +1003,8 @@ async function launch(){
    }
    actions.move(dest,dt)
    if(gear.latched&&(!flying||diving||acro.name||actions.holding||actions.busy&&!actions.rangedFire))gear.release()
-   if(ironmanCharge?.active||stormbreaker?.charging){
-     // Target-based Assault / Stormbreaker Forward Charge owns velocity; motion() still sweeps collision cleanly.
+   if(ironmanCharge?.active||stormbreaker?.charging||mark50Nano?.hammerActive){
+     // Target-based Assault / Stormbreaker / Mark 50 Hammer owns velocity; motion() still sweeps collision cleanly.
    }else if(diving)vel.set(0,-91,0)
    else if(flying){
      if(gear.latched){
@@ -1213,6 +1236,7 @@ async function launch(){
       pathYaw:flightAngle,loop:acro.loop,cork:acro.cork,wallKick:acro.kick,liftBurst:boostLift/.22,
      run:landed?run:0,fly:+(flying||chargeBoost),boost:Math.max(boost,chargeBoost),bank,aim,fire,pitch:circuit||screw?0:fire>.1||['chest','salvo','beam','flame'].includes(actions.state.action)?pitch:actualPitch,suit,
      chargePose:ironmanCharge?.pose||null,
+     nanoPose:suit===MARK50_SUIT?mark50Nano?.getPoseOverride?.():null,
      ...actions.state,breach:brace,grounded:landed,sprint,turn,vy:vel.y,hand:winding?hand%2:Math.max(0,hand-1)%2,
      strafe,brake:braking,land:Math.max(landing,preload*.36*8),drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,dive:+diving,vertical:clamp(vel.y/20,-1,1)})
    if(preload>0){
@@ -1534,6 +1558,7 @@ async function launch(){
      if(mode==='play'){
        const stepState={kit,flying,beam:rmb,yaw,pitch}
        gear.tick(dt);projectiles.update(dt);stormbreaker.update(dt)
+       mark50Nano.update(dt,suit===MARK50_SUIT&&!avengerCtrl.isCustomHero)
        ironmanCharge.update(dt,pos,vel,(ny,np,alpha=1)=>{
          const dy=Math.atan2(Math.sin(ny-yaw),Math.cos(ny-yaw))
          yaw+=dy*alpha
@@ -1594,7 +1619,7 @@ async function launch(){
    if(!stepping)requestAnimationFrame(frame)
  }
  addEventListener('resize',()=>{if(mode==='pause')view.render(time,pos)})
- if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,stormbreaker,ironmanCharge,targetLock,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
+ if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,stormbreaker,mark50Nano,ironmanCharge,targetLock,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping)requestAnimationFrame(frame)
 }

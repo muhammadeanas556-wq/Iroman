@@ -796,7 +796,11 @@ export function attachMark85(rig) {
     root.getWorldQuaternion(qInvRoot).invert()
 
     const ov = (!state?.showcase && !state?.statue)
-      ? (activeSuit === STORMBREAKER_SUIT ? computeWeaponOverrides(weaponPose) : computeChargeOverrides(state?.chargePose))
+      ? (activeSuit === STORMBREAKER_SUIT
+        ? computeWeaponOverrides(weaponPose)
+        : (activeSuit === MARK50_SUIT && state?.nanoPose
+          ? computeWeaponOverrides(state.nanoPose)
+          : computeChargeOverrides(state?.chargePose)))
       : null
 
     // 1. Pelvis / Hips position & rotation.
@@ -947,6 +951,7 @@ export function attachMark85(rig) {
     setActive,
     sync,
     statue,
+    getActiveBones: () => instances.get(activeSuit)?.bones || null,
     setStormbreakerState,
     setStormbreakerHeld,
     handWorldPos,

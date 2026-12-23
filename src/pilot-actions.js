@@ -372,7 +372,7 @@ export function pilotActions({scene,camera,fx,land,trace,sound,notify,alarm,city
        if(item.lastElementChild.textContent!==digit)item.lastElementChild.textContent=digit
     }
  }
- return {incidents,aimTrace,sight,assist,hit,hurt,input,update,move,render,start,reset,clear,startAction,
+ return {incidents,aimTrace,sight,assist,hit,hurt,heal:amt=>{if(hp>0)hp=Math.min(100,hp+amt)},input,update,move,render,start,reset,clear,startAction,
    get state(){return {action,phase,kneeDrive,stance,dodgeSide,airWind,airDrive,airReturn}},get dead(){return hp<=0},get label(){return names[action]},
    get canFire(){return hp>0&&['idle','pulse','beam','launch'].includes(action)},
    get rangedFire(){return action==='beam'||moveSkills.includes(action)},
