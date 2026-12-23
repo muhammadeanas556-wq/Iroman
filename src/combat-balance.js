@@ -18,11 +18,15 @@ export const COMBAT_CONFIG = {
       normalDamagePct: 0.225,
       bossDamagePct: 0.125,
       shieldedBossPct: 0.105,
-      hitRadius: 4.8,
-      maxPierce: 3,
-      speed: 98,
-      maxRange: 118,
-      maxFlightSeconds: 1.28,
+      hitRadius: 5.2,
+      sweptRadius: 0.65,
+      maxPierce: 2,
+      speed: 148,
+      maxRange: 340,
+      maxFlightSeconds: 2.55,
+      returnSpeedBase: 165,
+      returnSpeedMax: 255,
+      maxReturnSeconds: 2.6,
       cooldown: 0.42
     },
     heavyLightning: {
@@ -35,6 +39,17 @@ export const COMBAT_CONFIG = {
       closeGuaranteedRadius: 3.4,
       cooldown: 0.85
     }
+  },
+  ironmanCharge: {
+    normalDamagePct: 0.25,
+    bossDamagePct: 0.14,
+    shieldedBossPct: 0.115,
+    lockRange: 85,
+    chargeSpeed: 86,
+    maxChargeSeconds: 0.62,
+    impactRadius: 6.5,
+    contactDistance: 3.4,
+    cooldown: 1.15
   }
 }
 

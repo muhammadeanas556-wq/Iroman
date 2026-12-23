@@ -724,6 +724,68 @@ export function attachMark85(rig) {
     return { blend, spineRx, spineRy, rArm, rFore, rHand, lArm, lFore, grip }
   }
 
+  // Aggressive forward-charge assault pose for Iron Man's Caps Lock ability
+  // (forward torso drive, leading punch/repulsor fist, swept-back left arm, smooth recovery).
+  function computeChargeOverrides(cp) {
+    if (!cp || !cp.state || cp.state === 'idle') return null
+    const s = cp.state
+    const p = T.MathUtils.clamp(cp.phase ?? 0, 0, 1)
+    const sm = (a, b, x) => T.MathUtils.smoothstep(x, a, b)
+    if (s === 'prep') {
+      const k = sm(0, 1, p)
+      return {
+        blend: k,
+        spineRx: -0.22 * k,
+        spineRy: -0.28 * k,
+        rArm: [1.15 * k, -0.35 * k, 0.35 * k],
+        rFore: [1.35 * k, 0, 0.15 * k],
+        rHand: [0, 0, 0],
+        lArm: [0.85 * k, 0.25 * k, -0.35 * k],
+        lFore: [0.95 * k, 0, 0],
+        grip: 0
+      }
+    }
+    if (s === 'charge') {
+      return {
+        blend: 1,
+        spineRx: -0.46,
+        spineRy: 0.24,
+        rArm: [2.72, 0.14, 0.08],
+        rFore: [0.18, 0, 0],
+        rHand: [0, 0, 0],
+        lArm: [-0.72, -0.18, -0.38],
+        lFore: [0.38, 0, 0],
+        grip: 0
+      }
+    }
+    if (s === 'impact') {
+      const k = sm(0, 0.45, p)
+      return {
+        blend: 1,
+        spineRx: T.MathUtils.lerp(-0.46, -0.18, k),
+        spineRy: T.MathUtils.lerp(0.24, 0.44, k),
+        rArm: [T.MathUtils.lerp(2.72, 1.48, k), 0.38, -0.18],
+        rFore: [0.24, 0, 0],
+        rHand: [-0.2, 0, 0],
+        lArm: [-0.55, -0.25, -0.45],
+        lFore: [0.42, 0, 0],
+        grip: 0
+      }
+    }
+    const rec = 1 - sm(0, 1, p)
+    return {
+      blend: rec,
+      spineRx: -0.16 * rec,
+      spineRy: 0.28 * rec,
+      rArm: [1.35 * rec, 0.2 * rec, 0],
+      rFore: [0.3 * rec, 0, 0],
+      rHand: [0, 0, 0],
+      lArm: [-0.3 * rec, 0, -0.25 * rec],
+      lFore: [0.25 * rec, 0, 0],
+      grip: 0
+    }
+  }
+
   function sync(state) {
     if (activeSuit < 0) return
     const entry = mountIfReady(activeSuit)
@@ -735,8 +797,8 @@ export function attachMark85(rig) {
 
     root.getWorldQuaternion(qInvRoot).invert()
 
-    const ov = (activeSuit === STORMBREAKER_SUIT && !state?.showcase && !state?.statue)
-      ? computeWeaponOverrides(weaponPose)
+    const ov = (!state?.showcase && !state?.statue)
+      ? (activeSuit === STORMBREAKER_SUIT ? computeWeaponOverrides(weaponPose) : computeChargeOverrides(state?.chargePose))
       : null
 
     // 1. Pelvis / Hips position & rotation.

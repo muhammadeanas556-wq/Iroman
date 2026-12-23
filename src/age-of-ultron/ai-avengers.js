@@ -1,0 +1,278 @@
+import * as T from 'three'
+import { AVENGERS_ROSTER } from './roster.js'
+import { cloneAvengerModel } from './assets.js'
+
+const V = T.Vector3
+const UP = new V(0, 1, 0)
+const { sin, cos, atan2, hypot, min, max, abs, random } = Math
+
+function fallbackAvengerMesh(hex, height = 1.85) {
+  const g = new T.Group()
+  const mat = new T.MeshStandardMaterial({ color: hex, metalness: 0.55, roughness: 0.35 })
+  const dark = new T.MeshStandardMaterial({ color: 0x1b2330, metalness: 0.4, roughness: 0.6 })
+  const body = new T.Mesh(new T.CapsuleGeometry(0.28, height * 0.45, 6, 10), mat)
+  body.position.y = height * 0.52
+  g.add(body)
+  const head = new T.Mesh(new T.SphereGeometry(0.19, 10, 8), dark)
+  head.position.y = height * 0.88
+  g.add(head)
+  return { scene: g, mats: [mat, dark] }
+}
+
+// Independent AI Avengers Squad: spawns the 5 Avengers NOT selected by the player.
+// Each AI hero autonomously searches for threats, protects teammates, flies or maneuvers
+// across the city avenues, and fires their authentic signature abilities!
+export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGround }) {
+  const teammates = []
+  const fxBolts = []
+  const groundAt = (x, z) => cityGround ? cityGround(x, z) : w.floor
+
+  const spawnOffsets = [
+    [-12, -10],
+    [12, -10],
+    [-18, -22],
+    [18, -22],
+    [0, -28]
+  ]
+
+  let slot = 0
+  for (const def of AVENGERS_ROSTER) {
+    if (def.id === selectedHeroId) continue
+    const [ox, oz] = spawnOffsets[slot % spawnOffsets.length]
+    const sx = ox, sz = 310 + oz
+    const gy = groundAt(sx, sz)
+
+    const g = new T.Group()
+    g.name = 'AI_' + def.id
+    let built = null
+    if (def.id === 'ironman') {
+      const m = getIronManClone?.()
+      if (m) built = { scene: m, mats: [] }
+    } else if (def.modelKey) {
+      built = cloneAvengerModel(def.modelKey)
+    }
+    if (!built) built = fallbackAvengerMesh(def.hex, def.id === 'hulk' ? 2.55 : 1.85)
+    g.add(built.scene)
+
+    // Subtle colored tactical aura ring beneath each AI Avenger so the player spots allies instantly
+    const ring = new T.Mesh(
+      new T.RingGeometry(0.55, 0.72, 20).rotateX(-Math.PI / 2),
+      new T.MeshBasicMaterial({ color: def.hex, transparent: true, opacity: 0.55, side: T.DoubleSide, depthWrite: false, toneMapped: false })
+    )
+    ring.position.y = 0.08
+    g.add(ring)
+    w.root.add(g)
+
+    const mate = {
+      id: def.id,
+      name: def.name,
+      def,
+      group: g,
+      model: built.scene,
+      pos: new V(sx, def.canFly ? gy + 8 + slot * 2 : gy, sz),
+      vel: new V(),
+      yaw: Math.PI,
+      hp: def.maxHp * 2.5,
+      maxHp: def.maxHp * 2.5,
+      fireCd: 0.6 + slot * 0.25,
+      specialCd: 3.5 + slot * 0.7,
+      leapT: 0,
+      status: 'ASSEMBLING',
+      seed: slot * 1.73,
+      target: null
+    }
+    g.position.copy(mate.pos)
+    teammates.push(mate)
+    slot++
+  }
+
+  // Visual beam / projectile helper for AI Avenger signature attacks
+  const beamGeo = new T.CylinderGeometry(0.06, 0.06, 1, 6).rotateX(Math.PI / 2)
+  function spawnAttackFX(from, to, color, life = 0.18, thick = 1) {
+    const mat = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
+    const mesh = new T.Mesh(beamGeo, mat)
+    const mid = from.clone().lerp(to, 0.5)
+    const len = Math.max(0.2, from.distanceTo(to))
+    mesh.position.copy(mid)
+    mesh.scale.set(thick, thick, len)
+    mesh.lookAt(to)
+    w.root.add(mesh)
+    fxBolts.push({ mesh, life, max: life })
+  }
+
+  function pickBestEnemy(mate, enemies) {
+    let best = null, bestScore = Infinity
+    for (const u of enemies) {
+      if (!u || !u.alive || u.team === 'ally') continue
+      const d = mate.pos.distanceTo(u.pos)
+      // Aerial Avengers prioritize Leviathans & flying threats; ground Avengers prioritize street threats & bosses!
+      const isAir = u.pos.y - groundAt(u.pos.x, u.pos.z) > 8
+      let weight = d
+      if (mate.def.canFly && isAir) weight *= 0.55
+      if (!mate.def.canFly && isAir && d > 40) weight *= 1.85
+      if (u.boss) weight *= 0.78
+      // Protect teammates: boost priority of enemies very close to another Avenger
+      for (const other of teammates) {
+        if (other !== mate && other.pos.distanceToSquared(u.pos) < 81) weight *= 0.75
+      }
+      if (weight < bestScore) { bestScore = weight; best = u }
+    }
+    return best
+  }
+
+  function performSignatureAttack(mate, target, heavy) {
+    const id = mate.id
+    const from = mate.pos.clone().add(new V(0, id === 'hulk' ? 1.8 : 1.35, 0))
+    const to = target.pos.clone().add(new V(0, (target.height || 2) * 0.5, 0))
+    const dir = to.clone().sub(from).normalize()
+
+    if (id === 'ironman') {
+      spawnAttackFX(from, to, heavy ? 0x62f0ff : 0xffbd55, heavy ? 0.28 : 0.14, heavy ? 2.4 : 1.1)
+      w.hooks.fx?.flash(to, heavy ? 0x62f0ff : 0xffb84d, heavy ? 4.2 : 2.1, 0.12)
+      w.hurtUnit(target, heavy ? 24 : 11, { point: to, dir, source: 'ally' })
+      mate.status = heavy ? 'UNIBEAM' : 'REPULSORS'
+    } else if (id === 'thor') {
+      spawnAttackFX(from, to, 0x62eaff, 0.22, heavy ? 2.5 : 1.5)
+      if (heavy) {
+        const sky = to.clone().add(new V(0, 34, 0))
+        spawnAttackFX(sky, to, 0x9ef6ff, 0.30, 3.2)
+        w.hooks.fx?.wave(to, 7.5)
+        w.hooks.sound?.thunder?.(false)
+      }
+      w.hooks.fx?.flash(to, 0x6aeaff, heavy ? 5.5 : 2.6, 0.16)
+      w.hurtUnit(target, heavy ? 28 : 14, { point: to, dir, source: 'ally' })
+      mate.status = heavy ? 'LIGHTNING' : 'MJOLNIR'
+    } else if (id === 'cap') {
+      spawnAttackFX(from, to, 0x4ca6ff, 0.18, 1.8)
+      w.hooks.fx?.flash(to, 0x68c4ff, 2.5, 0.12)
+      w.hurtUnit(target, heavy ? 20 : 12, { point: to, dir, source: 'ally' })
+      mate.status = heavy ? 'SHIELD THROW' : 'SHIELD BASH'
+    } else if (id === 'hulk') {
+      w.hooks.fx?.wave(to, heavy ? 9.0 : 4.5)
+      w.hooks.fx?.flash(to, 0x4eff72, heavy ? 5.0 : 2.5, 0.16)
+      w.hurtUnit(target, heavy ? 32 : 17, { point: to, dir, source: 'ally' })
+      mate.status = heavy ? 'GAMMA SLAM' : 'HULK SMASH'
+    } else if (id === 'widow') {
+      spawnAttackFX(from, to, heavy ? 0x4ae6ff : 0xff5a6e, 0.12, heavy ? 1.5 : 0.7)
+      w.hooks.fx?.flash(to, heavy ? 0x4ae6ff : 0xff5a6e, 2.0, 0.10)
+      w.hurtUnit(target, heavy ? 18 : 9, { point: to, dir, source: 'ally' })
+      mate.status = heavy ? "WIDOW'S BITE" : 'DUAL PISTOLS'
+    } else if (id === 'hawkeye') {
+      spawnAttackFX(from, to, heavy ? 0xff9438 : 0xc388ff, 0.16, heavy ? 1.6 : 0.9)
+      if (heavy) w.hooks.fx?.wave(to, 5.5)
+      w.hooks.fx?.flash(to, heavy ? 0xff9438 : 0xc388ff, heavy ? 3.8 : 1.9, 0.13)
+      w.hurtUnit(target, heavy ? 22 : 12, { point: to, dir, source: 'ally' })
+      mate.status = heavy ? 'EXPLOSIVE ARROW' : 'PRECISION BOW'
+    }
+  }
+
+  function update(dt, playerPos, time) {
+    const enemies = w.units.filter(u => u.alive && u.team !== 'ally')
+
+    // Update short-lived attack FX beams
+    for (let i = fxBolts.length - 1; i >= 0; i--) {
+      const b = fxBolts[i]
+      b.life -= dt
+      if (b.life <= 0) {
+        b.mesh.removeFromParent()
+        b.mesh.material.dispose()
+        fxBolts.splice(i, 1)
+      } else {
+        b.mesh.material.opacity = (b.life / b.max) * 0.9
+      }
+    }
+
+    for (const mate of teammates) {
+      mate.fireCd = max(0, mate.fireCd - dt)
+      mate.specialCd = max(0, mate.specialCd - dt)
+      // Gentle self-regen so AI teammates stay active across all 4 stages
+      mate.hp = min(mate.maxHp, mate.hp + dt * 6)
+
+      const tgt = pickBestEnemy(mate, enemies)
+      mate.target = tgt
+
+      if (!tgt) {
+        // Patrol independently around the battlefront avenues (not glued to the player)
+        mate.status = 'PATROLLING'
+        const angle = time * 0.45 + mate.seed
+        const gx = cos(angle) * 24
+        const gz = 250 + sin(angle) * 32
+        const gy = groundAt(gx, gz) + (mate.def.canFly ? 12 + sin(time + mate.seed) * 3 : 0)
+        const to = new V(gx - mate.pos.x, gy - mate.pos.y, gz - mate.pos.z)
+        const dist = to.length()
+        if (dist > 0.5) {
+          to.multiplyScalar(min(dist, mate.def.runSpeed * dt) / dist)
+          mate.pos.add(to)
+          mate.yaw = atan2(to.x, to.z)
+        }
+      } else {
+        const dx = tgt.pos.x - mate.pos.x
+        const dz = tgt.pos.z - mate.pos.z
+        const horizDist = hypot(dx, dz)
+        const idealRange = mate.id === 'hulk' ? 4.2 : mate.id === 'cap' ? 7.5 : mate.id === 'widow' ? 16 : mate.id === 'hawkeye' ? 28 : 22
+        const moveSpd = mate.def.canFly ? 22 : mate.def.sprintSpeed * 0.78
+
+        if (horizDist > idealRange) {
+          const step = min(horizDist - idealRange * 0.7, moveSpd * dt)
+          mate.pos.x += (dx / max(0.01, horizDist)) * step
+          mate.pos.z += (dz / max(0.01, horizDist)) * step
+        } else if (horizDist < idealRange * 0.45 && mate.id !== 'hulk') {
+          // Strafe & keep spacing
+          const sx = -dz / max(0.01, horizDist), sz = dx / max(0.01, horizDist)
+          const sign = sin(time * 0.8 + mate.seed) >= 0 ? 1 : -1
+          mate.pos.x += sx * sign * 5.5 * dt
+          mate.pos.z += sz * sign * 5.5 * dt
+        }
+
+        const gFloor = groundAt(mate.pos.x, mate.pos.z)
+        if (mate.def.canFly) {
+          const wantY = max(gFloor + 5, tgt.pos.y + 3 + sin(time * 2.1 + mate.seed) * 2.5)
+          mate.pos.y += (wantY - mate.pos.y) * min(1, dt * 3.5)
+        } else {
+          // Hulk leaps dynamically toward distant enemies!
+          if (mate.id === 'hulk' && horizDist > 12 && mate.leapT <= 0) mate.leapT = 0.7
+          if (mate.leapT > 0) {
+            mate.leapT = max(0, mate.leapT - dt)
+            mate.pos.y = gFloor + sin((mate.leapT / 0.7) * Math.PI) * 5.5
+          } else {
+            mate.pos.y = gFloor
+          }
+        }
+
+        mate.yaw = atan2(dx, dz)
+
+        const attackReach = mate.id === 'hulk' ? 7.5 : mate.id === 'cap' ? 22 : mate.id === 'widow' ? 32 : 52
+        if (horizDist <= attackReach) {
+          if (mate.specialCd <= 0) {
+            mate.specialCd = 4.2 + random() * 2.4
+            mate.fireCd = 0.9
+            performSignatureAttack(mate, tgt, true)
+          } else if (mate.fireCd <= 0) {
+            mate.fireCd = mate.id === 'widow' ? 0.55 : mate.id === 'hawkeye' ? 0.85 : 1.05 + random() * 0.4
+            performSignatureAttack(mate, tgt, false)
+          }
+        } else {
+          mate.status = mate.def.canFly ? 'INTERCEPTING' : 'ADVANCING'
+        }
+      }
+
+      mate.group.position.copy(mate.pos)
+      mate.group.rotation.y = mate.yaw
+      // Subtle athletic bob/hover motion
+      mate.model.position.y = mate.def.canFly ? sin(time * 3.4 + mate.seed) * 0.18 : abs(sin(time * 7 + mate.seed)) * 0.06
+    }
+  }
+
+  function statusList() {
+    return teammates.map(m => ({ id: m.id, name: m.name, hp: m.hp, maxHp: m.maxHp, status: m.status }))
+  }
+
+  function dispose() {
+    for (const m of teammates) m.group.removeFromParent()
+    for (const b of fxBolts) { b.mesh.removeFromParent(); b.mesh.material.dispose() }
+    teammates.length = 0
+    fxBolts.length = 0
+  }
+
+  return { update, statusList, teammates, dispose }
+}

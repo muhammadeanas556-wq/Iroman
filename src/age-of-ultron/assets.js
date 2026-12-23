@@ -1,0 +1,81 @@
+import * as T from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+
+const cache = new Map()
+const inflight = new Map()
+let urlsPromise = null
+
+function getUrls() {
+  if (!urlsPromise) {
+    urlsPromise = import('./assets-urls.js').then(m => m.default).catch(() => ({}))
+  }
+  return urlsPromise
+}
+
+function polishModel(scene, key) {
+  scene.traverse(o => {
+    if (!o.isMesh) return
+    o.castShadow = true
+    o.receiveShadow = true
+    o.frustumCulled = true
+    for (const m of [].concat(o.material)) {
+      if (!m) continue
+      m.side = T.FrontSide
+      if ('envMapIntensity' in m) {
+        m.envMapIntensity = key === 'loki' || key === 'thor' ? 1.35 : 1.15
+      }
+      if (key === 'loki' && /glass|wp/i.test(m.name || '')) {
+        m.emissive = new T.Color(0x28ff7a)
+        m.emissiveIntensity = 0.65
+      }
+    }
+  })
+}
+
+export async function loadAvengerAssets(keys = ['thor', 'cap', 'hulk', 'widow', 'hawkeye', 'loki']) {
+  if (typeof document === 'undefined') return
+  const urls = await getUrls()
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  await Promise.all(keys.map(key => {
+    if (cache.has(key)) return Promise.resolve(cache.get(key))
+    if (inflight.has(key)) return inflight.get(key)
+    const url = urls[key]
+    if (!url) return Promise.resolve(null)
+    const p = loader.loadAsync(url).then(gltf => {
+      polishModel(gltf.scene, key)
+      cache.set(key, gltf.scene)
+      inflight.delete(key)
+      return gltf.scene
+    }).catch(e => {
+      console.warn(`Avenger asset "${key}" failed to load:`, e)
+      inflight.delete(key)
+      return null
+    })
+    inflight.set(key, p)
+    return p
+  }))
+}
+
+export function hasAvengerModel(key) {
+  return cache.has(key)
+}
+
+export function cloneAvengerModel(key) {
+  const tpl = cache.get(key)
+  if (!tpl) return null
+  const g = tpl.clone(true)
+  // Clone materials only if needed for hit-flash isolation
+  const mats = []
+  g.traverse(o => {
+    if (!o.isMesh) return
+    const arr = Array.isArray(o.material) ? o.material : [o.material]
+    const next = arr.map(m => {
+      const c = m.clone()
+      mats.push(c)
+      return c
+    })
+    o.material = Array.isArray(o.material) ? next : next[0]
+  })
+  return { scene: g, mats }
+}

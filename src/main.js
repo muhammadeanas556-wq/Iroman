@@ -4,6 +4,12 @@ import {carrier33} from './carrier33.js'
 import {deck33} from './deck33.js'
 import {invasion33} from './invasion33.js'
 import {makeMissions} from './missions37.js'
+import {createAvengerSelect} from './age-of-ultron/select-ui.js'
+import {createAvengerController} from './age-of-ultron/hero-powers.js'
+import {createMission13Hud} from './age-of-ultron/hud.js'
+import {getAvengerById} from './age-of-ultron/roster.js'
+import {loadAvengerAssets} from './age-of-ultron/assets.js'
+import {createWorldInteriors} from './interiors/world-interiors.js'
 import {gamepad32} from './gamepad32.js'
 import {makeOptions,readOptions} from './settings32.js'
 import {getPresetBudget} from './device-tier.js'
@@ -34,6 +40,7 @@ import {assemblyDuration,latches} from './assembly.js'
 import {prepare19} from './assets19.js'
 import {prepareMark85, STORMBREAKER_SUIT} from './mark85.js'
 import {createStormbreaker} from './stormbreaker.js'
+import {createIronManCharge} from './ironman-charge.js'
 import {hangar} from './hangar.js'
 import {createCrowd} from './pedestrians.js'
 const V=T.Vector3,clamp=T.MathUtils.clamp,by=id=>document.getElementById(id)
@@ -104,7 +111,7 @@ async function launch(){
  const launchTip='Hold W + Shift   /   Lean and launch',jumpTip='Take off with Space, then tap U'
  const padLaunch='Left stick ↑ + RB   /   Lean and launch',psLaunch=padLaunch.replace('RB','R1')
  const padJump='Take off with A, then LB + LT',psJump='Take off with ✕, then L1 + L2'
- let touch,carrier,deckFight,invasion,missions,stormbreaker,encounterVisible=false
+ let touch,carrier,deckFight,invasion,missions,stormbreaker,ironmanCharge,interiors,encounterVisible=false
  const hintFor=(keys,ps,xbox)=>touch?.enabled?(keys===launchTip?'Push the stick fully forward to launch':'Tap Lift, then Moves'): document.body.dataset.input==='gamepad'?document.body.dataset.pad==='ps'?ps:xbox:keys
  let practiceStart=false,padOpen=true,nextPadCheck=0
  let brace=0,braceTimer=0,preload=0,lastGust=-20
@@ -226,7 +233,8 @@ async function launch(){
    }
  }
  function trace(o,d,max,r=0,terrain=false,body=false,skipInvasion=false){
-   let hit=blocks.ray(o,d,max,r)
+   const skipTower=body&&interiors?.bypassBuildingCollision?.(o)
+   let hit=skipTower?null:blocks.ray(o,d,max,r)
    hit=works30.ray(o,d,hit?.distance??max,r)??hit
    const road=city.ray?.(o,d,hit?.distance??max,r,body)
    if(road&&(!hit||road.distance<hit.distance))hit=road
@@ -269,6 +277,16 @@ async function launch(){
    getPilotPos:()=>pos,getPilotForward:()=>direction(yaw,0),
    nudgePilot:(fwd,dist)=>{if(!trace(eye(),fwd,dist+.45,.38,false,true))pos.addScaledVector(fwd,dist)},
    kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
+ ironmanCharge=createIronManCharge({fx,sound,trace,breakAt,debris,incidents:actions.incidents,
+   getMissions:()=>missions,getDeckFight:()=>deckFight,getInvasion:()=>invasion,
+   kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
+ function chargeIronMan(){
+   if(mode!=='play'||actions.dead||pier.riding)return
+   const axis=invasion.active?camera.getWorldDirection(new V()):heading
+   if(ironmanCharge.trigger(pos,direction(yaw,0),axis)){
+     flying=true;landed=diving=false;preload=0
+   }
+ }
  function throwStormbreaker(){
    if(mode!=='play'||actions.dead||pier.riding||suit!==STORMBREAKER_SUIT)return
    const axis=invasion.active?camera.getWorldDirection(new V()):heading
@@ -302,6 +320,7 @@ async function launch(){
    },
    impact:(p,r,d)=>{debris.hit(p,up,2);if(p.distanceToSquared(pos)<640**2)sound.impact(true)},
    spark:(p,s)=>fx.flash(p,0xff9638,s,.15)})
+ interiors=createWorldInteriors(scene,{carrier,getIronManClone:()=>hero.mark85?.statue?.(27)||null,sound,notify})
  deckFight=deck33(scene,carrier,{notify,dead:()=>actions.dead,
    hurt:(n,from,d)=>actions.hurt(n,d??pos.clone().sub(from).normalize()),
    sound:name=>sound.combat(name),spark:(p,c)=>fx.flash(p,c,1,.1)})
@@ -317,9 +336,37 @@ async function launch(){
  missions=makeMissions(scene,{camera,notify,fx,sound,
    cityBlock:(o,d,l,r)=>blocks.ray(o,d,l,r),
    cityGround:(x,z)=>land.ground(x,z),
-   hurt:(n,d)=>actions.hurt(n,d),boom:(p,n,s)=>debris.hit(p,n,s),
+   getIronManClone:()=>hero.mark85?.statue?.(27)||null,
+   updateMission13Hud:st=>mission13Hud.update({...st,cooldowns:avengerCtrl.cooldowns,rage:avengerCtrl.rage}),
+   hurt:(n,d)=>actions.hurt(n*avengerCtrl.damageScale,d),boom:(p,n,s)=>debris.hit(p,n,s),
    kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},
    teleport:(p,y)=>placeAt(p,y),launch:id=>launchMission(id),exit:()=>menu()})
+ const avengerCtrl=createAvengerController({scene,hero,fx,sound,aimTrace:actions.aimTrace,breakAt,debris,kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
+ const mission13Hud=createMission13Hud({onTriggerSlot:idx=>{
+   if(mode==='play'&&avengerCtrl.active)avengerCtrl.triggerSlot(idx,{origin:eye(),forward:heading,pos})
+ }})
+ const avengerSelect=createAvengerSelect({
+   getIronManModel:()=>hero.mark85?.statue?.(27)||null,
+   onStart:heroId=>launchAgeOfUltron(heroId),
+   onCancel:()=>missions.openSelect()
+ })
+ async function launchAgeOfUltron(heroId='ironman'){
+   if(mode==='boot')return
+   const def=getAvengerById(heroId)
+   notify(`Loading ${def.name} & Age of Ultron assets...`,2)
+   await Promise.all([
+     missions.hasAssetsFor('age_of_ultron')?Promise.resolve():missions.ensureAssets('age_of_ultron'),
+     loadAvengerAssets(['thor','cap','hulk','widow','hawkeye','loki'])
+   ])
+   if(mode!=='play')play()
+   actions.clear();course.clear()
+   if(invasion.active)invasion.reset()
+   reset(false)
+   const spawn=missions.start('age_of_ultron',{heroId:def.id,heroName:def.name})
+   if(spawn)placeAt(spawn.pos,spawn.yaw)
+   avengerCtrl.activate(def.id,missions.world)
+   mission13Hud.show(def.id)
+ }
  function placeAt(p,yw){
    clearKeys();gear.clear();clearMotion()
    pos.copy(p);pos.y+=.021;yaw=yw;pitch=-.06;flying=false;landed=true;diving=false;vel.set(0,0,0);camDist=5;offset=.5
@@ -328,6 +375,8 @@ async function launch(){
  }
  function launchMission(id){
    if(mode==='boot')return
+   if(id==='age_of_ultron'){avengerSelect.open();return}
+   avengerCtrl.deactivate();mission13Hud.hide()
    if(!missions.hasAssetsFor(id)){notify('Loading mission 3D assets...',2);missions.ensureAssets(id).then(()=>launchMission(id));return}
    if(mode!=='play')play()
    actions.clear();course.clear()
@@ -337,17 +386,22 @@ async function launch(){
    if(spawn)placeAt(spawn.pos,spawn.yaw)
  }
  function breakAt(p,r,d,continuous=false,source='',contact=null){
-   alarm(p,27+r)
-   const envOnly=source==='stormbreaker_env'
-   const extra=envOnly?0:(source==='carrier'?0:carrier.damage(p,r,d))+
-     (source==='invasion'||!invasion.active?0:invasion.damage(p,r,d,contact))+
-     (deckFight.active?deckFight.damage(p,r,d):0)+
-     (missions.active?missions.damage(p,r,d,contact,continuous):0)
-   const objects=works30.damage(p,r)+city.damage(p,r,d)+port.damage(p,r,d)+pier.damage(p,r)
-   const surface=(objects>0&&r<8&&p.y>.08)?0:land.damage(p,r)
-   const n=blocks.damage(p,r,d,null,continuous)+objects+surface
-   if(n){hitCount+=n;view.shadow()}
-   return n+extra
+   try{
+     alarm(p,27+r)
+     const envOnly=source==='stormbreaker_env'
+     const extra=envOnly?0:(source==='carrier'?0:carrier.damage(p,r,d))+
+       (source==='invasion'||!invasion.active?0:invasion.damage(p,r,d,contact))+
+       (deckFight.active?deckFight.damage(p,r,d):0)+
+       (missions.active?missions.damage(p,r,d,contact,continuous):0)
+     const objects=works30.damage(p,r)+city.damage(p,r,d)+port.damage(p,r,d)+pier.damage(p,r)
+     const surface=(objects>0&&r<8&&p.y>.08)?0:land.damage(p,r)
+     const n=blocks.damage(p,r,d,null,continuous)+objects+surface
+     if(n){hitCount+=n;view.shadow()}
+     return n+extra
+   }catch(err){
+     console.warn('Destruction event recovered safely:',err)
+     return 0
+   }
  }
  function clearMotion(){
    acro.reset();boostLift=flightAngle=roofTone=0
@@ -365,7 +419,7 @@ async function launch(){
    if(invasion.active)invasion.reset()
    encounterVisible=false;document.body.classList.remove('encounter33')
    stats.flush()
-   projectiles.clear();stormbreaker?.reset?.();actions.reset();gear.clear(true);clearMotion()
+   projectiles.clear();stormbreaker?.reset?.();ironmanCharge?.reset?.();actions.reset();gear.clear(true);clearMotion()
    power=1;lockedOut=false;shotDelay=shockCD=ruptureCD=0;rupture=null
    if(jump){
      if(missions.active){
@@ -475,6 +529,7 @@ async function launch(){
    sound.update(false,0,0,false)
  }
  function menu(){
+   avengerCtrl.deactivate();mission13Hud.hide();avengerSelect.close()
    missions?.clear()
    if(pier.riding)leaveRide()
    clearKeys();course.clear();actions.clear();reset(false)
@@ -696,7 +751,23 @@ async function launch(){
    if((k==='KeyI'||k==='Home')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
      e.preventDefault();recallTower();return
    }
-   if(k==='CapsLock'){if(suit===STORMBREAKER_SUIT)heavyStormbreaker();return}
+   if(interiors?.handleKey?.(k))return
+   if(avengerCtrl.active){
+     if(k==='Tab'&&avengerCtrl.hero.id==='thor'){if(avengerCtrl.triggerSlot(1,{origin:eye(),forward:heading,pos}))return}
+     if(k==='CapsLock'&&avengerCtrl.hero.id==='thor'){if(avengerCtrl.triggerSlot(3,{origin:eye(),forward:heading,pos}))return}
+     if(k==='Digit1'||k==='KeyQ'){if(avengerCtrl.triggerSlot(2,{origin:eye(),forward:heading,pos}))return}
+     if(k==='Digit2'||k==='KeyE'){if(avengerCtrl.triggerSlot(3,{origin:eye(),forward:heading,pos}))return}
+     if(k==='Digit3'||k==='KeyX'){if(avengerCtrl.triggerSlot(4,{origin:eye(),forward:heading,pos}))return}
+     if(k==='Space'&&!avengerCtrl.canFly&&landed){vel.y=avengerCtrl.hero.jumpPower||14;pos.y+=.08;landed=false;return}
+     if(k==='KeyF'&&!avengerCtrl.canFly)return
+   }
+   if(k==='CapsLock'){
+     if(!avengerCtrl.isCustomHero){
+       if(suit===STORMBREAKER_SUIT)heavyStormbreaker()
+       else chargeIronMan()
+     }
+     return
+   }
    keys.add(k)
    if(k==='Digit5'){gear.shield();return}
    if((k==='Tab'||k==='Digit0'||k==='Numpad0')&&suit===STORMBREAKER_SUIT){throwStormbreaker();return}
@@ -763,6 +834,11 @@ async function launch(){
  }
  function shootButton(button,down){
    if(down&&(mode!=='play'||actions.dead||pier.riding))return
+   if(down&&avengerCtrl.isCustomHero){
+     if(button===0)avengerCtrl.triggerSlot(0,{origin:eye(),forward:heading,pos})
+     if(button===2)avengerCtrl.triggerSlot(1,{origin:eye(),forward:heading,pos})
+     return
+   }
    if(button===0){lmb=down;if(down&&actions.canFire)queuedShot=true}
    if(button===2)rmb=down
  }
@@ -926,7 +1002,7 @@ async function launch(){
        // Static friction on a rolling deck. Do not accumulate a sideways
        // component from gravity while the pilot has no movement input.
        if(impact.vessel&&landed&&!flying&&!side&&!forward&&vel.lengthSq()<.36)vel.setScalar(0)
-       if(flying&&!diving&&into<0){
+       if(flying&&!diving&&into<0&&!impact.moving){
          acro.contact(n,vel,lateral,-into)
          if(acro.name&&Math.abs(n.y)>.39)acro.cancel()
          if(Math.abs(n.y)<.64){
@@ -969,7 +1045,8 @@ async function launch(){
      if(acro.name)acro.cancel()
    }
    const missionFloor=missions?.active&&!missions.inCity?missions.world.floor:null
-   let floor=missionFloor??land.ground(pos.x,pos.z)
+   const interiorFloor=interiors?.floorAt?.(pos)??null
+   let floor=interiorFloor??missionFloor??land.ground(pos.x,pos.z)
    if(diving&&(landed||pos.y<=floor+.03)){
      diving=false;vel.setScalar(0);pos.y=Math.max(floor+.08,pos.y)
      const p=eye(),r=12*kit.damage
@@ -1107,13 +1184,15 @@ async function launch(){
    flightAngle=Math.atan2(Math.sin(flightAngle),Math.cos(flightAngle))
    const circuit=acro.name==='Vertical loop',screw=acro.name==='Corkscrew'
    aero.front.move(dt,pos,heading)
+   const chargeBoost=ironmanCharge?.charging?1:0
    hero.update(dt,{time,transport:port.carry,deckLoad,deckAge:launchAge,kneel,flare,skate:glidePose,skateSide:glideSide,skatePrep:glidePrep,ready,windup,runwayBound,launchChase,
      glideWing:clearRun?T.MathUtils.smoothstep(launchAge,.04,.22)*(1-T.MathUtils.smoothstep(gate,8,66))*
        (1-.764*T.MathUtils.smoothstep(launchAge,.27,.54)*(1-T.MathUtils.smoothstep(gate,-64,-16))):0,
-     cover,ignition:opening,chargeLift:Math.max(deckLoad*.62,Math.min(1,preload/.105)),arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,speed:vel.length(),
+     cover,ignition:Math.max(opening,chargeBoost),chargeLift:Math.max(deckLoad*.62,Math.min(1,preload/.105)),arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:Math.max(aero.front.gain,chargeBoost),speed:vel.length(),
      shotDelay,winding,twinPulse:suit===11&&((winding?hand+1:hand)%3===0),shieldLife:gear.shieldLife,tetherTarget:gear.target,pathPitch:freeFlight&&ranged?actualPitch:undefined,sightPitch:pitch,
       pathYaw:flightAngle,loop:acro.loop,cork:acro.cork,wallKick:acro.kick,liftBurst:boostLift/.22,
-     run:landed?run:0,fly:+flying,boost,bank,aim,fire,pitch:circuit||screw?0:fire>.1||['chest','salvo','beam','flame'].includes(actions.state.action)?pitch:actualPitch,suit,
+     run:landed?run:0,fly:+(flying||chargeBoost),boost:Math.max(boost,chargeBoost),bank,aim,fire,pitch:circuit||screw?0:fire>.1||['chest','salvo','beam','flame'].includes(actions.state.action)?pitch:actualPitch,suit,
+     chargePose:ironmanCharge?.pose||null,
      ...actions.state,breach:brace,grounded:landed,sprint,turn,vy:vel.y,hand:winding?hand%2:Math.max(0,hand-1)%2,
      strafe,brake:braking,land:Math.max(landing,preload*.36*8),drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,dive:+diving,vertical:clamp(vel.y/20,-1,1)})
    if(preload>0){
@@ -1161,7 +1240,7 @@ async function launch(){
      // lens as the feet clear the deck or the player aims.
      const runwayLens=pushIn*(1-aim)*(1-orbit)
      const tunnel=launchChase*(1-aim)*(1-orbit)*(1-fire)
-     const desired=61-2.79*tunnel-8.95*runwayLens-4*glide+5.8*aero.front.gain-8*plantView-6*tracking+8*opening+boost*10-aim*14+fight*3-core*7+aero.drift*6+Math.sin(aero.flip*.5)**2*6+Math.min(3,vel.length()*.066)
+     const desired=61-2.79*tunnel-8.95*runwayLens-4*glide+5.8*aero.front.gain-8*plantView-6*tracking+8*opening+boost*10+(ironmanCharge?.charging?10:ironmanCharge?.state==='prep'?-4:0)-aim*14+fight*3-core*7+aero.drift*6+Math.sin(aero.flip*.5)**2*6+Math.min(3,vel.length()*.066)
      camera.fov=damp(camera.fov,desired,6,dt)
      const chase=boost*(1-tracking)*(1-aim)*(1-orbit)
      camDist=damp(camDist,4.4+1.17*tunnel+.39*opening+1.49*sweepView+.47*rollView-.493*glidePose-.97*hoverView-1.82*glide-.873*chase-1.19*tracking-.424*pushIn-.45*boost-1.45*aim+fight*.75+core*.48+(actions.holding?1.18:0)+Math.min(.95,vel.length()*.022)*(1-tracking),6,dt)
@@ -1201,7 +1280,9 @@ async function launch(){
      }
      let len=delta.length();delta.normalize()
      const wall=trace(base,delta,len,.18,true)
-     const d=wall?Math.max(.18,wall.distance-.08):len
+     const wantD=(wall&&!wall.moving)?Math.max(.18,wall.distance-.08):len
+     camWallDist=wantD<camWallDist?damp(camWallDist,wantD,26,dt):damp(camWallDist,wantD,10,dt)
+     const d=Math.min(len,camWallDist)
      camera.position.copy(base).addScaledVector(delta,d)
      const camFloor=missions?.active&&!missions.inCity?missions.world.floor:land.ground(camera.position.x,camera.position.z)
      camera.position.y=Math.max(camera.position.y,camFloor+.21)
@@ -1388,9 +1469,10 @@ async function launch(){
    meter.innerHTML='<strong>'+Math.round(1000/ms)+' FPS</strong><span>'+ms.toFixed(1)+' ms</span><span>'+canvas.width+' × '+canvas.height+'</span>'
    frames=msTotal=0
  }
- let prev=performance.now()
+ let prev=null,shadowCooldown=0,camWallDist=5.3
  function frame(stamp){
-   const raw=Math.max(.0001,(stamp-prev)*.001);prev=stamp
+   if(prev===null)prev=stamp
+   const raw=clamp((stamp-prev)*.001,0,.05);prev=stamp
    pad.poll(raw)
    drawMeter(raw)
    if(!stepping&&mode==='play'&&model.video.adaptive&&!document.hidden){
@@ -1406,10 +1488,10 @@ async function launch(){
        frameCount=since=0
      }
    }
-   // Motion is substepped at 60 Hz. Keep the time of slow frames, but
-   // never integrate an entire background-tab suspension on return.
-   const dt=Math.min(.2,raw)*(stutter>0?.11:1)
+   // Cap simulation step to 50 ms (max 3 fixed 60 Hz substeps) so heavy destruction spikes never cause physics jumps or rollbacks!
+   const dt=Math.min(.05,Math.max(.0001,raw))*(stutter>0?.11:1)
    if(mode==='play')stutter=Math.max(0,stutter-raw)
+   if(shadowCooldown>0)shadowCooldown=Math.max(0,shadowCooldown-raw)
    if(mode!=='pause'){
      time+=dt
      if(mode==='play')works30.update(dt)
@@ -1432,6 +1514,7 @@ async function launch(){
      if(mode==='play'){
        const stepState={kit,flying,beam:rmb,yaw,pitch}
        gear.tick(dt);projectiles.update(dt);stormbreaker.update(dt)
+       ironmanCharge.update(dt,pos,vel,(ny,np)=>{yaw=ny;pitch=np})
        actions.update(dt,stepState);yaw=stepState.yaw;pitch=stepState.pitch
        let left=dt
        while(left>1e-6){
@@ -1449,6 +1532,8 @@ async function launch(){
          deckFight.update(dt,pos)
          if(invasion.active)invasion.update(dt,pos)
          if(missions.active)missions.update(dt,pos,{flying,vel,boost,landed})
+         if(avengerCtrl.active)avengerCtrl.update(dt,pos)
+         interiors?.update(dt,pos,time)
        }
        if(externalFight()!==encounterVisible){
          encounterVisible=!encounterVisible
@@ -1473,16 +1558,16 @@ async function launch(){
      }
      city.update(dt,time,land.ground,pos,vel)
      crowd.update(dt,pos,land.ground);pier.drawGuests(pos,camera)
-     if(blocks.update(dt))view.shadow()
+     try{if(blocks.update(dt)&&shadowCooldown<=0){view.shadow();shadowCooldown=.085}}catch(err){console.warn('Building update recovered:',err)}
      stats.update(dt,flying,landed,port.carry)
-     debris.update(dt,camera)
+     try{debris.update(dt,camera)}catch(err){console.warn('Debris update recovered:',err)}
      sound.update(flying,vel.length(),boost,mode==='play',{spill:works30.flood.open?Math.max(0,1-Math.hypot(pos.x-858,pos.z+1116)/260):0,laser:rmb&&suit!==26&&actions.canFire,pulse:lmb&&!rmb&&actions.canFire,flame:actions.state.action==='flame',stride:hero.stridePhase,drift:aero.drift,dive:+diving,roll:aero.roll,turn,grounded:landed,suit,altitude:pos.y,action:actions.state.action,vertical:vel.y,charge:Math.max(deckLoad,Math.min(1,preload/.105)),cover:roofTone,glide:wingCarry,runway:launchAssist&&pressed('ShiftLeft','ShiftRight')&&pressed('KeyW')})
      view.render(time,pos,Math.min(1,vel.length()/110),turn,vel)
    }
    if(!stepping)requestAnimationFrame(frame)
  }
  addEventListener('resize',()=>{if(mode==='pause')view.render(time,pos)})
- if(DEBUG)window.pilot={missions,launchMission,stormbreaker,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
+ if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,stormbreaker,ironmanCharge,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping)requestAnimationFrame(frame)
 }

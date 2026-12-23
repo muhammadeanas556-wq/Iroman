@@ -559,7 +559,8 @@ export function createStormbreaker(scene, {
         flightAge += dt
         flashTimer -= dt
         const stepDist = cfg.speed * dt
-        const hit = aimTrace ? aimTrace(pos, dir, stepDist + 0.9, 0.45, true) : null
+        const sweptR = cfg.sweptRadius || 0.65
+        const hit = aimTrace ? aimTrace(pos, dir, stepDist + sweptR, sweptR, true) : null
 
         if (hit) {
           pos.copy(hit.point)
@@ -577,38 +578,51 @@ export function createStormbreaker(scene, {
           const hitEnemy = !!(hit.enemy || hit.unit || res.hits > 0)
           pierceCount += Math.max(1, res.hits)
           emitImpactFX(pos, hit.normal, dir, res.bossHit || !hitEnemy)
-          // Rebound back on solid world obstacles, bosses, or after max enemy pierces.
+          // Return immediately after hitting a solid building/object, boss, or reaching max pierces.
           if (!hitEnemy || res.bossHit || pierceCount >= cfg.maxPierce) {
             postHitAction = 'returning'
           } else {
             postHitAction = 'flight'
-            pos.addScaledVector(dir, 1.25)
-            travelled += (hit.distance || 0) + 1.25
+            pos.addScaledVector(dir, 1.35)
+            travelled += (hit.distance || 0) + 1.35
           }
           enterState('hitting')
         } else {
-          pos.addScaledVector(dir, stepDist)
-          travelled += stepDist
-          // Sweep proximity hits along the flight corridor (single-hit deduplicated by activeHitSet!).
-          const res = applyStormbreakerAttack({
-            attackKind: 'throw',
-            point: pos,
-            radius: cfg.hitRadius,
-            origin: queuedOrigin,
-            forward: dir,
-            coneCos: -1,
-            hitSet: activeHitSet,
-            directHit: null,
-            ...combatSystems()
-          })
-          if (res.hits > 0) {
-            pierceCount += res.hits
-            emitImpactFX(pos, UP, dir, res.bossHit)
-            postHitAction = (res.bossHit || pierceCount >= cfg.maxPierce) ? 'returning' : 'flight'
+          // Swept multi-sample check along the frame's travel segment so fast throws (148 m/s) never tunnel through enemies!
+          const subSteps = Math.max(1, Math.ceil(stepDist / 3.8))
+          let sweptHit = null
+          for (let s = 1; s <= subSteps; s++) {
+            tmpC.copy(pos).addScaledVector(dir, (stepDist * s) / subSteps)
+            const res = applyStormbreakerAttack({
+              attackKind: 'throw',
+              point: tmpC,
+              radius: cfg.hitRadius,
+              origin: queuedOrigin,
+              forward: dir,
+              coneCos: -1,
+              hitSet: activeHitSet,
+              directHit: null,
+              ...combatSystems()
+            })
+            if (res.hits > 0) {
+              pos.copy(tmpC)
+              travelled += (stepDist * s) / subSteps
+              sweptHit = res
+              break
+            }
+          }
+          if (sweptHit) {
+            pierceCount += sweptHit.hits
+            emitImpactFX(pos, UP, dir, sweptHit.bossHit)
+            postHitAction = (sweptHit.bossHit || pierceCount >= cfg.maxPierce) ? 'returning' : 'flight'
             enterState('hitting')
-          } else if (travelled >= cfg.maxRange || flightAge >= cfg.maxFlightSeconds) {
-            sound.combat('charge')
-            enterState('returning')
+          } else {
+            pos.addScaledVector(dir, stepDist)
+            travelled += stepDist
+            if (travelled >= cfg.maxRange || flightAge >= cfg.maxFlightSeconds) {
+              sound.combat('charge')
+              enterState('returning')
+            }
           }
         }
       } else if (state === 'hitting') {
@@ -618,6 +632,7 @@ export function createStormbreaker(scene, {
           enterState(postHitAction)
         }
       } else if (state === 'returning') {
+        const cfg = COMBAT_CONFIG.stormbreaker.throw
         flightAge += dt
         flashTimer -= dt
         const target = hero.mark85?.handWorldPos
@@ -625,11 +640,11 @@ export function createStormbreaker(scene, {
           : hero.palms[1].getWorldPosition(handPos)
         toHand.subVectors(target, pos)
         const dist = toHand.length()
-        const speed = Math.min(175, 116 + stateAge * 52)
+        const speed = Math.min(cfg.returnSpeedMax || 255, (cfg.returnSpeedBase || 165) + stateAge * 72)
         const stepDist = speed * dt
 
         // Guaranteed catch & failsafe timeout so Stormbreaker never floats or gets stuck!
-        if (dist <= Math.max(3.1, stepDist * 1.18) || stateAge >= 2.1) {
+        if (dist <= Math.max(3.4, stepDist * 1.18) || stateAge >= (cfg.maxReturnSeconds || 2.6)) {
           pos.copy(target)
           beginStoringFromCatch()
         } else {
@@ -826,6 +841,7 @@ export function createStormbreaker(scene, {
     get stateHistory() { return stateHistory },
     get active() { return state !== 'stored' },
     get flyingVisible() { return root.visible },
+    get travelled() { return travelled },
     get cooldown() { return throwCooldown },
     get throwCooldown() { return throwCooldown },
     get heavyCooldown() { return heavyCooldown }

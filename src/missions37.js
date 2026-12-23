@@ -12,6 +12,7 @@ import {rescue10} from './missions37-m10.js'
 import {island11} from './missions37-m11.js'
 import {tether12} from './missions37-m12.js'
 import {doom13} from './missions37-m13.js'
+import {ageOfUltron13} from './age-of-ultron/mission13.js'
 import {loadMissionAssets,hasModel,isSettled} from './missions37-assets.js'
 const V=T.Vector3
 const {sin,cos,atan2,hypot,min,max,abs,sqrt,random}=Math
@@ -20,7 +21,7 @@ const UP=new V(0,1,0)
 
 // Pure-combat campaign missions (no lap/ring courses). Every mission uses real 3D
 // compound models or the full Free-Flight City.
-export const registry=[escape01,arsenal03,factories04,compound05,fortress06,arctic07,destroyer08,defense09,rescue10,island11,tether12,doom13]
+export const registry=[escape01,arsenal03,factories04,compound05,fortress06,arctic07,destroyer08,defense09,rescue10,island11,tether12,doom13,ageOfUltron13]
 
 const KEY='aegis.missions37'
 function loadProgress(){
@@ -402,6 +403,7 @@ export function makeMissions(scene,hooks){
 
  // ---- Lifecycle -------------------------------------------------------------------------
  function wipe(){
+  def?.cleanup?.(w)
   root.clear()
   w.units.length=w.solids.length=w.effects.length=w.rubble.length=w.marks.length=w.objectives.length=0
   bolts.length=puffs.length=decals.length=timers.length=0
@@ -416,6 +418,8 @@ export function makeMissions(scene,hooks){
   w.stats={kills:0,vehicles:0,depots:0,damage:0,bestBlast:0,time:0}
   w.origin.set(...def.origin)
   w.floor=w.origin.y
+  w.selectedHeroId=opts.heroId||'ironman'
+  w.selectedHeroName=opts.heroName||'Iron Man'
   w.objectives=def.objectives.map(o=>({count:0,max:1,hidden:false,...o,done:false,failed:false}))
   root.visible=true
   const spawn=def.build(w)
@@ -517,7 +521,7 @@ export function makeMissions(scene,hooks){
  }
  function openSelect(){
   warmCore()
-  hud?.list(registry.map((m,i)=>({id:m.id,title:m.title,location:m.location,locked:i>=progress.unlocked,
+  hud?.list(registry.map((m,i)=>({id:m.id,title:m.title,location:m.location,locked:m.alwaysOpen?false:i>=progress.unlocked,
    best:progress.best[m.id]?'Best '+Math.floor(progress.best[m.id].time/60)+':'+String(Math.floor(progress.best[m.id].time%60)).padStart(2,'0'):''})),
    id=>hooks.launch?.(id))
  }
