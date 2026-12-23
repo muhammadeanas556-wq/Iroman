@@ -20,26 +20,36 @@ function fallbackAvengerMesh(hex, height = 1.85) {
 }
 
 // Independent AI Avengers Squad: spawns the 5 Avengers NOT selected by the player.
-// Each AI hero autonomously searches for threats, protects teammates, flies or maneuvers
-// across the city avenues, and fires their authentic signature abilities!
-export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGround }) {
+// Each AI hero is assigned their own Manhattan battle zone (West Plaza, East Midtown, North Skyline,
+// Central Avenue, South Flank) so they fight independent battles across the city simultaneously,
+// use signature character abilities + environmental destruction, and rotate to other active zones!
+export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGround, zones = null, destruction = null }) {
   const teammates = []
   const fxBolts = []
   const groundAt = (x, z) => cityGround ? cityGround(x, z) : w.floor
 
-  const spawnOffsets = [
-    [-12, -10],
-    [12, -10],
-    [-18, -22],
-    [18, -22],
-    [0, -28]
+  const defaultZones = zones && zones.length ? zones : [
+    { name: 'Midtown Avenue', x: 0, z: 255 },
+    { name: 'West Plaza', x: -110, z: 195 },
+    { name: 'East Intersection', x: 110, z: 215 },
+    { name: 'North Bridge Approach', x: 0, z: 125 }
   ]
+
+  const zoneByHero = {
+    hulk: defaultZones[1] || defaultZones[0],
+    cap: defaultZones[2] || defaultZones[0],
+    thor: defaultZones[3] || defaultZones[0],
+    ironman: defaultZones[0],
+    widow: defaultZones[2] || defaultZones[0],
+    hawkeye: defaultZones[1] || defaultZones[0]
+  }
 
   let slot = 0
   for (const def of AVENGERS_ROSTER) {
     if (def.id === selectedHeroId) continue
-    const [ox, oz] = spawnOffsets[slot % spawnOffsets.length]
-    const sx = ox, sz = 310 + oz
+    const homeZone = zoneByHero[def.id] || defaultZones[slot % defaultZones.length]
+    const sx = homeZone.x + (slot % 2 ? 7 : -7)
+    const sz = homeZone.z + (slot < 2 ? 8 : -8)
     const gy = groundAt(sx, sz)
 
     const g = new T.Group()
@@ -77,7 +87,8 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
       fireCd: 0.6 + slot * 0.25,
       specialCd: 3.5 + slot * 0.7,
       leapT: 0,
-      status: 'ASSEMBLING',
+      status: 'ENGAGING ' + (homeZone.name || 'SECTOR').toUpperCase(),
+      homeZone,
       seed: slot * 1.73,
       target: null
     }
@@ -113,15 +124,17 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
     for (const u of enemies) {
       if (!u || !u.alive || u.team === 'ally') continue
       const d = mate.pos.distanceTo(u.pos)
-      // Aerial Avengers prioritize Leviathans & flying threats; ground Avengers prioritize street threats & bosses!
+      // Favor enemies in this Avenger's assigned combat zone so teammates stay spread across the city
+      const hz = mate.homeZone
+      const distFromZone = hz ? hypot(u.pos.x - hz.x, u.pos.z - hz.z) : 0
       const isAir = u.pos.y - groundAt(u.pos.x, u.pos.z) > 8
-      let weight = d
-      if (mate.def.canFly && isAir) weight *= 0.55
+      let weight = d + distFromZone * 0.45
+      if (mate.def.canFly && isAir) weight *= 0.52
       if (!mate.def.canFly && isAir && d > 40) weight *= 1.85
-      if (u.boss) weight *= 0.78
+      if (u.boss) weight *= 0.82
       // Protect teammates: boost priority of enemies very close to another Avenger
       for (const other of teammates) {
-        if (other !== mate && other.pos.distanceToSquared(u.pos) < 81) weight *= 0.75
+        if (other !== mate && other.pos.distanceToSquared(u.pos) < 81) weight *= 0.78
       }
       if (weight < bestScore) { bestScore = weight; best = u }
     }
@@ -137,6 +150,7 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
     if (id === 'ironman') {
       spawnAttackFX(from, to, heavy ? 0x62f0ff : 0xffbd55, heavy ? 0.28 : 0.14, heavy ? 2.4 : 1.1)
       w.hooks.fx?.flash(to, heavy ? 0x62f0ff : 0xffb84d, heavy ? 4.2 : 2.1, 0.12)
+      if (heavy) destruction?.applyCharacterImpact?.('ironman_blast', to, dir, 5.5)
       w.hurtUnit(target, heavy ? 24 : 11, { point: to, dir, source: 'ally' })
       mate.status = heavy ? 'UNIBEAM' : 'REPULSORS'
     } else if (id === 'thor') {
@@ -146,6 +160,7 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
         spawnAttackFX(sky, to, 0x9ef6ff, 0.30, 3.2)
         w.hooks.fx?.wave(to, 7.5)
         w.hooks.sound?.thunder?.(false)
+        destruction?.applyCharacterImpact?.('thor_lightning', to, dir, 6.2)
       }
       w.hooks.fx?.flash(to, 0x6aeaff, heavy ? 5.5 : 2.6, 0.16)
       w.hurtUnit(target, heavy ? 28 : 14, { point: to, dir, source: 'ally' })
@@ -153,11 +168,13 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
     } else if (id === 'cap') {
       spawnAttackFX(from, to, 0x4ca6ff, 0.18, 1.8)
       w.hooks.fx?.flash(to, 0x68c4ff, 2.5, 0.12)
+      if (heavy) destruction?.applyCharacterImpact?.('cap_shield', to, dir, 4.0)
       w.hurtUnit(target, heavy ? 20 : 12, { point: to, dir, source: 'ally' })
       mate.status = heavy ? 'SHIELD THROW' : 'SHIELD BASH'
     } else if (id === 'hulk') {
       w.hooks.fx?.wave(to, heavy ? 9.0 : 4.5)
       w.hooks.fx?.flash(to, 0x4eff72, heavy ? 5.0 : 2.5, 0.16)
+      if (heavy) destruction?.applyCharacterImpact?.('hulk_smash', to, dir, 7.2)
       w.hurtUnit(target, heavy ? 32 : 17, { point: to, dir, source: 'ally' })
       mate.status = heavy ? 'GAMMA SLAM' : 'HULK SMASH'
     } else if (id === 'widow') {
@@ -204,11 +221,13 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
       const tgt = mate.target
 
       if (!tgt) {
-        // Patrol independently around the battlefront avenues (not glued to the player)
-        mate.status = 'PATROLLING'
+        // Patrol independently around this Avenger's assigned city combat zone (never clumping on the player!)
+        mate.status = 'PATROLLING ' + (mate.homeZone?.name || 'CITY').toUpperCase()
         const angle = time * 0.45 + mate.seed
-        const gx = cos(angle) * 24
-        const gz = 250 + sin(angle) * 32
+        const zx = mate.homeZone?.x ?? 0
+        const zz = mate.homeZone?.z ?? 250
+        const gx = zx + cos(angle) * 26
+        const gz = zz + sin(angle) * 26
         const gy = groundAt(gx, gz) + (mate.def.canFly ? 12 + sin(time + mate.seed) * 3 : 0)
         const to = new V(gx - mate.pos.x, gy - mate.pos.y, gz - mate.pos.z)
         const dist = to.length()

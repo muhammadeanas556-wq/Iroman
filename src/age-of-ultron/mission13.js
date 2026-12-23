@@ -5,6 +5,8 @@ import * as K from '../missions37-kit.js'
 import * as Monsters from '../missions37-monsters.js'
 import { cloneAvengerModel } from './assets.js'
 import { createAIAvengers } from './ai-avengers.js'
+import { createBattlefieldDestruction } from './destruction.js'
+import { detectDeviceProfile } from '../device-tier.js'
 
 const V = T.Vector3
 const { sin, cos, atan2, hypot, min, max, random, PI } = Math
@@ -332,30 +334,46 @@ export const ageOfUltron13 = {
   briefing: 'Loki has opened the sky portal over Manhattan while Ultron\'s robotic army storms the streets. Choose your Avenger, fight alongside the AI Avengers team, destroy the Flying Leviathan, and defeat Loki!',
   outro: 'Loki is defeated, the Ultron army is shattered, and the New York rift has closed. Avengers Assemble!',
   objectives: [
-    { id: 'stage1', kind: 'main', text: 'Stage 1: Repel the Chitauri vanguard', max: 5 },
-    { id: 'stage2', kind: 'main', text: 'Stage 2: Destroy Ultron Robot waves', max: 8, hidden: true },
+    { id: 'stage1', kind: 'main', text: 'Stage 1: Repel Chitauri invaders across Manhattan', max: 14 },
+    { id: 'stage2', kind: 'main', text: 'Stage 2: Destroy Ultron Robot waves across all zones', max: 14, hidden: true },
     { id: 'stage3', kind: 'main', text: 'Stage 3: Bring down the Flying Leviathan', max: 1, hidden: true },
     { id: 'stage4', kind: 'main', text: 'Stage 4: Defeat Loki — God of Mischief', max: 1, hidden: true }
   ],
   statRows: w => [
     ['Selected Avenger', w.s?.heroName || 'Iron Man'],
     ['Stages Cleared', `${w.s?.stage || 1} / 4`],
-    ['Ultron & Chitauri Defeated', String(w.stats.kills)]
+    ['Aliens & Ultron Defeated', String(w.stats.kills)]
   ],
 
   build(w) {
-    const center = new V(0, 0, 255)
+    const hw = detectDeviceProfile()
+    const isLowOrMobile = hw.tier === 'low' || hw.isMobile
+    const zones = [
+      { name: 'Midtown Avenue', x: 0, z: 255 },
+      { name: 'West Plaza', x: -110, z: 195 },
+      { name: 'East Intersection', x: 110, z: 215 },
+      { name: 'North Bridge Approach', x: 0, z: 125 }
+    ]
+    const stage1Target = isLowOrMobile ? 10 : 14
+    const stage2Target = isLowOrMobile ? 10 : 14
+    w.obj('stage1').max = stage1Target
+    w.obj('stage2').max = stage2Target
+
     const S = {
       stage: 1,
       wave: 1,
       heroId: w.selectedHeroId || 'ironman',
       heroName: w.selectedHeroName || 'Iron Man',
+      zones,
+      stage1Target,
+      stage2Target,
       chitauri: [],
       ultron: [],
       leviathan: null,
       loki: null,
       portalArt: null,
       aiSquad: null,
+      destruction: null,
       age: 0
     }
     w.s = S
@@ -367,28 +385,58 @@ export const ageOfUltron13 = {
       S.portalArt.start()
     } catch {}
 
-    // Spawn the 5 independent AI Avengers teammates!
+    // Seed visible Manhattan street destruction (craters, smoking taxis, broken barriers, rubble) across all 4 zones!
+    S.destruction = createBattlefieldDestruction(w, {
+      cityGround: w.hooks.cityGround,
+      breakAt: w.hooks.breakAt,
+      debris: w.hooks.debris
+    })
+    S.destruction.seedInitialStreetDamage(zones)
+    w.destruction = S.destruction
+
+    // Spawn the 5 independent AI Avengers teammates spread across the 4 Manhattan combat zones!
     S.aiSquad = createAIAvengers(w, S.heroId, {
       getIronManClone: w.hooks.getIronManClone,
-      cityGround: w.hooks.cityGround
+      cityGround: w.hooks.cityGround,
+      zones,
+      destruction: S.destruction
     })
 
-    // Stage 1: Active invasion vanguard (Chitauri soldiers & flying scouts)
-    for (let i = 0; i < 5; i++) {
-      const x = (i - 2) * 11
-      const z = 250 + (i % 2) * 16
-      const u = Monsters.monster(w, i % 2 ? 'gargoyle' : 'demon', x, z, { route: [[x, z], [x, z + 35]] })
-        || K.soldier(w, x, z, { route: [[x, z], [x, z + 35]], role: 'rifle' })
-      u.hp = 95; u.maxHp = 95; u.name = 'Chitauri Invader'
+    // LOKI IS VISIBLY PRESENT FROM STAGE 1! He commands the invasion above Midtown Avenue with emerald aura & attacks,
+    // shielded until Stage 4 when he descends for the final showdown!
+    S.loki = spawnLokiBoss(w, 0, 232, new V(0, 0, 255))
+    S.loki.invuln = true
+    S.loki.pos.y = w.floor + 11.5
+    S.loki.group.position.copy(S.loki.pos)
+
+    // Stage 1: Large multi-zone Chitauri Alien Invasion across all 4 city sectors + elevated rooftop attackers!
+    const alienKinds = ['demon', 'gargoyle', 'lurker', 'cyclops', 'brute']
+    for (let i = 0; i < stage1Target; i++) {
+      const zObj = zones[i % zones.length]
+      const ang = (i * 2.39996) % (PI * 2)
+      const rad = 10 + (i % 4) * 7
+      const x = zObj.x + cos(ang) * rad
+      const z = zObj.z + sin(ang) * rad
+      const kind = alienKinds[i % alienKinds.length]
+      const elevated = (i % 4 === 3) // Every 4th alien is an elevated aerial/rooftop sniper!
+      const u = Monsters.monster(w, kind, x, z, { route: [[x, z], [zObj.x, zObj.z + 18]] })
+        || K.soldier(w, x, z, { route: [[x, z], [zObj.x, zObj.z + 18]], role: kind === 'brute' ? 'heavy' : 'rifle' })
+      u.hp = kind === 'brute' ? 135 : 95
+      u.maxHp = u.hp
+      u.name = elevated ? 'Chitauri Sky Raider' : 'Chitauri Invader'
+      if (elevated) {
+        u.pos.y = w.floor + 14 + (i % 3) * 3
+        if (u.group) u.group.position.copy(u.pos)
+      }
       S.chitauri.push(u)
     }
 
-    w.phase = 'STAGE 1 · INVASION BEGINS'
+    w.phase = 'STAGE 1 · MANHATTAN UNDER SIEGE'
     return { pos: new V(0, 0, 316), yaw: 0 }
   },
 
   onStart(w) {
-    w.say('AVENGERS ASSEMBLE! Repel the invasion vanguard!', 3.0)
+    w.say('AVENGERS ASSEMBLE! Loki commands the alien army across 4 Manhattan zones!', 3.4)
   },
 
   update(w, dt) {
@@ -398,9 +446,15 @@ export const ageOfUltron13 = {
     if (S.portalArt) {
       try { S.portalArt.paint([], S.age, 0, false, [], [], [], { charge: 0 }, 'medium') } catch {}
     }
+    S.destruction?.update(dt, S.age)
     S.aiSquad?.update(dt, w.player, S.age)
 
-    // Stage 1 -> Stage 2: Ultron Robot Assault (2 waves of Ultron robot classes!)
+    // Keep Loki visibly commanding above Midtown during Stages 1-3
+    if (S.loki && S.loki.alive && S.stage < 4) {
+      w.mark(S.loki.pos.clone().add(new V(0, 3.6, 0)), 'LOKI (COMMANDING)', 'side')
+    }
+
+    // Stage 1 -> Stage 2: Ultron Robot Assault across all 4 Manhattan zones!
     const s1Dead = S.chitauri.filter(u => !u.alive).length
     w.progress('stage1', s1Dead)
     if (S.stage === 1 && s1Dead >= S.chitauri.length) {
@@ -408,28 +462,35 @@ export const ageOfUltron13 = {
       S.stage = 2; S.wave = 2
       w.phase = 'STAGE 2 · ULTRON ROBOT ASSAULT'
       w.reveal('stage2')
-      w.say('ULTRON ARMY INBOUND! Destroy all Ultron robot waves!', 3.2)
-      const classes = ['standard', 'fast', 'heavy', 'standard']
-      classes.forEach((cls, i) => {
-        const x = (i - 1.5) * 14, z = 248 + (i % 2) * 18
-        S.ultron.push(spawnUltronUnit(w, cls, x, z, [[x, z], [x, z + 40]]))
-      })
+      w.say('ULTRON ARMY DEPLOYING ACROSS MANHATTAN! Destroy all Ultron waves!', 3.2)
+      const classes = ['standard', 'fast', 'heavy', 'standard', 'large', 'fast', 'heavy']
+      const w1Count = Math.ceil(S.stage2Target / 2)
+      for (let i = 0; i < w1Count; i++) {
+        const zObj = S.zones[i % S.zones.length]
+        const x = zObj.x + ((i % 3) - 1) * 14
+        const z = zObj.z + (i % 2 ? 12 : -12)
+        S.ultron.push(spawnUltronUnit(w, classes[i % classes.length], x, z, [[x, z], [zObj.x, zObj.z + 24]]))
+      }
     }
 
     // Stage 2 Wave 2 reinforcement + transition to Stage 3 (Flying Leviathan!)
     if (S.stage === 2) {
       const deadU = S.ultron.filter(u => !u.alive).length
       w.progress('stage2', deadU)
-      if (S.wave === 2 && deadU >= 4 && S.ultron.length < 8) {
+      const w1Count = Math.ceil(S.stage2Target / 2)
+      if (S.wave === 2 && deadU >= w1Count && S.ultron.length < S.stage2Target) {
         S.wave = 3
-        w.say('ULTRON WAVE 2! Heavy Juggernauts & Prime Drone deploying!', 3.0)
-        const wave2 = ['fast', 'heavy', 'large', 'prime']
-        wave2.forEach((cls, i) => {
-          const x = (i - 1.5) * 15, z = 236 + (i % 2) * 16
-          S.ultron.push(spawnUltronUnit(w, cls, x, z, [[x, z], [x, z + 42]]))
-        })
+        w.say('ULTRON WAVE 2! Heavy Juggernauts & Prime Drones across the city!', 3.0)
+        const wave2 = ['fast', 'heavy', 'large', 'prime', 'standard', 'heavy', 'prime']
+        const remain = S.stage2Target - S.ultron.length
+        for (let i = 0; i < remain; i++) {
+          const zObj = S.zones[i % S.zones.length]
+          const x = zObj.x + ((i % 3) - 1) * 15
+          const z = zObj.z + (i % 2 ? -14 : 14)
+          S.ultron.push(spawnUltronUnit(w, wave2[i % wave2.length], x, z, [[x, z], [zObj.x, zObj.z + 28]]))
+        }
       }
-      if (S.ultron.length >= 8 && deadU >= 8) {
+      if (S.ultron.length >= S.stage2Target && deadU >= S.stage2Target) {
         w.complete('stage2')
         S.stage = 3; S.wave = 4
         w.phase = 'STAGE 3 · LEVIATHAN ATTACK'
@@ -440,7 +501,7 @@ export const ageOfUltron13 = {
       }
     }
 
-    // Stage 3 -> Stage 4: Loki Boss Fight!
+    // Stage 3 -> Stage 4: Loki Drops Shield & Descends for Final Boss Fight!
     if (S.stage === 3 && S.leviathan) {
       if (S.leviathan.alive) {
         w.mark(S.leviathan.pos.clone().add(new V(0, 5, 0)), 'LEVIATHAN', 'main')
@@ -450,9 +511,14 @@ export const ageOfUltron13 = {
         S.stage = 4; S.wave = 5
         w.phase = 'STAGE 4 · LOKI BOSS FIGHT'
         w.reveal('stage4')
-        S.loki = spawnLokiBoss(w, 0, 252, new V(0, 0, 255))
+        if (!S.loki || !S.loki.alive) {
+          S.loki = spawnLokiBoss(w, 0, 252, new V(0, 0, 255))
+        }
+        S.loki.invuln = false
+        S.loki.pos.set(0, w.floor + 2, 252)
+        S.loki.group.position.copy(S.loki.pos)
         w.boss = S.loki
-        w.say('LOKI HAS DESCENDED! Defeat the God of Mischief!', 3.4)
+        w.say('LOKI\'S SHIELD IS DOWN! Defeat the God of Mischief!', 3.4)
       }
     }
 
@@ -478,6 +544,7 @@ export const ageOfUltron13 = {
   cleanup(w) {
     w.s?.aiSquad?.dispose?.()
     w.s?.portalArt?.dispose?.()
+    w.s?.destruction?.dispose?.()
   },
 
   isComplete: w => !!w.obj('stage4')?.done

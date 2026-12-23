@@ -182,6 +182,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
           const pt = u ? u.pos.clone().add(new V(0, (u.height || 2) * 0.5, 0)) : targetPt
           spawnBeam(origin, pt, 0xffaa38, 0.24, 1.6)
           fx.wave(pt, 6.5); fx.flash(pt, 0xffa838, 5.0, 0.18)
+          missionWorld?.destruction?.applyCharacterImpact?.('ironman_blast', pt, dir, 6.0)
           if (u) hurt(u, 36, pt, dir)
         }
         sound.combat('salvo'); kick(0.11, 0.25); notify('Micro-Missile Salvo!', 0.9)
@@ -200,6 +201,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
         cds[4] = 12.0
         spawnBeam(origin, targetPt, 0x70f4ff, 0.52, 5.2)
         fx.wave(targetPt, 14); fx.flash(targetPt, 0x70f4ff, 12.0, 0.32)
+        missionWorld?.destruction?.applyCharacterImpact?.('ironman_blast', targetPt, dir, 10.5)
         for (const u of enemiesInRange(targetPt, 13)) hurt(u, 95, targetPt, dir)
         if (aim?.unit) hurt(aim.unit, 60, targetPt, dir)
         sound.combat('chest'); kick(0.24, 0.6); notify('UNIBEAM ULTIMATE!', 1.2)
@@ -233,6 +235,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
         const sky = targetPt.clone().add(new V(0, 42, 0))
         spawnBeam(sky, targetPt, 0x9cf6ff, 0.36, 4.2)
         fx.wave(targetPt, 10); fx.flash(targetPt, 0x6ceeff, 10.0, 0.25)
+        missionWorld?.destruction?.applyCharacterImpact?.('thor_lightning', targetPt, UP, 8.0)
         for (const u of enemiesInRange(targetPt, 10)) hurt(u, 62, targetPt, dir)
         sound.thunder?.(true); kick(0.18, 0.45); notify('Sky Lightning!', 0.9)
         return true
@@ -240,6 +243,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
       if (slotIndex === 3) {
         cds[3] = 6.0
         fx.wave(pos, 16); fx.flash(pos, 0x70f2ff, 11.0, 0.28)
+        missionWorld?.destruction?.applyCharacterImpact?.('thor_lightning', pos, UP, 10.0)
         for (const u of enemiesInRange(pos, 16)) hurt(u, 72, u.pos, UP)
         sound.thunder?.(true); kick(0.22, 0.55); notify('Thunder Ground Slam!', 1.0)
         return true
@@ -286,6 +290,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
         cds[3] = 5.0
         pos.addScaledVector(new V(forward.x, 0, forward.z).normalize(), 7.5)
         fx.wave(pos, 9); fx.flash(pos, 0x5ab8ff, 7.0, 0.2)
+        missionWorld?.destruction?.applyCharacterImpact?.('cap_shield', pos, dir, 5.5)
         for (const u of enemiesInRange(pos, 9)) hurt(u, 58, u.pos, dir)
         sound.impact(true); kick(0.16, 0.35); notify('Charging Shield Bash!', 0.9)
         return true
@@ -317,6 +322,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
         cds[2] = 4.8
         const conePt = pos.clone().addScaledVector(forward, 8)
         fx.wave(conePt, 14); fx.flash(conePt, 0x4eff6e, 8.5, 0.24)
+        missionWorld?.destruction?.applyCharacterImpact?.('hulk_smash', conePt, dir, 9.5)
         for (const u of enemiesInRange(conePt, 14)) hurt(u, 68, u.pos, dir)
         sound.impact(true); kick(0.2, 0.45); notify('HULK THUNDER CLAP!', 1.0)
         return true
@@ -330,6 +336,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
       if (slotIndex === 4) {
         cds[4] = 13.5
         fx.wave(pos, 22); fx.flash(pos, 0x4eff72, 14.0, 0.35)
+        missionWorld?.destruction?.applyCharacterImpact?.('hulk_smash', pos, UP, 13.5)
         for (const u of enemiesInRange(pos, 22)) hurt(u, 115, u.pos, UP)
         sound.impact(true); kick(0.32, 0.72); notify('WORLDBREAKER GAMMA SLAM!', 1.4)
         return true
@@ -366,6 +373,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
       if (slotIndex === 3) {
         cds[3] = 4.2
         fx.wave(pos, 10); fx.flash(pos, 0x4ee8ff, 6.5, 0.2)
+        missionWorld?.destruction?.applyCharacterImpact?.('widow_emp', pos, UP, 5.0)
         for (const u of enemiesInRange(pos, 10)) hurt(u, 48, u.pos, UP)
         sound.trick('backroll'); kick(0.1, 0.22); notify('Acrobatic Electro-Mines!', 0.9)
         return true
@@ -424,6 +432,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
           const pt = u ? u.pos.clone().add(new V(0, 1.5, 0)) : targetPt
           spawnBeam(pt.clone().add(new V(0, 35, 0)), pt, 0xff9a3a, 0.36, 2.4)
           fx.wave(pt, 9.5); fx.flash(pt, 0xff9a3a, 8.0, 0.22)
+          missionWorld?.destruction?.applyCharacterImpact?.('hawkeye_blast', pt, UP, 6.5)
           for (const v of enemiesInRange(pt, 9.5)) hurt(v, 70, pt, UP)
         }
         sound.impact(true); kick(0.24, 0.55); notify('RAIN OF TRICK ARROWS ULTIMATE!', 1.2)

@@ -335,7 +335,7 @@ async function launch(){
    hurt:(n,d)=>actions.hurt(n,d),crater:(p,r,d)=>breakAt(p,r,d,true,'invasion'),
    touchdown:(p,d)=>{city.roadCut(p,5.6);city.damage(p,5.4,d);alarm(p,36)},
    boom:(p,n,s)=>debris.hit(p,n,s),cue:name=>sound.combat(name)})
- missions=makeMissions(scene,{camera,notify,fx,sound,
+ missions=makeMissions(scene,{camera,notify,fx,sound,breakAt,debris,
    cityBlock:(o,d,l,r)=>blocks.ray(o,d,l,r),
    cityGround:(x,z)=>land.ground(x,z),
    getIronManClone:()=>hero.mark85?.statue?.(27)||null,
@@ -759,7 +759,7 @@ async function launch(){
      if(k==='CapsLock'&&avengerCtrl.hero.id==='thor'){if(avengerCtrl.triggerSlot(3,{origin:eye(),forward:heading,pos}))return}
      if(k==='Digit1'||k==='KeyQ'){if(avengerCtrl.triggerSlot(2,{origin:eye(),forward:heading,pos}))return}
      if(k==='Digit2'||k==='KeyE'){if(avengerCtrl.triggerSlot(3,{origin:eye(),forward:heading,pos}))return}
-     if(k==='Digit3'||k==='KeyX'){if(avengerCtrl.triggerSlot(4,{origin:eye(),forward:heading,pos}))return}
+     if(k==='Digit3'||k==='KeyX'||(k==='KeyR'&&avengerCtrl.isCustomHero)){if(avengerCtrl.triggerSlot(4,{origin:eye(),forward:heading,pos}))return}
      if(k==='Space'&&!avengerCtrl.canFly&&landed){vel.y=avengerCtrl.hero.jumpPower||14;pos.y+=.08;landed=false;return}
      if(k==='KeyF'&&!avengerCtrl.canFly)return
    }
@@ -947,7 +947,11 @@ async function launch(){
    else aero.steer(dt,burning&&!lmb,side||-look,-turn,vel.length())
    if(burning&&!forward&&!side&&!climb)forward=1
    aero.trim(dt,!forward&&!climb&&!side&&!burning&&!lmb&&!rmb&&!actions.busy,skid,vel,lateral,heading,flying&&!diving)
-   if(!wasBoost&&burning&&!aero.dash&&opening<.6)aero.ignition(pos,heading,vel,suit?kit.color:null)
+   if(!wasBoost&&burning&&!aero.dash&&opening<.6){
+     aero.ignition(pos,heading,vel,suit?kit.color:null)
+     fx.flash(pos.clone().addScaledVector(up,.6),0x78f0ff,4.2,.14)
+     fx.wave(pos.clone().addScaledVector(up,.6),5.2)
+   }
    wasBoost=burning
    power=clamp(power+(burning?-kit.charge:.245)*dt,0,1)
    if(suit===1&&flying&&!burning&&vel.length()>32)power=Math.min(1,power+.44*dt)

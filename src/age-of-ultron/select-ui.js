@@ -185,7 +185,15 @@ export function createAvengerSelect({ onStart, onCancel, getIronManModel }) {
     nameEl.textContent = `${hero.name} — ${hero.alias}`
     powersEl.textContent = hero.powers
     specEl.textContent = `Special: ${hero.specialAttack}`
-    abilEl.innerHTML = hero.abilities.map(a => `<div><kbd>${a.key}</kbd><b>${a.name}</b><span>${a.desc}</span></div>`).join('')
+    const moveRows = [
+      { key: 'WASD', name: 'Move', desc: 'Sprint with Shift' },
+      { key: 'SPACE', name: hero.canFly ? 'Fly / Ascend' : hero.id === 'hulk' ? 'Gamma Super-Jump' : 'Acrobatic Jump', desc: hero.canFly ? 'Flight & aerial combat (F toggles hover)' : 'High-power leap across streets' }
+    ]
+    const abilRows = hero.abilities.map(a => ({
+      ...a,
+      key: a.key === '3 / X' && hero.id !== 'ironman' ? '3 / R / X' : a.key
+    }))
+    abilEl.innerHTML = [...moveRows, ...abilRows].map(a => `<div><kbd>${a.key}</kbd><b>${a.name}</b><span>${a.desc}</span></div>`).join('')
     startBtn.textContent = `Start Mission as ${hero.name}`
     showModel(hero)
   }
