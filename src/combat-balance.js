@@ -44,12 +44,12 @@ export const COMBAT_CONFIG = {
     normalDamagePct: 0.25,
     bossDamagePct: 0.14,
     shieldedBossPct: 0.115,
-    lockRange: 85,
-    chargeSpeed: 86,
-    maxChargeSeconds: 0.62,
+    lockRange: 185,
+    chargeSpeed: 88,
+    maxChargeSeconds: 2.4,
     impactRadius: 6.5,
-    contactDistance: 3.4,
-    cooldown: 1.15
+    contactDistance: 3.5,
+    cooldown: 1.05
   }
 }
 

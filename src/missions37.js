@@ -187,7 +187,7 @@ export function makeMissions(scene,hooks){
   for(const u of w.units){
    if(!u.alive||u.type!=='soldier'||u===src||u.state==='engage'&&src?.state!=='engage')continue
    if(u.state==='engage')continue
-   if(hypot(u.pos.x-p.x,u.pos.z-p.z)<radius){u.state='alert';u.alertT=7;u.last.copy(player);u.aggro=max(u.aggro,.7)}
+   if(hypot(u.pos.x-p.x,u.pos.z-p.z)<radius){u.state='alert';u.alertT=7;if(u.last)u.last.copy(player);else u.last=player.clone();u.aggro=max(u.aggro||0,.7)}
   }
  }
 

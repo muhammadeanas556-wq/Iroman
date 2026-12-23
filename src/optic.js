@@ -144,12 +144,14 @@ export function optics(renderer){
   u.aoTaps.value=budget.aoSamples||4
   u.sharpen.value=budget.sharpen
   clouds=v.clouds;u.cloudsOn.value=clouds>0
-  // Cap MSAA to 2x on low-end integrated GPUs to avoid HalfFloat eDRAM bandwidth stalls.
+  // Use 8-bit RGBA when HDR bloom is disabled (cuts framebuffer bandwidth in half on Intel HD 4400 & mobile GPUs!)
+  const wantType=v.bloom?T.HalfFloatType:T.UnsignedByteType
   const maxAllowed=hw.tier==='low'?Math.min(2,v.aa):v.aa
   const samples=Math.min(renderer.capabilities.maxSamples,maxAllowed)
-  if(main.samples!==samples){
+  if(main.samples!==samples||main.texture.type!==wantType){
    main.dispose()
    main.samples=samples
+   main.texture.type=wantType
   }
  }
  function pass(mat,target){

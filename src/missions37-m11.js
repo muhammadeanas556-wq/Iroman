@@ -10,10 +10,11 @@ const V=T.Vector3
 export const island11={
  id:'island-attack',
  title:'Island Attack',
- location:'Obsidian Atoll  /  Island Airbase',
- assets:['airfield','fireDragon'],
+ location:'Northstar Waterfront & Pier  /  Shared City',
+ inCity:true,
+ assets:['fireDragon'],
  introSeconds:3.0,
- origin:[6200,0,12600],
+ origin:[-208,0,-860],
  briefing:'A fortified island base has built a giant long-range cannon aimed at coastal cities. Knock out all four power coupling stations, clear the interceptor squadron, and defeat Commander Vane — lure his heavy blasts into the cannon to shatter it fast!',
  outro:'The island cannon is a smoking crater and Commander Vane has been defeated. Only the orbital tether remains.',
  objectives:[
@@ -35,12 +36,8 @@ export const island11={
   const P=(x,z)=>[ox+x,oz+z]
   const S={couplings:[],jets:[],cannon:null,boss:null,bossOn:false,promptT:0}
   w.s=S
-  w.bounds={x0:ox-310,x1:ox+310,z0:oz-310,z1:oz+310}
-
-  // Real 3D Military Airfield island grounded 1:1 (offsetY: -1.0 -> zero floating!)
-  K.ground(w,420,420,ox,oz)
-  K2.waterPlane(w,860,860,ox,oz,0x104c6e)
-  buildCompound(w,'airfield',{scale:1.0})
+  w.bounds={x0:-850,x1:850,z0:-1250,z1:850}
+  // Uses the shared Free-Flight City Northstar waterfront (no separate island/airfield world).
   S.dragon=K2.dragon(w,ox-65,38,oz-60,{kind:'fire',name:'Island Fire Dragon',hp:260,center:new V(ox,w.floor,oz),radius:95,alt:38})
 
   // Four island bases with power coupling stations + defensive AA turrets

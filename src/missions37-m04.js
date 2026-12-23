@@ -10,10 +10,11 @@ const V=T.Vector3
 export const factories04={
  id:'factories',
  title:'Army Base Raid',
- location:'Syndicate Army Base  /  Alpine Valley',
- assets:['army'],
+ location:'West Industrial District  /  Shared City',
+ inCity:true,
+ assets:[],
  introSeconds:3.0,
- origin:[15800,0,6200],
+ origin:[-360,0,340],
  briefing:'Four alpine factories are mass-producing stolen weapons around Valdoria Town. Clear each factory perimeter before detonating the facility — striking recklessly will provoke Syndicate retaliation against the civilian workers.',
  outro:'All four weapons factories are demolished and Valdoria Town is safe. Syndicate arms production in the region has collapsed.',
  objectives:[
@@ -34,12 +35,8 @@ export const factories04={
   const P=(x,z)=>[ox+x,oz+z]
   const S={factories:[],defenses:[],civs:[],raiders:[],reckless:0,raiderWave:false,promptT:0}
   w.s=S
-  w.bounds={x0:ox-260,x1:ox+260,z0:oz-260,z1:oz+260}
-
-  K2.mountainGround(w,620,620,ox,oz)
-  K.road(w,...P(-190,0),...P(190,0),10)
-  K.road(w,...P(0,-190),...P(0,190),10)
-  buildCompound(w,'army',{scale:1.0})
+  w.bounds={x0:-850,x1:850,z0:-1250,z1:850}
+  // Uses the shared Free-Flight City industrial avenues (no separate mountain/army world).
   const civRoute=[P(-52,-52),P(52,-52),P(52,52),P(-52,52)]
   for(let i=0;i<4;i++){
    const p=civRoute[i]

@@ -10,10 +10,11 @@ const V=T.Vector3
 export const compound05={
  id:'compound',
  title:'Jungle Stronghold',
- location:'Jungle River Camp  /  Northern Ridge',
- assets:['jungle'],
+ location:'East Financial Plaza  /  Shared City',
+ inCity:true,
+ assets:[],
  introSeconds:3.0,
- origin:[19000,0,6200],
+ origin:[380,0,220],
  briefing:'The Syndicate command compound is prepping three stolen long-range missiles. Smash the ten perimeter defenses, destroy all three launch silos before lift-off, and obliterate the mansion reactor core.',
  outro:'The missiles are scrapped and the fortress reactor is gone. The Syndicate leadership has fled into the skies.',
  objectives:[
@@ -34,10 +35,8 @@ export const compound05={
   const P=(x,z)=>[ox+x,oz+z]
   const S={perimeter:[],silos:[],suits:[],reactor:null,reactorOpen:false,launched:false,promptT:0}
   w.s=S
-  w.bounds={x0:ox-250,x1:ox+250,z0:oz-250,z1:oz+250}
-
-  K2.mountainGround(w,580,580,ox,oz)
-  buildCompound(w,'jungle',{scale:1.0})
+  w.bounds={x0:-850,x1:850,z0:-1250,z1:850}
+  // Uses the shared Free-Flight City eastern plaza (no separate mountain/jungle world).
 
   // Ten perimeter defenses (6 AA turrets + 4 armored vehicles / towers)
   const turretCoords=[[-96,64],[96,64],[-96,-20],[96,-20],[-96,-102],[96,-102]]

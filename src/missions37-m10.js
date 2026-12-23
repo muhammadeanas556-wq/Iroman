@@ -9,10 +9,11 @@ const V=T.Vector3
 export const rescue10={
  id:'reactor-siege',
  title:'Offshore Rig Siege',
- location:'Offshore Oil Rig  /  Pacific Shelf',
- assets:['oilrig','fireDragon'],
+ location:'West Riverfront & Bridge  /  Shared City',
+ inCity:true,
+ assets:['fireDragon'],
  introSeconds:3.0,
- origin:[19000,0,9400],
+ origin:[-380,0,-40],
  briefing:'Hostile monsters, armored gunships, and a Fire Dragon have seized the Offshore Oil Rig. Shatter the hostage lockdown generator, slay the Fire Dragon, and repel all three siege waves!',
  outro:'The hostage is extracted and the offshore rig is clear of hostiles.',
  objectives:[
@@ -37,12 +38,8 @@ export const rescue10={
    wave2On:false,wave3On:false,waveCleared:0
   }
   w.s=S
-  w.bounds={x0:ox-260,x1:ox+260,z0:oz-260,z1:oz+260}
-
-  K.ground(w,420,420,ox,oz)
-  K2.waterPlane(w,860,860,ox,oz,0x123e5c)
-  // Real 3D Offshore Oil Rig grounded 1:1 (offsetY: -13.0 -> sits solidly in the ocean!)
-  buildCompound(w,'oilrig',{scale:1.0})
+  w.bounds={x0:-850,x1:850,z0:-1250,z1:850}
+  // Uses the shared Free-Flight City west riverfront (no separate ocean/oilrig world).
 
   S.plant=K2.nuclearPlant(w,...P(0,0),{name:'Offshore Reactor Core',hp:1600})
   S.lockPod=K2.reactor(w,ox+38,0,oz+32,{name:'Hostage Lockdown Generator',hp:190,color:0xffaa2a,radius:3.6,height:7.5})

@@ -10,10 +10,11 @@ const V=T.Vector3
 export const fortress06={
  id:'flying-fortress',
  title:'Airfield Fortress',
- location:'Military Airfield  /  High-Altitude Corridor',
- assets:['airfield','fireDragon','iceDragon'],
+ location:'Central River & North Skyline  /  Shared City',
+ inCity:true,
+ assets:['fireDragon','iceDragon'],
  introSeconds:3.0,
- origin:[6200,0,9400],
+ origin:[0,0,-240],
  briefing:'The Syndicate has launched a massive Flying Fortress aimed straight at the valley town. Take flight immediately, dismantle its six exterior engines and gun batteries from above and below, and bring it down before it reaches the city!',
  outro:'The Flying Fortress broke apart well short of the valley town. Aerial dominance belongs to you.',
  objectives:[
@@ -39,11 +40,8 @@ export const fortress06={
   const townZ=oz+330
   const S={fort:null,escorts:[],townZ,reached:false,promptT:0}
   w.s=S
-  w.bounds={x0:ox-360,x1:ox+360,z0:oz-360,z1:oz+400}
-
-  K2.mountainGround(w,820,860,ox,oz+20)
-  // Real 3D Military Airfield complex grounded 1:1 (offsetY: -1.0 -> zero floating!)
-  buildCompound(w,'airfield',{scale:1.0,offsetZ:70})
+  w.bounds={x0:-850,x1:850,z0:-1250,z1:850}
+  // Uses the shared Free-Flight City skyline & river corridor (no separate mountain/airfield world).
 
   // Moving Flying Fortress starting at oz - 220 advancing toward oz + 330 (~195s transit)
   const fort=K2.flyingFortress(w,ox,42,oz-220,{

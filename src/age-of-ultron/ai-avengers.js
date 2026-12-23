@@ -86,11 +86,19 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
     slot++
   }
 
-  // Visual beam / projectile helper for AI Avenger signature attacks
+  // Visual beam / projectile helper for AI Avenger signature attacks (pooled materials by color — zero GC/shader churn)
   const beamGeo = new T.CylinderGeometry(0.06, 0.06, 1, 6).rotateX(Math.PI / 2)
+  const beamMatPool = new Map()
+  function getBeamMat(color) {
+    let m = beamMatPool.get(color)
+    if (!m) {
+      m = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
+      beamMatPool.set(color, m)
+    }
+    return m
+  }
   function spawnAttackFX(from, to, color, life = 0.18, thick = 1) {
-    const mat = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
-    const mesh = new T.Mesh(beamGeo, mat)
+    const mesh = new T.Mesh(beamGeo, getBeamMat(color))
     const mid = from.clone().lerp(to, 0.5)
     const len = Math.max(0.2, from.distanceTo(to))
     mesh.position.copy(mid)
@@ -169,27 +177,31 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
   function update(dt, playerPos, time) {
     const enemies = w.units.filter(u => u.alive && u.team !== 'ally')
 
-    // Update short-lived attack FX beams
+    // Update short-lived attack FX beams (pooled materials — never dispose shared mat)
     for (let i = fxBolts.length - 1; i >= 0; i--) {
       const b = fxBolts[i]
       b.life -= dt
       if (b.life <= 0) {
         b.mesh.removeFromParent()
-        b.mesh.material.dispose()
         fxBolts.splice(i, 1)
       } else {
-        b.mesh.material.opacity = (b.life / b.max) * 0.9
+        const s = max(0.15, b.life / b.max)
+        b.mesh.scale.x = b.mesh.scale.y = s * 1.2
       }
     }
 
     for (const mate of teammates) {
       mate.fireCd = max(0, mate.fireCd - dt)
       mate.specialCd = max(0, mate.specialCd - dt)
+      mate.scanCd = max(0, (mate.scanCd || 0) - dt)
       // Gentle self-regen so AI teammates stay active across all 4 stages
       mate.hp = min(mate.maxHp, mate.hp + dt * 6)
 
-      const tgt = pickBestEnemy(mate, enemies)
-      mate.target = tgt
+      if (!mate.target || !mate.target.alive || mate.scanCd <= 0) {
+        mate.target = pickBestEnemy(mate, enemies)
+        mate.scanCd = 0.22
+      }
+      const tgt = mate.target
 
       if (!tgt) {
         // Patrol independently around the battlefront avenues (not glued to the player)

@@ -26,9 +26,17 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
   const fxBeams = []
 
   const beamGeo = new T.CylinderGeometry(0.065, 0.065, 1, 6).rotateX(Math.PI / 2)
+  const beamMatPool = new Map()
+  function getBeamMat(color) {
+    let m = beamMatPool.get(color)
+    if (!m) {
+      m = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
+      beamMatPool.set(color, m)
+    }
+    return m
+  }
   function spawnBeam(a, b, color, life = 0.16, thick = 1.1) {
-    const mat = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
-    const m = new T.Mesh(beamGeo, mat)
+    const m = new T.Mesh(beamGeo, getBeamMat(color))
     const len = max(0.2, a.distanceTo(b))
     m.position.copy(a).lerp(b, 0.5)
     m.scale.set(thick, thick, len)
@@ -96,7 +104,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     hideIronMan(false)
     for (const p of activeProjs) p.mesh.removeFromParent()
     activeProjs.length = 0
-    for (const b of fxBeams) { b.mesh.removeFromParent(); b.mesh.material.dispose() }
+    for (const b of fxBeams) b.mesh.removeFromParent()
     fxBeams.length = 0
   }
 
@@ -520,9 +528,10 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
       const b = fxBeams[i]
       b.life -= dt
       if (b.life <= 0) {
-        b.mesh.removeFromParent(); b.mesh.material.dispose(); fxBeams.splice(i, 1)
+        b.mesh.removeFromParent(); fxBeams.splice(i, 1)
       } else {
-        b.mesh.material.opacity = (b.life / b.max) * 0.95
+        const s = Math.max(0.15, b.life / b.max)
+        b.mesh.scale.x = b.mesh.scale.y = s * 1.4
       }
     }
   }

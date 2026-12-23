@@ -9,10 +9,11 @@ const V=T.Vector3
 export const destroyer08={
  id:'lost-destroyer',
  title:'Lost Destroyer',
- location:'Naval Dockyard  /  Frozen Research Sea',
- assets:['dockyard'],
+ location:'City Harbor & River Channel  /  Shared City',
+ inCity:true,
+ assets:[],
  introSeconds:3.0,
- origin:[12600,0,9400],
+ origin:[200,0,-40],
  briefing:'Our experimental naval destroyer has vanished behind four Arctic energy-field jammers. Destroy all four jammer generators to clear sensor interference, clear the coastal batteries, and sink the experimental Leviathan Submarine while keeping the destroyer afloat.',
  outro:'The Leviathan Submarine is sunk and the Allied Destroyer is sailing clear of Glacier Strait.',
  objectives:[
@@ -33,12 +34,8 @@ export const destroyer08={
   const P=(x,z)=>[ox+x,oz+z]
   const S={jammers:[],turrets:[],ship:null,sub:null,subOn:false,jamWarnT:0,promptT:0}
   w.s=S
-  w.bounds={x0:ox-300,x1:ox+300,z0:oz-300,z1:oz+280}
-
-  // Real 3D Naval Dockyard grounded 1:1 (offsetY: -12.0 via COMPOUND_OFFSETS -> zero floating!)
-  K2.snowGround(w,720,720,ox,oz)
-  K2.waterPlane(w,260,660,ox,oz,0x103852)
-  buildCompound(w,'dockyard',{scale:1.0})
+  w.bounds={x0:-850,x1:850,z0:-1250,z1:850}
+  // Uses the shared Free-Flight City harbor & river channel (no separate dockyard world).
 
   // Four enemy coastal bases with Energy-Field Jammer Generators
   const basePos=[

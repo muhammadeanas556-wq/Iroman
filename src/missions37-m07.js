@@ -11,10 +11,11 @@ const V=T.Vector3
 export const arctic07={
  id:'arctic-battle',
  title:'Arctic Battle',
- location:'Snow Bunker Ridge  /  Arctic Valley',
- assets:['snow','iceDragon'],
+ location:'Northern Avenue & Hydro District  /  Shared City',
+ inCity:true,
+ assets:['iceDragon'],
  introSeconds:3.0,
- origin:[9400,0,9400],
+ origin:[-260,0,-680],
  briefing:'Hostile forces have deployed a giant experimental siege cannon aimed at the Boreal Nuclear Plant. Knock out ten AA batteries, shatter the three power reactors feeding the giant weapon, destroy the cannon, and confront the armored rival Cobalt Titan.',
  outro:'The giant energy weapon is scrap and Cobalt Titan has retreated into the blizzard. Boreal Nuclear Station is secure.',
  objectives:[
@@ -36,10 +37,8 @@ export const arctic07={
   const P=(x,z)=>[ox+x,oz+z]
   const S={plant:null,aa:[],reactors:[],cannon:null,boss:null,cannonOpen:false,bossOn:false,promptT:0}
   w.s=S
-  w.bounds={x0:ox-280,x1:ox+280,z0:oz-290,z1:oz+260}
-
-  K2.snowGround(w,680,680,ox,oz)
-  buildCompound(w,'snow',{scale:1.0,offsetZ:-35})
+  w.bounds={x0:-850,x1:850,z0:-1250,z1:850}
+  // Uses the shared Free-Flight City northern district (no separate snow world).
   // Real animated 3D Ice Dragon guarding the frozen ridge!
   K2.dragon(w,ox+65,34,oz-70,{kind:'ice',name:'Arctic Ice Dragon',hp:320,center:new V(ox,w.floor,oz-55),radius:95,alt:34})
 

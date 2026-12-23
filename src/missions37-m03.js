@@ -10,10 +10,11 @@ const {hypot,sin,cos}=Math
 export const arsenal03={
  id:'arsenal',
  title:'Stolen Arsenal',
- location:'Desert Outpost  /  Karak Canyon',
- assets:['desert'],
+ location:'East Logistics Corridor  /  Shared City',
+ inCity:true,
+ assets:[],
  introSeconds:3.0,
- origin:[12600,0,6200],
+ origin:[260,0,420],
  briefing:'Seven hidden Redwater weapons depots line Redrock Canyon. Dismantle the outer outposts to uncover the North Stronghold, intercept armored supply convoys before they escape, and keep allied Viper pilots alive in the skies.',
  outro:'All seven Syndicate stockpiles are rubble and the canyon corridor is clear. Viper wing is returning to base intact.',
  objectives:[
@@ -41,14 +42,8 @@ export const arsenal03={
    escaped:0,boss:null,promptT:0
   }
   w.s=S
-  w.bounds={x0:ox-310,x1:ox+310,z0:oz-340,z1:oz+290}
-
-  // Real 3D Desert Outpost compound grounded 1:1 (offsetY: -5.0 via COMPOUND_OFFSETS -> zero floating!)
-  K.ground(w,740,760,ox,oz-20)
-  K.road(w,...P(0,260),...P(0,-300),12)
-  buildCompound(w,'desert',{scale:1.0,offsetZ:-40,hidePattern:/^Rock_/i})
-  K.canyonWall(w,...P(-245,-300),...P(-245,240),{h:44,th:32})
-  K.canyonWall(w,...P(245,-300),...P(245,240),{h:44,th:32})
+  w.bounds={x0:-850,x1:850,z0:-1250,z1:850}
+  // Uses the shared Free-Flight City streets & buildings (no separate desert terrain or compound world).
 
   // Seven weapons caches: 4 outer canyon outposts + 3 north stronghold outposts.
   const cacheSpecs=[

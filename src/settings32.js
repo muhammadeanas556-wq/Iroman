@@ -3,12 +3,12 @@ import {detectDeviceProfile} from './device-tier.js'
 const key='aegis.settings.32'
 const levels=['low','medium','high','ultra']
 const presetValues={
- low:   [65,0,0,0,0,false,false],
- medium:[75,1,0,1,1,false,true],
- high:  [90,2,2,1,2,true,true],
- ultra: [100,3,4,2,2,true,true]
+ low:   [65,0,0,0,0,0,0,0,false,false],
+ medium:[75,1,0,1,1,1,1,1,false,true],
+ high:  [90,2,2,1,2,2,2,2,true,true],
+ ultra: [100,3,4,2,2,2,2,3,true,true]
 }
-const fields=['resolution','shadows','aa','reflections','clouds','occlusion','bloom']
+const fields=['resolution','shadows','aa','reflections','clouds','textures','effects','viewDist','occlusion','bloom']
 function defaults(preset){
  return {preset,...Object.fromEntries(fields.map((n,i)=>[n,presetValues[preset][i]]))}
 }
@@ -28,7 +28,10 @@ const selectOptions={
  shadows:[[3,'Ultra'],[2,'High'],[1,'Low'],[0,'Off']],
  aa:[[4,'4× MSAA'],[2,'2× MSAA'],[0,'Off']],
  reflections:[[2,'Full'],[1,'Reduced'],[0,'Sky only']],
- clouds:[[2,'Full'],[1,'Reduced'],[0,'Off']]
+ clouds:[[2,'Full'],[1,'Reduced'],[0,'Off']],
+ textures:[[2,'High'],[1,'Medium'],[0,'Low']],
+ effects:[[2,'High'],[1,'Medium'],[0,'Low']],
+ viewDist:[[3,'Ultra (4.2 km)'],[2,'Far (2.9 km)'],[1,'Medium (1.8 km)'],[0,'Near (1.1 km)']]
 }
 export function readOptions(){
  const s=fresh()
@@ -70,12 +73,14 @@ export function makeOptions({model,sound,graphics,muted,meter,before,onPreset}){
   </div>
   <section id="s-video" role="tabpanel" aria-labelledby="s-tab-video">
     <div class="s-kicker"><span>Quality preset <small id="s-hw" class="s-hw">${hw.label} · Auto: ${cap(hw.recommendedPreset)}</small></span><span id="s-size"></span></div>
-    <div class="s-presets">${levels.map((p,i)=>'<button data-preset="'+p+'"><i style="--level:'+(i+1)+'"></i>'+cap(p)+'</button>').join('')}<button type="button" id="s-autodetect" title="Apply auto-detected settings for ${hw.label}">Auto</button></div>
+    <div class="s-presets">${levels.map((p,i)=>'<button data-preset="'+p+'"><i style="--level:'+(i+1)+'"></i>'+cap(p)+'</button>').join('')}<button type="button" id="s-autodetect" title="Apply auto-detected settings for ${hw.label}">Auto Detect</button></div>
     <div class="s-pairs">
-     ${select('resolution','Render scale')}${select('shadows','Shadows')}
-     ${select('aa','Anti-aliasing')}${select('reflections','Reflections')}
-     ${select('clouds','Cloud detail')}${check('occlusion','Contact shadows')}
-     ${check('bloom','Bloom')}${check('meter','FPS counter')}
+     ${select('resolution','Resolution scale')}${select('shadows','Shadow quality')}
+     ${select('textures','Texture quality')}${select('effects','Effects quality')}
+     ${select('viewDist','View distance')}${select('aa','Anti-aliasing')}
+     ${select('reflections','Reflections')}${select('clouds','Cloud detail')}
+     ${check('occlusion','Contact shadows')}${check('bloom','Bloom')}
+     ${check('meter','FPS display')}
     </div>
     ${check('adaptive','Adaptive resolution','Lower render scale during sustained frame drops.')}
   </section>

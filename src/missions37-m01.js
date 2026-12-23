@@ -14,10 +14,11 @@ const {hypot,sin,cos,min,max,random}=Math
 export const escape01={
  id:'escape',
  title:'Escape',
- location:'Redwater Militia prison camp  /  Karak Basin',
- assets:['prison'],
+ location:'South-West Industrial Courtyard  /  Shared City',
+ inCity:true,
+ assets:[],
  introSeconds:3.2,
- origin:[6200,0,6200],
+ origin:[-240,0,500],
  briefing:'The Redwater Militia kept you in a workshop to build them weapons. You built a way out instead. Break the door, take the camp apart and drive out whatever armor they send after you.',
  outro:'You are clear of the camp. The militia lost its armory, its carriers and its armor in one night.',
  objectives:[
@@ -40,17 +41,11 @@ export const escape01={
   const S={step:0,stepT:0,last:new V(),gateOpen:false,warn:-1,bossOn:false,escapeOn:false,reinforced:0,
    tip:{melee:false,barrel:false},apcWake:0,ring:null,spawnZ:47}
   w.s=S
-  w.bounds={x0:ox-96,x1:ox+96,z0:oz-150,z1:oz+84}
-  K.ground(w,420,330,ox,oz-35)
-  K.road(w,...P(0,38),...P(0,-60),9);K.road(w,...P(0,-60),...P(0,-140),9)
-  K.rocks(w,60,{x0:ox-170,x1:ox+170,z0:oz-190,z1:oz+100})
-  const prison=buildPrison(w,true)
-  S.prison=!!prison
-  if(!prison){
-   // Fallback walls when the model is unavailable (tests, failed load).
-   const wl=(x0,z0,x1,z1)=>K.wall(w,...P(x0,z0),...P(x1,z1),{h:6})
-   wl(-68,-60,-14,-60);wl(14,-60,68,-60);wl(-68,-60,-68,60);wl(68,-60,68,60);wl(-68,60,68,60)
-  }
+  w.bounds={x0:-850,x1:850,z0:-1250,z1:850}
+  S.prison=false
+  // Courtyard barricade walls inside the shared city industrial sector.
+  const wl=(x0,z0,x1,z1)=>K.wall(w,...P(x0,z0),...P(x1,z1),{h:6})
+  wl(-68,-60,-14,-60);wl(14,-60,68,-60);wl(-68,-60,-68,60);wl(68,-60,68,60);wl(-68,60,68,60)
   // The main gate sits in the gap of the north wall. It stays shut until the tank arrives.
   S.gate=K.door(w,...P(0,-60),{width:28,h:6.5,name:'Main gate',hp:500})
   S.gate.invuln=true

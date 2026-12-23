@@ -238,16 +238,61 @@ export async function makeView(canvas,video) {
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(pixelBudget/(w*h)))*ratio*renderScale)
     renderer.setSize(w,h,false)
   }
+  function applyTextureQuality(level){
+    const maxAniso=renderer.capabilities.getMaxAnisotropy?.()||8
+    const targetAniso=Math.min(maxAniso,[1,4,8][level??1]??4)
+    if(scene.userData._lastAniso===targetAniso)return
+    scene.userData._lastAniso=targetAniso
+    const seen=new Set()
+    scene.traverse(obj=>{
+      const mats=obj.material?(Array.isArray(obj.material)?obj.material:[obj.material]):null
+      if(!mats)return
+      for(const m of mats){
+        for(const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap','aoMap']){
+          const t=m?.[k]
+          if(t&&!seen.has(t)){
+            seen.add(t)
+            if(t.anisotropy!==targetAniso){t.anisotropy=targetAniso;t.needsUpdate=true}
+          }
+        }
+      }
+    })
+  }
+  const MICRO_DETAIL_RE=/\b(?:Condenser|Mechanical|Balcony|Escape|Awning|Planter|Hydrant|Bench|Trash|Bollard|Vent|Pipe|Antenna)\b/i
+  function applyDetailLod(level){
+    // level 0 (Low): hide tiny decorative rooftop/facade micro-greebles to cut ~250K+ triangles on integrated GPUs
+    // while keeping 100% of buildings, streets, landmarks, and destructible blocks intact.
+    if(scene.userData._lastDetailLod===level)return
+    scene.userData._lastDetailLod=level
+    const hideMicro=level===0
+    scene.traverse(obj=>{
+      if(!obj.isMesh)return
+      const nm=obj.name||obj.parent?.name||''
+      if(MICRO_DETAIL_RE.test(nm)){
+        if(obj.userData._origVis===undefined)obj.userData._origVis=obj.visible
+        obj.visible=hideMicro?false:obj.userData._origVis
+      }
+    })
+  }
   function configure(v){
     const budget=getPresetBudget(v.preset)
+    const fxScale=[0.42,0.75,1.0][v.effects??2]??1.0
+    const distScale=[0.52,0.78,1.0,1.25][v.viewDist??2]??1.0
+    const farDist=[1100,1850,2900,4200][v.viewDist??2]??4200
+    if(camera.far!==farDist){camera.far=farDist;camera.updateProjectionMatrix()}
     scene.userData.renderBudget=budget
-    scene.userData.trafficMaxDist=Math.min(hw.trafficMaxDist,budget.trafficMaxDist)
+    scene.userData.effectsQuality=v.effects??2
+    scene.userData.textureQuality=v.textures??1
+    scene.userData.viewDistance=farDist
+    scene.userData.trafficMaxDist=Math.round(Math.min(hw.trafficMaxDist*1.25,budget.trafficMaxDist*distScale))
     scene.userData.trafficLod0=budget.trafficLod0
     scene.userData.trafficLod1=budget.trafficLod1
-    scene.userData.crowdRadius=Math.min(hw.crowdRadius,budget.crowdRadius)
-    scene.userData.debrisCap=Math.min(hw.debrisActiveCap,budget.debrisCap)
-    scene.userData.reflectionFar=Math.min(hw.reflectionFar,budget.reflectionFar)
-    scene.userData.stormbreakerLod=Math.max(hw.stormbreakerLodBias>1?1:0,budget.stormbreakerLod)
+    scene.userData.crowdRadius=Math.round(Math.min(hw.crowdRadius*1.2,budget.crowdRadius*distScale))
+    scene.userData.debrisCap=Math.max(180,Math.round(Math.min(hw.debrisActiveCap,budget.debrisCap)*fxScale))
+    scene.userData.reflectionFar=Math.round(Math.min(hw.reflectionFar*1.2,budget.reflectionFar*distScale))
+    scene.userData.stormbreakerLod=Math.max(hw.stormbreakerLodBias>1?1:0,budget.stormbreakerLod,v.effects===0?2:0)
+    applyTextureQuality(v.textures)
+    applyDetailLod(v.effects??2)
     const maxShadow=hw.tier==='low'?2048:3072
     const size=Math.min(maxShadow,[0,1024,2048,3072][v.shadows])
     const softType=v.shadows>=2&&hw.tier!=='low'?T.PCFSoftShadowMap:T.PCFShadowMap

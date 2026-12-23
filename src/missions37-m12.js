@@ -10,10 +10,11 @@ const V=T.Vector3
 export const tether12={
  id:'space-tether',
  title:'Secret Lab Tether',
- location:'Secret Lab Compound  /  Orbital Spire',
- assets:['lab'],
+ location:'Midtown Skyscraper District  /  Shared City',
+ inCity:true,
+ assets:[],
  introSeconds:3.0,
- origin:[9400,0,12600],
+ origin:[340,0,-420],
  briefing:'A massive orbital tether is harvesting solar power to arm the final citadel. Dismantle it layer by layer: destroy the 4 energy collectors, demolish the 4 control centers, then ascend the tether spire to sever all 5 main couplings before the countdown runs out!',
  outro:'The orbital tether has collapsed into the canyon. Victor Von Doom\'s energy supply is cut — prepare for the final showdown!',
  objectives:[
@@ -36,12 +37,8 @@ export const tether12={
    spireTimerOn:false,promptT:0
   }
   w.s=S
-  w.bounds={x0:ox-280,x1:ox+280,z0:oz-280,z1:oz+280}
-
-  K.ground(w,640,640,ox,oz)
-  buildCompound(w,'lab',{scale:1.0})
-  K.canyonWall(w,...P(-240,-240),...P(-240,240),{h:46,th:28})
-  K.canyonWall(w,...P(240,-240),...P(240,240),{h:46,th:28})
+  w.bounds={x0:-850,x1:850,z0:-1250,z1:850}
+  // Uses the shared Free-Flight City midtown district (no separate lab/canyon world).
 
   // Towering Orbital Tether Spire at center (0, 0) reaching 165m high!
   const spireG=new T.Group();w.root.add(spireG)
