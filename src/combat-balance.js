@@ -4,20 +4,17 @@ const V = T.Vector3
 const tmpCenter = new V()
 const tmpDelta = new V()
 
-// Central, configurable damage & combat balancing configuration for Iron Man's Stormbreaker.
-// Percentages are fractions of target maximum health (1.0 = 100% max HP):
-//  - TAB Throw:
-//      Normal enemies : 22.5% (20–25% damage -> 75–80% remaining health)
-//      Powerful bosses: 12.5% (10–15% damage -> 85–90% remaining health; 10.5% through temporary boss shields)
-//  - CAPS LOCK Heavy Lightning Strike:
-//      Normal enemies : 25.0% (20–25%+ damage -> 75% remaining health)
-//      Powerful bosses: 14.0% (10–15% damage -> 86% remaining health; 11.5% through temporary boss shields)
+// Central, configurable damage & combat balancing configuration for Iron Man's Stormbreaker & Caps Lock.
+// Exact flat HP damage per valid hit (single-hit-per-attackId via hitSet deduplication):
+//  - TAB Attack (Stormbreaker Throw): 15 HP exact damage
+//  - CAPS LOCK Attack (Heavy Lightning / Forward Charge): 25 HP exact damage
 export const COMBAT_CONFIG = {
   stormbreaker: {
     throw: {
-      normalDamagePct: 0.225,
-      bossDamagePct: 0.125,
-      shieldedBossPct: 0.105,
+      flatDamage: 15,
+      normalDamagePct: 0.15,
+      bossDamagePct: 0.15,
+      shieldedBossPct: 0.15,
       hitRadius: 5.2,
       sweptRadius: 0.65,
       maxPierce: 2,
@@ -30,9 +27,10 @@ export const COMBAT_CONFIG = {
       cooldown: 0.42
     },
     heavyLightning: {
+      flatDamage: 25,
       normalDamagePct: 0.25,
-      bossDamagePct: 0.14,
-      shieldedBossPct: 0.115,
+      bossDamagePct: 0.25,
+      shieldedBossPct: 0.25,
       range: 240,
       chargeSpeed: 92,
       stopDistance: 3.2,
@@ -49,9 +47,10 @@ export const COMBAT_CONFIG = {
     }
   },
   ironmanCharge: {
+    flatDamage: 25,
     normalDamagePct: 0.25,
-    bossDamagePct: 0.14,
-    shieldedBossPct: 0.115,
+    bossDamagePct: 0.25,
+    shieldedBossPct: 0.25,
     lockRange: 185,
     chargeSpeed: 88,
     maxChargeSeconds: 2.4,
@@ -108,16 +107,15 @@ export function isBossTarget(target, system = 'missions') {
 }
 
 export function computeStormbreakerDamage(maxHp, attackKind = 'throw', isBoss = false, hasTempShield = false) {
-  const profile = attackKind === 'heavy_lightning'
+  const isHeavy = attackKind === 'heavy_lightning' || attackKind === 'charge'
+  const profile = isHeavy
     ? COMBAT_CONFIG.stormbreaker.heavyLightning
     : COMBAT_CONFIG.stormbreaker.throw
-  const pct = isBoss
-    ? (hasTempShield ? profile.shieldedBossPct : profile.bossDamagePct)
-    : profile.normalDamagePct
+  const amount = profile.flatDamage ?? (isHeavy ? 25 : 15)
   const safeMax = Math.max(1, Number(maxHp) || 100)
   return {
-    pct,
-    amount: safeMax * pct
+    pct: amount / safeMax,
+    amount
   }
 }
 

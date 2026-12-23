@@ -2,29 +2,29 @@ import * as T from 'three'
 import * as K from './missions37-kit.js'
 import * as K2 from './missions37-kit2.js'
 import * as Monsters from './missions37-monsters.js'
+import { createBattlefieldDestruction } from './age-of-ultron/destruction.js'
 const V=T.Vector3
 
-// FINAL MISSION / VICTOR VON DOOM — INSIDE THE REAL FREE-FLIGHT CITY!
-// Zero boxy robots or drones! Every single enemy is a real animated 3D model or heavy armor:
-// - Victor Von Doom (doom.glb, exact 100 HP, all iconic powers)
-// - Real animated Fire Dragon (fire-dragon.glb) & Ice Dragon (ice-dragon.glb) soaring among skyscrapers
-// - All 5 real animated Monsters (Demon, Lava Brute, Cyclops, Gargoyle, Deep Lurker) roaming the city avenues
-// - 2 Heavy Warlord Tanks patrolling the boulevard!
+// MISSION 12 / DOOMSDAY — VICTOR VON DOOM IN THE DESTRUCTIBLE METROPOLIS!
+// Full-scale war: Victor Von Doom (100 HP Boss), Fire & Ice Dragons (100 HP Bosses),
+// Oversized 100 HP Boss Monsters (Infernal Titan & Gilded Doomreaver), Small/Medium/Large
+// new monsters across multiple city zones, real 3D Heavy/Scout/Rocket Tanks, Fighter Jets,
+// and heavy street destruction (craters, fire, smoke, rubble).
 export const doom13={
  id:'showdown',
  title:'Victor Von Doom',
- location:'Free-Flight Metropolis  /  Final Showdown',
+ location:'Free-Flight Metropolis  /  Doomsday Showdown',
  inCity:true,
- assets:['doom','fireDragon','iceDragon'],
+ assets:['doom','fireDragon','iceDragon','hellforged','doomreaver','ignaroth','rhaum','flameBull','nyxarion','heavyTank','scoutTank','rocketTruck','stealthJet','vtolJet'],
  introSeconds:3.0,
  origin:[0,0,0],
- briefing:'Victor Von Doom has invaded the metropolis with Fire & Ice Dragons, roaming monsters, and armored tanks. Battle through the city skyline, slay both dragons, and defeat Victor Von Doom (100 HP)!',
+ briefing:'DOOMSDAY: Victor Von Doom (100 HP) has unleashed an army of monsters, oversized Titans, heavy tanks, fighter jets, and Fire & Ice Dragons across the burning metropolis. Crush the invasion and defeat Doom!',
  outro:'Victor Von Doom has fallen and the city is saved. Campaign complete — you are MR NOBODY.',
  objectives:[
-  {id:'invaders',kind:'main',text:'Defeat city monsters & heavy armor',max:10},
-  {id:'dragons',kind:'main',text:'Slay Fire & Ice Dragons',max:2},
-  {id:'doom',kind:'main',text:'Defeat Victor Von Doom (100 HP)'},
-  {id:'summons',kind:'side',text:'Defeat Doom\'s monster reinforcements',max:4,hidden:true}
+  {id:'invaders',kind:'main',text:'Defeat Doom\'s monster army & heavy armor',max:16},
+  {id:'dragons',kind:'main',text:'Slay Fire & Ice Dragons (100 HP Bosses)',max:2},
+  {id:'doom',kind:'main',text:'Defeat Victor Von Doom (100 HP Boss)'},
+  {id:'summons',kind:'side',text:'Defeat Doom\'s Titan reinforcements',max:4,hidden:true}
  ],
  statRows:w=>[
   ['Boss defeated','Victor Von Doom (100 HP)'],
@@ -36,44 +36,71 @@ export const doom13={
   if(b.shieldOn)return 'MYSTIC SHIELD ACTIVE'
   if(b.act==='shock_nova')return 'ARC LIGHTNING NOVA  /  Boost clear!'
   if(b.stunT>0)return 'DOOM EXPOSED  /  Strike now!'
-  return `Phase ${b.phase}  /  City Showdown`
+  return `Phase ${b.phase}  /  Doomsday Showdown`
  },
 
  build(w){
   const center=new V(0,0,245)
-  const S={doom:null,dragons:[],invaders:[],summons:[]}
+  const zones=[
+   {name:'Doom Plaza',x:0,z:255},
+   {name:'West Crater Sector',x:-95,z:205},
+   {name:'East War Boulevard',x:95,z:215},
+   {name:'North Siege Approach',x:0,z:145}
+  ]
+  const S={doom:null,dragons:[],invaders:[],summons:[],destruction:null,age:0}
   w.s=S
   w.bounds={x0:-850,x1:850,z0:-1250,z1:850}
 
-  // 1. BOTH Real Animated 3D Dragons soaring between the real Free-Flight City skyscrapers!
-  S.dragons=[
-   K2.dragon(w,75,44,210,{kind:'fire',name:'Doomfire Dragon',hp:260,center,radius:115,alt:40,phase:0}),
-   K2.dragon(w,-75,54,280,{kind:'ice',name:'Frostfire Ice Dragon',hp:260,center,radius:130,alt:50,phase:Math.PI})
-  ]
+  // Heavy visible Doomsday destruction across all 4 downtown war zones!
+  S.destruction=createBattlefieldDestruction(w,{
+   cityGround:w.hooks.cityGround,
+   breakAt:w.hooks.breakAt,
+   debris:w.hooks.debris
+  })
+  S.destruction.seedInitialStreetDamage(zones)
+  w.destruction=S.destruction
 
-  // 2. Eight Real Animated 3D Monsters + 2 Armored Carriers roaming the wide downtown boulevard (ZERO robots!)
-  const M=(kind,x,z,route)=>Monsters.monster(w,kind,x,z,{route})||K.soldier(w,x,z,{route,role:kind==='cyclops'||kind==='brute'?'heavy':'rifle'})
+  // 1. Fire & Ice Dragons (100 HP Bosses) + Stealth Fighter Jet & Allied VTOL support!
+  S.dragons=[
+   K2.dragon(w,75,46,210,{kind:'fire',name:'Doomfire Dragon',hp:100,center,radius:115,alt:44,phase:0}),
+   K2.dragon(w,-75,56,280,{kind:'ice',name:'Frostfire Ice Dragon',hp:100,center,radius:130,alt:54,phase:Math.PI})
+  ]
+  K.allyJet(w,-130,62,230,{name:'Viper-1 VTOL',center,radius:145,alt:60,phase:0,hp:220})
+
+  // 2. Diverse Monster Army across all 4 tiers + Real 3D Heavy Tank, Scout Tank, Rocket Truck & Stealth Jet!
+  const M=(kind,x,z,route)=>Monsters.monster(w,kind,x,z,{route})||K.soldier(w,x,z,{route,role:'heavy'})
   S.invaders.push(
-   M('demon',-8,285,[[-8,285],[-8,200]]),
-   M('brute',8,275,[[8,275],[8,195]]),
-   M('cyclops',0,255,[[0,255],[0,175]]),
-   M('gargoyle',-10,235,[[-10,235],[10,235]]),
-   M('lurker',10,215,[[10,215],[-10,215]]),
-   M('demon',0,190,[[0,190],[0,275]]),
-   M('gargoyle',-12,260,[[-12,260],[-12,185]]),
-   M('brute',12,240,[[12,240],[12,175]]),
-   K.apc(w,-12,225,{route:[[-12,225],[-12,295],[12,295],[12,225]]}),
-   K.apc(w,12,200,{route:[[12,200],[12,275],[-12,275],[-12,200]]})
+   // Small (25-30 HP)
+   M('nyxarion',-14,285,[[-14,285],[-14,205]]),
+   M('gargoyle',14,275,[[14,275],[14,195]]),
+   M('lurker',-85,215,[[-85,215],[-55,215]]),
+   // Medium (40-50 HP)
+   M('flameBull',10,255,[[10,255],[10,185]]),
+   M('demon',-10,235,[[-10,235],[10,235]]),
+   M('flameBull',85,220,[[85,220],[50,220]]),
+   // Large (60-80 HP)
+   M('ignaroth',-78,195,[[-78,195],[-40,225]]),
+   M('rhaum',78,200,[[78,200],[40,225]]),
+   M('brute',0,180,[[0,180],[0,255]]),
+   M('cyclops',-16,160,[[-16,160],[16,160]]),
+   // Oversized 100 HP Boss Monsters!
+   Monsters.bossMonster(w,'hellforged',-65,235,{name:'Hellforged Infernal Titan',hp:100}),
+   Monsters.bossMonster(w,'doomreaver',65,235,{name:'Velkaroth Doomreaver',hp:100}),
+   // Real 3D Tanks & Enemy Stealth Fighter Jet!
+   K.tank(w,0,210,0,{name:'Doomsday Heavy Battle Tank',hp:100,boss:false}),
+   K.apc(w,-22,230,{route:[[-22,230],[-22,295],[22,295],[22,230]],variant:'scout'}),
+   K.apc(w,22,200,{route:[[22,200],[22,275],[-22,275],[-22,200]],variant:'rocket'}),
+   K2.enemyJet(w,120,58,245,{name:'Doom Stealth Fighter',hp:80,center,radius:140,alt:56,phase:1.4})
   )
 
-  // 3. FINAL BOSS: VICTOR VON DOOM (exact 100 HP, doom.glb, hovering down the main city avenue!)
+  // 3. FINAL BOSS: VICTOR VON DOOM (exact 100 HP, doom.glb)
   const doom=K2.victorVonDoom(w,0,265,{
    center,roam:180,hp:100,
    onSummon:(phase)=>{
     w.reveal('summons')
-    const kinds=phase===3?['cyclops','brute']:['demon','gargoyle']
+    const kinds=phase===3?['ignaroth','rhaum']:['flameBull','nyxarion']
     for(let i=0;i<2;i++){
-     const sx=i?-12:12,sz=255+i*12
+     const sx=i?-14:14,sz=255+i*12
      const unit=Monsters.monster(w,kinds[i],sx,sz)||K.soldier(w,sx,sz)
      S.summons.push(unit)
     }
@@ -82,16 +109,18 @@ export const doom13={
   doom.hint=world=>doom13.bossHint(world,doom)
   S.doom=doom;w.boss=doom
 
-  w.phase='City Showdown'
-  return {pos:new V(0,0,320),yaw:0}
+  w.phase='Doomsday Showdown'
+  return {pos:new V(0,0,322),yaw:0}
  },
 
  onStart(w){
-  w.say('VICTOR VON DOOM: "This city belongs to Doom!"',3.0)
+  w.say('VICTOR VON DOOM: "Kneel before Doom and my Titans!"',3.2)
  },
 
  update(w,dt){
   const S=w.s
+  S.age+=dt
+  S.destruction?.update(dt,S.age)
 
   w.progress('invaders',S.invaders.filter(u=>!u.alive).length)
   w.progress('dragons',S.dragons.filter(d=>!d.alive).length)
@@ -102,7 +131,7 @@ export const doom13={
    w.say('VICTOR VON DOOM DEFEATED!',3.2)
   }
 
-  if(S.doom.alive)w.mark(S.doom.pos.clone().add(new V(0,4.2,0)),'DOOM','main')
+  if(S.doom.alive)w.mark(S.doom.pos.clone().add(new V(0,4.2,0)),'DOOM (100 HP)','main')
   for(const d of S.dragons.filter(u=>u.alive).slice(0,2))w.mark(d.pos.clone().add(new V(0,4,0)),'DRAGON','main')
  },
 

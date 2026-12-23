@@ -35,20 +35,22 @@ function tintUltronChrome(unit, accentHex = 0xff2838) {
 
 function spawnUltronUnit(w, cls, x, z, route) {
   const specs = {
-    standard: { monster: 'demon', hp: 110, scale: 1.0, color: 0xff3040, name: 'Ultron Sentry' },
-    fast:     { monster: 'gargoyle', hp: 85, scale: 0.92, color: 0xff6230, name: 'Ultron Striker' },
-    heavy:    { monster: 'brute', hp: 190, scale: 1.18, color: 0xff1e38, name: 'Ultron Heavy' },
-    large:    { monster: 'cyclops', hp: 270, scale: 1.32, color: 0xff2255, name: 'Ultron Juggernaut' },
-    prime:    { monster: 'lurker', hp: 380, scale: 1.45, color: 0xff1128, name: 'Ultron Prime Drone', boss: true }
+    standard: { monster: 'nyxarion', hp: 30, scale: 1.0, color: 0xff3040, name: 'Ultron Sentry' },
+    fast:     { monster: 'aetherion', hp: 30, scale: 0.96, color: 0xff6230, name: 'Ultron Striker' },
+    heavy:    { monster: 'umbraxon', hp: 50, scale: 1.08, color: 0xff1e38, name: 'Ultron Heavy' },
+    large:    { monster: 'ironvex', hp: 75, scale: 1.12, color: 0xff2255, name: 'Ultron Juggernaut' },
+    prime:    { monster: 'doomreaver', hp: 100, scale: 1.0, color: 0xff1128, name: 'Ultron Prime Overlord', boss: true }
   }
   const sp = specs[cls] || specs.standard
-  const u = Monsters.monster(w, sp.monster, x, z, { route }) || K.soldier(w, x, z, { route, role: cls === 'heavy' ? 'heavy' : 'rifle' })
+  const u = Monsters.monster(w, sp.monster, x, z, { route, hp: sp.hp, name: sp.name, boss: !!sp.boss })
+    || Monsters.monster(w, 'demon', x, z, { route, hp: sp.hp, name: sp.name })
+    || K.soldier(w, x, z, { route, role: cls === 'heavy' ? 'heavy' : 'rifle' })
   u.hp = sp.hp
   u.maxHp = sp.hp
   u.name = sp.name
   u.ultronClass = cls
   if (sp.boss) u.boss = true
-  if (u.group) u.group.scale.multiplyScalar(sp.scale)
+  if (u.group && sp.scale !== 1.0) u.group.scale.multiplyScalar(sp.scale)
   tintUltronChrome(u, sp.color)
   return u
 }
@@ -93,8 +95,8 @@ function spawnLeviathan(w, center) {
     alive: true,
     boss: true,
     name: 'CHITAURI LEVIATHAN',
-    hp: 420,
-    maxHp: 420,
+    hp: 100,
+    maxHp: 100,
     radius: 9.5,
     height: 8.5,
     shape: 'cyl',
@@ -181,12 +183,12 @@ function spawnLokiBoss(w, x, z, center) {
     alive: true,
     boss: true,
     name: 'LOKI — GOD OF MISCHIEF',
-    hp: 360,
-    maxHp: 360,
-    radius: 1.6,
-    height: 2.9,
+    hp: 100,
+    maxHp: 100,
+    radius: 1.75,
+    height: 3.4,
     shape: 'cyl',
-    pos: new V(x, w.floor, z),
+    pos: new V(x, w.groundAt ? w.groundAt(x, z) : w.floor, z),
     yaw: 0,
     phase: 1,
     teleportT: 5.5,
@@ -277,8 +279,10 @@ function spawnLokiBoss(w, x, z, center) {
     const spd = dist > 32 ? 13 : dist < 12 ? -8 : 9
     u.pos.x += sin(dist > 32 ? u.yaw : strafeAng) * spd * dt
     u.pos.z += cos(dist > 32 ? u.yaw : strafeAng) * spd * dt
-    const targetY = w.floor + (u.phase >= 2 ? 4.5 + sin(u.age * 2.2) * 1.6 : 0.2)
-    u.pos.y += (targetY - u.pos.y) * min(1, dt * 3.5)
+    const gy = w.groundAt ? w.groundAt(u.pos.x, u.pos.z) : w.floor
+    const targetY = gy + (u.phase >= 2 ? 4.5 + sin(u.age * 2.2) * 1.6 : 0.15)
+    u.pos.y += (targetY - u.pos.y) * min(1, dt * 4.5)
+    if (u.phase === 1 && u.pos.y < gy) u.pos.y = gy
     g.position.copy(u.pos)
     g.rotation.y = u.yaw
 
@@ -328,7 +332,7 @@ export const ageOfUltron13 = {
   inCity: true,
   alwaysOpen: true,
   needsHeroSelect: true,
-  assets: ['fireDragon'],
+  assets: ['fireDragon', 'forestGolem', 'doomreaver', 'voidNemesis', 'aetherion', 'protector', 'ironvex', 'umbraxon', 'auric', 'nyxarion', 'scoutTank', 'rocketTruck', 'vtolJet', 'stealthJet'],
   introSeconds: 3.0,
   origin: [0, 0, 0],
   briefing: 'Loki has opened the sky portal over Manhattan while Ultron\'s robotic army storms the streets. Choose your Avenger, fight alongside the AI Avengers team, destroy the Flying Leviathan, and defeat Loki!',
@@ -409,8 +413,8 @@ export const ageOfUltron13 = {
     S.loki.pos.y = w.floor + 11.5
     S.loki.group.position.copy(S.loki.pos)
 
-    // Stage 1: Large multi-zone Chitauri Alien Invasion across all 4 city sectors + elevated rooftop attackers!
-    const alienKinds = ['demon', 'gargoyle', 'lurker', 'cyclops', 'brute']
+    // Stage 1: Large multi-zone Alien & Monster Invasion across all 4 city sectors + Oversized 100 HP Boss + Tanks & Fighter Jets!
+    const alienKinds = ['protector', 'aetherion', 'voidNemesis', 'auric', 'umbraxon', 'ironvex', 'demon', 'gargoyle']
     for (let i = 0; i < stage1Target; i++) {
       const zObj = zones[i % zones.length]
       const ang = (i * 2.39996) % (PI * 2)
@@ -418,18 +422,15 @@ export const ageOfUltron13 = {
       const x = zObj.x + cos(ang) * rad
       const z = zObj.z + sin(ang) * rad
       const kind = alienKinds[i % alienKinds.length]
-      const elevated = (i % 4 === 3) // Every 4th alien is an elevated aerial/rooftop sniper!
-      const u = Monsters.monster(w, kind, x, z, { route: [[x, z], [zObj.x, zObj.z + 18]] })
-        || K.soldier(w, x, z, { route: [[x, z], [zObj.x, zObj.z + 18]], role: kind === 'brute' ? 'heavy' : 'rifle' })
-      u.hp = kind === 'brute' ? 135 : 95
-      u.maxHp = u.hp
-      u.name = elevated ? 'Chitauri Sky Raider' : 'Chitauri Invader'
-      if (elevated) {
-        u.pos.y = w.floor + 14 + (i % 3) * 3
-        if (u.group) u.group.position.copy(u.pos)
-      }
+      const u = (i === 0 ? Monsters.bossMonster(w, 'forestGolem', zObj.x + 18, zObj.z - 14, { name: 'Forest Guardian Golem', hp: 100 }) : null)
+        || Monsters.monster(w, kind, x, z, { route: [[x, z], [zObj.x, zObj.z + 18]] })
+        || K.soldier(w, x, z, { route: [[x, z], [zObj.x, zObj.z + 18]], role: 'heavy' })
       S.chitauri.push(u)
     }
+    // Armored vehicles & aerial fighter jet support over Manhattan!
+    K.apc(w, -82, 215, { route: [[-82, 215], [-25, 235], [-82, 260]], variant: 'scout' })
+    K.apc(w, 82, 215, { route: [[82, 215], [25, 235], [82, 260]], variant: 'rocket' })
+    K.allyJet(w, -135, 62, 220, { name: 'Avengers VTOL-1', center: new V(0, 0, 225), radius: 150, alt: 62, phase: 0, hp: 240 })
 
     w.phase = 'STAGE 1 · MANHATTAN UNDER SIEGE'
     return { pos: new V(0, 0, 316), yaw: 0 }

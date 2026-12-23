@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {texture,triplanar,rimLight} from './missions37-tex.js'
+import {plain,hasModel} from './missions37-assets.js'
 // Reusable building blocks for mission worlds. Everything is generated from
 // primitives, so missions add no asset files. Units are plain objects that the
 // mission world (missions37.js) updates, damages and ray-tests.
@@ -51,7 +52,26 @@ function base(w,type,o){
  w.root.add(g);w.units.push(u)
  return u
 }
-function place(u,x,z,yaw=0){u.pos.set(x,u.w.floor,z);u.yaw=yaw;u.group.position.copy(u.pos);u.group.rotation.y=yaw}
+function place(u,x,z,yaw=0){
+ const gy=u.w.groundAt?u.w.groundAt(x,z):u.w.floor
+ u.pos.set(x,gy,z);u.vy=0;u.vx=0;u.vz=0;u.grounded=true;u.yaw=yaw;u.group.position.copy(u.pos);u.group.rotation.y=yaw
+}
+function attachVehicleGlb(parent,key,targetLen,yOffset=0,rotY=0){
+ if(!hasModel(key))return null
+ const sc=plain(key);if(!sc)return null
+ const box=new T.Box3().setFromObject(sc)
+ const sz=box.getSize(new T.Vector3())
+ const maxXZ=Math.max(sz.x,sz.z,0.01)
+ const s=targetLen/maxXZ
+ sc.scale.setScalar(s)
+ const box2=new T.Box3().setFromObject(sc)
+ sc.position.set(-(box2.min.x+box2.max.x)*0.5,-box2.min.y+yOffset,-(box2.min.z+box2.max.z)*0.5)
+ const wrap=new T.Group()
+ wrap.rotation.y=rotY
+ wrap.add(sc)
+ parent.add(wrap)
+ return wrap
+}
 const aimFlat=(from,to)=>atan2(to.x-from.x,to.z-from.z)
 const fwd=(yaw,out=new V())=>out.set(sin(yaw),0,cos(yaw))
 
@@ -362,7 +382,7 @@ function soldierAI(u,w,dt){
  u.stuck=speed&&u.lastMove!==undefined&&u.lastMove<.0008?u.stuck+dt:0
  u.lastMove=hypot(u.pos.x-(u.px??u.pos.x),u.pos.z-(u.pz??u.pos.z));u.px=u.pos.x;u.pz=u.pos.z
  if(u.stuck>.7){u.strafe=-u.strafe;u.strafeT=1.2;u.stuck=0;if(u.route)u.leg++}
- u.pos.y=w.floor
+ w.applyGroundPhysics?.(u,dt)
  u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
  // Pose: walk cycle plus raised rifle.
  const sw=speed?sin(u.walk)*.7:0
@@ -503,29 +523,33 @@ function dressTank(u,hull,tur){
  growths(tur,[[1.1,.6,.9,.6,.4,.7],[-1.2,.55,-.6,.7,.4,.8]])
  for(const s of [-1,1])orb(tur,eyeMat(),.16,s*.7,.6,1.82)
 }
-// ---- Armoured personnel carrier -------------------------------------------------------
+// ---- Armoured vehicle (Scout Tank / Rocket Launcher Truck GLB) -----------------------
 export function apc(w,x,z,o={}){
- const u=base(w,'apc',{w,hp:300,radius:3,height:2.8,blocks:true,blastMul:.8,name:'Armored carrier',
-  route:o.route||null,leg:0,speed:0,state:o.route?'patrol':'park',alert:false,burst:0,fireT:0,rest:2,turret:0,wheels:[]})
+ const isRocket=o.variant==='rocket'
+ const hp=o.hp??(isRocket?75:80)
+ const u=base(w,'apc',{w,hp,radius:3.2,height:3.0,blocks:true,blastMul:.85,name:o.name||(isRocket?'Rocket Launcher Truck':'Light Scout Tank'),
+  route:o.route||null,leg:0,speed:0,state:o.route?'patrol':'park',alert:false,burst:0,fireT:0,rest:2,turret:0,wheels:[],isRocket})
  place(u,x,z,o.yaw||0)
  const body=new T.Group();u.group.add(body);u.body=body
- B(palette.olive(),2.8,1.2,6.2,0,1.05,0,body);B(palette.olive(),2.5,.7,3.4,0,1.9,-.7,body)
- B(palette.dark(),2.9,.5,6.4,0,.4,0,body);B(palette.glass(),2.0,.3,.1,0,1.95,1.0,body)
- for(const s of [-1,1])for(const z0 of [-2.2,-.7,.8,2.3]){
-  const wh=C(palette.dark(),.58,.4,s*1.5,.58,z0,body);wh.rotation.z=PI/2;u.wheels.push(wh)
+ const tur=new T.Group();tur.position.set(0,2.5,0);body.add(tur);u.tur=tur
+ const glbKey=isRocket?'rocketTruck':'scoutTank'
+ const glb=attachVehicleGlb(body,glbKey,isRocket?8.0:6.2,0,0)
+ if(!glb){
+  B(palette.olive(),2.8,1.2,6.2,0,1.05,0,body);B(palette.olive(),2.5,.7,3.4,0,1.9,-.7,body)
+  B(palette.dark(),2.9,.5,6.4,0,.4,0,body);B(palette.glass(),2.0,.3,.1,0,1.95,1.0,body)
+  for(const s of [-1,1])for(const z0 of [-2.2,-.7,.8,2.3]){
+   const wh=C(palette.dark(),.58,.4,s*1.5,.58,z0,body);wh.rotation.z=PI/2;u.wheels.push(wh)
+  }
+  B(palette.olive(),1.3,.55,1.4,0,.15,0,tur);C(palette.dark(),.09,1.6,0,.2,1.0,tur).rotation.x=PI/2
  }
- const tur=new T.Group();tur.position.set(0,2.4,-.6);body.add(tur);u.tur=tur
- B(palette.olive(),1.3,.55,1.4,0,.15,0,tur);C(palette.dark(),.09,1.6,0,.2,1.0,tur).rotation.x=PI/2
- B(palette.band(),.9,.3,.05,0,.1,.7,tur)
- dressApc(u,body,tur)
  u.update=dt=>apcAI(u,w,dt)
  u.onHit=()=>{u.alert=true}
  u.onDeath=()=>{
   const c=new V(u.pos.x,u.pos.y+1.5,u.pos.z)
-  w.explode(c,11,58,{source:'apc',player:28})
+  w.explode(c,11,58,{source:'apc',player:24})
   w.scorch(u.pos,4.5)
   burnOut(u,w,body)
-  u.fire=blaze(w,new V(u.pos.x,w.floor+1,u.pos.z),{size:1.1})
+  u.fire=blaze(w,new V(u.pos.x,u.pos.y+1.1,u.pos.z),{size:1.1})
  }
  return u
 }
@@ -555,58 +579,67 @@ function apcAI(u,w,dt){
  const mv=u.speed*dt
  u.pos.x+=sin(u.yaw)*mv;u.pos.z+=cos(u.yaw)*mv
  if(w.collide(u.pos,u.radius*.8,u))u.speed*=.5
+ w.applyGroundPhysics?.(u,dt)
  u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
  for(const wh of u.wheels)wh.rotation.x+=mv*1.7
- // Turret tracks the player and fires measured bursts.
+ // Turret tracks the player and fires fiery shells or bursts.
  const local=wrap(face-u.yaw)
  u.tur.rotation.y=turn(u.tur.rotation.y,u.alert?local:0,dt*2.1)
- if(u.alert&&u.sees&&dist<54){
+ if(u.alert&&u.sees&&dist<62){
   if(u.burst>0){
    u.fireT-=dt
    if(u.fireT<=0){
-    u.burst--;u.fireT=.1
-    const a=u.yaw+u.tur.rotation.y,o=new V(u.pos.x+sin(a)*1.5,u.pos.y+2.8,u.pos.z+cos(a)*1.5)
-    const dir=new V().subVectors(w.chest(),o).normalize();const sp=.05+dist*.0009
+    u.burst--;u.fireT=u.isRocket?.35:.14
+    const a=u.yaw+u.tur.rotation.y,o=new V(u.pos.x+sin(a)*2.8,u.pos.y+2.5,u.pos.z+cos(a)*2.8)
+    const dir=new V().subVectors(w.chest(),o).normalize();const sp=.04+dist*.0008
     dir.x+=rnd(-sp,sp);dir.y+=rnd(-sp,sp);dir.z+=rnd(-sp,sp);dir.normalize()
-    w.fireBolt(o,dir,{speed:66,dmg:4,owner:u,color:0xffc060});w.hooks.sound?.combat('hostile')
-    if(u.burst<=0)u.rest=rnd(1.6,2.6)
+    if(u.isRocket){
+     w.fireBolt(o,dir,{speed:48,dmg:0,owner:u,color:0xff5a18,shell:true,life:2.6,blast:{r:6,dmg:36,player:16}})
+     w.hooks.fx?.flash(o,0xff7a24,3.4,.12)
+    }else{
+     w.fireBolt(o,dir,{speed:68,dmg:5,owner:u,color:0xff8828})
+     w.hooks.fx?.flash(o,0xff9a3a,2.2,.08)
+    }
+    w.hooks.sound?.combat('hostile')
+    if(u.burst<=0)u.rest=rnd(1.8,2.8)
    }
-  }else{u.rest-=dt;if(u.rest<=0){u.burst=8;u.fireT=.5}}
+  }else{u.rest-=dt;if(u.rest<=0){u.burst=u.isRocket?2:5;u.fireT=.45}}
  }
 }
 
-// ---- Boss: armoured tank -----------------------------------------------------------------
-export function tank(w,x,z,yaw=0){
- const u=base(w,'tank',{w,hp:1000,radius:4.2,height:3.6,blocks:true,blastMul:.55,name:'Warlord tank',boss:true,
-  phase:1,act:'enter',actT:0,speed:0,shells:0,aimPoint:new V(),stun:0,tur:yaw,locked:false,dmgSince:0,wheels:[]})
+// ---- Boss: Heavy Battle Tank (real 3D heavy-battle-tank.glb + fireball cannon) ------
+export function tank(w,x,z,yaw=0,o={}){
+ const hp=o.hp??100
+ const u=base(w,'tank',{w,hp,radius:4.2,height:3.6,blocks:true,blastMul:.85,name:o.name||'Heavy Battle Tank',boss:o.boss!==false,
+  phase:1,act:o.enterTo?'enter':'move',enterTo:o.enterTo||new V(x,0,z),actT:1,speed:0,shells:0,aimPoint:new V(),stun:0,tur:yaw,locked:false,dmgSince:0,wheels:[]})
  place(u,x,z,yaw)
  const hull=new T.Group();u.group.add(hull);u.hull=hull
- B(palette.olive(),4.4,1.35,7.8,0,1.3,0,hull);B(palette.olive(),3.6,.5,6.2,0,2.15,-.4,hull)
- for(const s of [-1,1]){
-  B(palette.dark(),1.1,1.35,8.6,s*2.55,.9,0,hull)
-  for(let i=0;i<7;i++){const r=C(palette.steel(),.55,.2,s*2.55,.65,-3.4+i*1.15,hull);r.rotation.z=PI/2;u.wheels.push(r)}
- }
- B(palette.steel(),3.4,.12,1.8,0,2.45,-2.9,hull)  // engine deck
- u.vent=B(palette.hot(),2.8,.1,1.2,0,2.52,-2.95,hull);u.vent.material=palette.hot().clone();u.vent.material.emissiveIntensity=.25
- B(palette.red(),1.2,.5,.1,0,1.3,-3.95,hull)
  const tur=new T.Group();tur.position.set(0,2.5,.3);u.group.add(tur);u.turret=tur
- B(palette.olive(),3.2,1.1,3.6,0,.55,0,tur);B(palette.olive(),2.2,.5,2.2,0,1.3,-.2,tur)
- const barrel=C(palette.steel(),.2,5.2,0,.65,3.9,tur);barrel.rotation.x=PI/2;u.barrel=barrel
- u.muzzle=new T.Group();u.muzzle.position.set(0,.65,6.5);tur.add(u.muzzle)
- u.glow=S(palette.lamp().clone(),.36,0,0,0,u.muzzle);u.glow.visible=false
- C(palette.dark(),.07,1.3,.9,1.45,.2,tur)  // coax
+ u.vent={material:{emissiveIntensity:.25}}
+ u.barrel={position:{z:3.9}}
+ u.muzzle=new T.Group();u.muzzle.position.set(0,.4,5.4);tur.add(u.muzzle)
+ u.glow=S(palette.lamp().clone(),.38,0,0,0,u.muzzle);u.glow.visible=false
+ const glb=attachVehicleGlb(hull,'heavyTank',8.6,0,0)
+ if(!glb){
+  B(palette.olive(),4.4,1.35,7.8,0,1.3,0,hull);B(palette.olive(),3.6,.5,6.2,0,2.15,-.4,hull)
+  for(const s of [-1,1]){
+   B(palette.dark(),1.1,1.35,8.6,s*2.55,.9,0,hull)
+   for(let i=0;i<7;i++){const r=C(palette.steel(),.55,.2,s*2.55,.65,-3.4+i*1.15,hull);r.rotation.z=PI/2;u.wheels.push(r)}
+  }
+  u.vent=B(palette.hot(),2.8,.1,1.2,0,2.52,-2.95,hull);u.vent.material=palette.hot().clone();u.vent.material.emissiveIntensity=.25
+  B(palette.olive(),3.2,1.1,3.6,0,.55,0,tur);B(palette.olive(),2.2,.5,2.2,0,1.3,-.2,tur)
+  const barrel=C(palette.steel(),.2,5.2,0,.65,3.9,tur);barrel.rotation.x=PI/2;u.barrel=barrel
+ }
  u.laser=new T.Mesh(unitBox,new T.MeshBasicMaterial({color:0xff2a10,transparent:true,opacity:.75,toneMapped:false,depthWrite:false}))
  u.laser.visible=false;w.root.add(u.laser)
  u.armor=(info,u)=>{
-  const p=info?.point;if(!p)return u.stun>0?1.6:.55
+  const p=info?.point;if(!p)return u.stun>0?1.4:.85
   const dx=p.x-u.pos.x,dz=p.z-u.pos.z,l=hypot(dx,dz)||1,f=(dx*sin(u.yaw)+dz*cos(u.yaw))/l
-  let k=f>.45?.3:f<-.45?(p.y-u.pos.y>1.6?2.3:1.5):.75
+  let k=f>.45?.7:f<-.45?1.5:1.0
   if(info.blast)k=1
-  if(u.stun>0)k*=1.8
-  if(u.armorNote!==(k<.5)){u.armorNote=k<.5}
+  if(u.stun>0)k*=1.4
   return k
  }
- dressTank(u,hull,tur)
  u.update=dt=>tankAI(u,w,dt)
  u.onHit=info=>{
   const fr=u.hp/u.maxHp
@@ -616,11 +649,11 @@ export function tank(w,x,z,yaw=0){
  u.onDeath=()=>{
   u.laser.visible=false
   const c=new V(u.pos.x,u.pos.y+2.2,u.pos.z)
-  w.explode(c,13,120,{source:'tank',player:34})
+  w.explode(c,13,120,{source:'tank',player:28})
   w.explode(new V(c.x+2,c.y,c.z-2),9,60,{source:'tank',delay:.3,player:12})
   w.scorch(u.pos,7)
   burnOut(u,w,u.group);u.glow.visible=false
-  u.fire=blaze(w,new V(u.pos.x,w.floor+2.3,u.pos.z),{size:1.8})
+  u.fire=blaze(w,new V(u.pos.x,u.pos.y+2.1,u.pos.z),{size:1.8})
  }
  return u
 }
@@ -641,9 +674,12 @@ function tankAI(u,w,dt){
  u.actT-=dt
  let drive=0,turret=face
  if(u.act==='enter'){
-  const dx=u.enterTo.x-u.pos.x,dz=u.enterTo.z-u.pos.z
-  u.yaw=turn(u.yaw,atan2(dx,dz),dt*.7);drive=hypot(dx,dz)>3?10:0
-  if(!drive){u.act='move';u.actT=1}
+  if(!u.enterTo){u.act='move';u.actT=1}
+  else{
+   const dx=u.enterTo.x-u.pos.x,dz=u.enterTo.z-u.pos.z
+   u.yaw=turn(u.yaw,atan2(dx,dz),dt*.7);drive=hypot(dx,dz)>3?10:0
+   if(!drive){u.act='move';u.actT=1}
+  }
   turret=u.yaw
  }else if(u.act==='move'){
   u.yaw=turn(u.yaw,face,dt*.5)
@@ -709,6 +745,7 @@ function tankAI(u,w,dt){
  if(abs(u.speed)>1){
   for(const o of w.units)if(o.alive&&o.type==='barrel'&&hypot(o.pos.x-u.pos.x,o.pos.z-u.pos.z)<u.radius+.6)w.hurtUnit(o,99,{source:'crush'})
  }
+ w.applyGroundPhysics?.(u,dt)
  u.group.position.copy(u.pos);u.hull.rotation.y=0;u.group.rotation.y=u.yaw
  for(const wh of u.wheels)wh.rotation.x+=mv*1.4
  u.tur=turn(u.tur,turret,dt*(u.phase===3?1.5:1.1))
@@ -726,8 +763,11 @@ function fireShell(u,w){
  if(!u.locked)tgt.copy(w.player)
  tgt.y=max(tgt.y,u.pos.y+.2)
  const dir=new V().subVectors(tgt,o);const dist=dir.length();dir.normalize()
- w.fireBolt(o,dir,{speed:52,dmg:0,owner:u,color:0xff7a2a,shell:true,life:dist/52+.6,blast:{r:8,dmg:60,player:34}})
- w.hooks.fx?.flash(o,0xffa040,4,.12);w.hooks.sound?.impact?.(true);w.hooks.kick?.(.06,.12)
+ // Realistic fiery fireball shell + bright directional muzzle flash (no cloud-like smoke puff!)
+ w.fireBolt(o,dir,{speed:54,dmg:0,owner:u,color:0xff5a12,shell:true,life:dist/54+.6,blast:{r:8,dmg:60,player:30}})
+ w.hooks.fx?.flash(o,0xff9a28,5.2,.14)
+ w.hooks.fx?.hit?.(o,dir,.9)
+ w.hooks.sound?.impact?.(true);w.hooks.kick?.(.06,.12)
  w.hooks.sound?.combat('hostile')
  u.locked=false;u.glow.visible=false
 }
@@ -859,7 +899,8 @@ export function civilianCar(w,x,z,{route=null,speed=6.5,hp=90,yaw=0,name='Civili
    u.yaw=turn(u.yaw,h,dt*2.4)
    u.pos.x+=sin(u.yaw)*u.speed*dt;u.pos.z+=cos(u.yaw)*u.speed*dt
   }
-  u.pos.y=w.floor;u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
+  w.applyGroundPhysics?.(u,dt)
+  u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
  }
  u.onDeath=()=>{
   w.explode(new V(u.pos.x,u.pos.y+1,u.pos.z),7,0,{source:'civ',player:0})
@@ -1080,7 +1121,8 @@ export function convoyTruck(w,x,z,{route=[],speed=11.5,hp=210,name='Weapons conv
     for(const wh of u.wheels)wh.rotation.x+=mv*1.8
    }
   }
-  u.pos.y=w.floor;u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
+  w.applyGroundPhysics?.(u,dt)
+  u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
   if(u.hp<u.maxHp*.55&&!u.burn){u.burn=blaze(w,new V(u.pos.x,w.floor+2.6,u.pos.z),{size:.8})}
   if(u.burn)u.burn.group.position.set(u.pos.x,w.floor+2.6,u.pos.z)
   u.rest-=dt
@@ -1105,14 +1147,17 @@ export function allyJet(w,x,y,z,{name='Viper-1',center=null,radius=140,alt=48,ph
  const u=base(w,'ally',{w,team:'ally',hp,maxHp:hp,radius:3.5,height:2.2,blocks:false,blastMul:.6,name,
   center:(center?center.clone():new V(x,w.floor,z)),orbitR:radius,orbitAlt:alt,angle:phase,rest:rnd(1.2,2.4)})
  u.pos.set(x,w.floor+y,z);u.group.position.copy(u.pos)
- const jetM=mat('allyJet',0xcad6e2,.35,.68)
- const glow=mat('allyGlow',0x5cf0ff,.2,0,{emissive:0x5cf0ff,emissiveIntensity:2.2})
  const hull=new T.Group();u.group.add(hull)
- B(jetM,1.5,.9,8.4,0,1,0,hull)
- B(jetM,8.6,.18,2.6,0,.95,-.5,hull)
- B(jetM,.22,2.1,2.2,0,1.9,-3.4,hull)
- B(palette.glass(),1.1,.55,2.2,0,1.5,1.6,hull)
- C(glow,.42,.8,0,.95,-4.4,hull).rotation.x=PI/2
+ const glb=attachVehicleGlb(hull,'vtolJet',11.5,0,0)
+ const glow=mat('allyGlow',0x5cf0ff,.2,0,{emissive:0x5cf0ff,emissiveIntensity:2.4})
+ if(!glb){
+  const jetM=mat('allyJet',0xcad6e2,.35,.68)
+  B(jetM,1.5,.9,8.4,0,1,0,hull)
+  B(jetM,8.6,.18,2.6,0,.95,-.5,hull)
+  B(jetM,.22,2.1,2.2,0,1.9,-3.4,hull)
+  B(palette.glass(),1.1,.55,2.2,0,1.5,1.6,hull)
+ }
+ C(glow,.38,1.2,0,1.2,-5.6,hull).rotation.x=PI/2
  u.onHit=()=>{
   if(w.time-(u.warnT||-9)>5){u.warnT=w.time;w.say(name+' taking fire  /  Clear AA & gunships',2.2)}
  }

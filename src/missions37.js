@@ -13,6 +13,7 @@ import {island11} from './missions37-m11.js'
 import {tether12} from './missions37-m12.js'
 import {doom13} from './missions37-m13.js'
 import {ageOfUltron13} from './age-of-ultron/mission13.js'
+import {createBattlefieldDestruction} from './age-of-ultron/destruction.js'
 import {loadMissionAssets,hasModel,isSettled} from './missions37-assets.js'
 const V=T.Vector3
 const {sin,cos,atan2,hypot,min,max,abs,sqrt,random}=Math
@@ -124,6 +125,41 @@ export function makeMissions(scene,hooks){
   const s={min:new V(x0,y0,z0),max:new V(x1,y1,z1),walk:o.walk!==false,mesh:o.mesh,ground:!!o.ground,owner:o.owner}
   w.solids.push(s);return s
  }
+ w.groundAt=(x,z)=>{
+  if(def?.inCity&&hooks.cityGround){
+   const g=hooks.cityGround(x,z)
+   if(Number.isFinite(g))return g
+  }
+  return w.floor
+ }
+ // Unified gravity, falling, crater entry & slope climbing for all ground units (monsters, soldiers, tanks, bosses).
+ w.applyGroundPhysics=(u,dt,opts={})=>{
+  if(!u||!u.pos)return
+  const grav=opts.gravity??28
+  const maxStep=opts.maxStep??12
+  if(u.vx||u.vz){
+   const damp=Math.exp(-6.5*dt)
+   u.pos.x+=(u.vx||0)*dt;u.pos.z+=(u.vz||0)*dt
+   u.vx=(u.vx||0)*damp;u.vz=(u.vz||0)*damp
+   if(abs(u.vx)<.04)u.vx=0
+   if(abs(u.vz)<.04)u.vz=0
+   w.collide(u.pos,u.radius||.7,u)
+  }
+  const gy=w.groundAt(u.pos.x,u.pos.z)
+  if(!Number.isFinite(u.pos.y))u.pos.y=gy
+  if(u.pos.y>gy+.06||(u.vy||0)>0){
+   u.vy=max(-48,(u.vy||0)-grav*dt)
+   u.pos.y+=u.vy*dt
+   if(u.pos.y<=gy){u.pos.y=gy;u.vy=0;u.grounded=true}
+   else u.grounded=false
+  }else if(u.pos.y<gy){
+   const diff=gy-u.pos.y
+   u.pos.y=diff>1.5?gy:min(gy,u.pos.y+max(maxStep,diff*14)*dt)
+   u.vy=0;u.grounded=true
+  }else{
+   u.pos.y=gy;u.vy=0;u.grounded=true
+  }
+ }
  w.at=(x,y,z)=>new V(x,y,z).add(w.origin)
  w.chest=()=>chestV.set(player.x,player.y+1.1,player.z)
  w.later=(sec,fn)=>timers.push({t:sec,fn})
@@ -208,7 +244,7 @@ export function makeMissions(scene,hooks){
  w.scorch=(p,r)=>{
   if(decals.length>=36){const d=decals.shift();d.removeFromParent()}
   const m=new T.Mesh(discGeo,new T.MeshBasicMaterial({color:0x0b0a09,transparent:true,opacity:.62,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
-  m.position.set(p.x,w.floor+.05,p.z);m.scale.setScalar(r);m.rotation.y=random()*6;root.add(m);decals.push(m)
+  m.position.set(p.x,w.groundAt(p.x,p.z)+.05,p.z);m.scale.setScalar(r);m.rotation.y=random()*6;root.add(m);decals.push(m)
  }
 
  // ---- Damage ---------------------------------------------------------------------
@@ -279,6 +315,12 @@ export function makeMissions(scene,hooks){
    if(g>radius)continue
    const f=1-g/radius
    w.hurtUnit(u,dmg*(.3+.7*f),{point:p.clone(),blast:true,blastId:id,source:o.source})
+   if(u.alive&&(u.type==='soldier'||u.type==='loki')&&!u.solid){
+    const dx=u.pos.x-p.x,dz=u.pos.z-p.z,l=hypot(dx,dz)||1
+    const kb=(u.boss?4.5:11.5)*f
+    u.vx=(u.vx||0)+(dx/l)*kb;u.vz=(u.vz||0)+(dz/l)*kb
+    if(!u.boss)u.vy=max(u.vy||0,4.5*f)
+   }
    if(u.type==='barrel'&&!u.alive)u.fuse=.07+g*.018
   }
   const d=p.distanceTo(chestV.set(player.x,player.y+1,player.z))
@@ -294,17 +336,31 @@ export function makeMissions(scene,hooks){
   })
  }
 
- // ---- Projectiles -------------------------------------------------------------------
+ // ---- Projectiles (upgraded fiery fireball shell with incandescent core + flame halo) ---
  w.fireBolt=(origin,dir,o)=>{
   let b=bolts.find(q=>!q.live&&q.shell===!!o.shell)
   if(!b){
    if(bolts.length>96)return
-   const mesh=o.shell?new T.Mesh(new T.SphereGeometry(.38,10,8),boltMat(o.color)):new T.Mesh(new T.BoxGeometry(.07,.07,1.3),boltMat(o.color))
+   let mesh
+   if(o.shell){
+    mesh=new T.Group()
+    const core=new T.Mesh(new T.SphereGeometry(.42,10,8),boltMat(0xfff0a8))
+    const halo=new T.Mesh(new T.SphereGeometry(.78,10,8),new T.MeshBasicMaterial({color:o.color||0xff5a12,transparent:true,opacity:.72,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}))
+    const tail=new T.Mesh(new T.ConeGeometry(.48,2.2,8).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xff7a18,transparent:true,opacity:.65,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}))
+    tail.position.z=-1.1
+    mesh.add(core,halo,tail)
+    mesh.userData.haloMat=halo.material
+   }else{
+    mesh=new T.Mesh(new T.BoxGeometry(.07,.07,1.3),boltMat(o.color))
+   }
    b={mesh,live:false,shell:!!o.shell,from:new V(),pos:new V(),vel:new V()};bolts.push(b);root.add(mesh)
   }
-  b.mesh.material.color.setHex(o.color);b.live=true;b.age=0;b.life=o.life||2.2;b.dmg=o.dmg;b.owner=o.owner;b.blast=o.blast;b.source=o.source||null;b.team=o.team||o.owner?.team||'enemy'
+  if(b.shell&&b.mesh.userData.haloMat)b.mesh.userData.haloMat.color.setHex(o.color||0xff5a12)
+  else if(b.mesh.material)b.mesh.material.color.setHex(o.color)
+  b.live=true;b.age=0;b.life=o.life||2.2;b.dmg=o.dmg;b.owner=o.owner;b.blast=o.blast;b.source=o.source||null;b.team=o.team||o.owner?.team||'enemy'
   b.pos.copy(origin);b.vel.copy(dir).multiplyScalar(o.speed)
   b.mesh.visible=true;b.mesh.position.copy(origin)
+  b.mesh.lookAt(origin.x+dir.x,origin.y+dir.y,origin.z+dir.z)
   return b
  }
  function updateBolts(dt){
@@ -351,8 +407,7 @@ export function makeMissions(scene,hooks){
     continue
    }
    b.pos.copy(e);b.mesh.position.copy(e)
-   if(!b.shell)b.mesh.lookAt(e.x+dir.x,e.y+dir.y,e.z+dir.z)
-   else b.mesh.rotation.y+=dt*8
+   b.mesh.lookAt(e.x+dir.x,e.y+dir.y,e.z+dir.z)
    if(b.age>b.life){
     b.live=false;b.mesh.visible=false
     if(b.shell)w.explode(e,b.blast.r,b.blast.dmg,{source:'shell',player:b.blast.player})
@@ -408,7 +463,7 @@ export function makeMissions(scene,hooks){
   w.units.length=w.solids.length=w.effects.length=w.rubble.length=w.marks.length=w.objectives.length=0
   bolts.length=puffs.length=decals.length=timers.length=0
   blasts.clear()
-  w.boss=null;w.prompt=null;w.phase='';w.dormant=false;w.onBossPhase=null
+  w.boss=null;w.prompt=null;w.phase='';w.dormant=false;w.onBossPhase=null;w.destruction=null;w._autoDestruction=null
  }
  function start(id,opts={}){
   const i=registry.findIndex(m=>m.id===id);if(i<0)return null
@@ -423,6 +478,12 @@ export function makeMissions(scene,hooks){
   w.objectives=def.objectives.map(o=>({count:0,max:1,hidden:false,...o,done:false,failed:false}))
   root.visible=true
   const spawn=def.build(w)
+  if(def.inCity&&!w.destruction&&typeof document!=='undefined'){
+   const cx=spawn?.pos?.x??w.origin.x,cz=spawn?.pos?.z??w.origin.z
+   const autoD=createBattlefieldDestruction(w,{cityGround:hooks.cityGround,breakAt:hooks.breakAt,debris:hooks.debris})
+   autoD.seedInitialStreetDamage([{x:cx,z:cz-32},{x:cx-58,z:cz-64},{x:cx+58,z:cz-64}])
+   w.destruction=autoD;w._autoDestruction=autoD
+  }
   w.checkpoint=spawn
   intro=opts.quick?2.6:def.introSeconds
   w.dormant=true
@@ -473,7 +534,7 @@ export function makeMissions(scene,hooks){
    aiTick++
    for(const u of w.units){
     if(!u.update)continue
-    if(!u.boss&&u.alive&&u.pos){
+    if(!u.boss&&u.alive&&u.pos&&u.grounded!==false&&!u.vy){
      const d2=(u.pos.x-player.x)**2+(u.pos.z-player.z)**2
      if(d2>160*160){if(((aiTick+u.id)&3)!==0)continue;u.update(dt*4);continue}
      if(d2>85*85){if(((aiTick+u.id)&1)!==0)continue;u.update(dt*2);continue}
@@ -481,6 +542,7 @@ export function makeMissions(scene,hooks){
     u.update(dt)
    }
    def.update?.(w,dt)
+   w._autoDestruction?.update(dt,w.time)
    if(state==='active'&&def.isComplete?.(w))finish(true)
    if(pos.y<w.floor-22&&w.checkpoint){hooks.teleport?.(w.checkpoint.pos,w.checkpoint.yaw);w.say('Out of bounds  /  Returning to the camp',2)}
   }else{

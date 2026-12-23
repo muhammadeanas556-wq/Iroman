@@ -13,7 +13,7 @@ export const arctic07={
  title:'Arctic Battle',
  location:'Northern Avenue & Hydro District  /  Shared City',
  inCity:true,
- assets:['iceDragon'],
+ assets:['iceDragon','malgorath','ignaroth','scoutTank','rocketTruck'],
  introSeconds:3.0,
  origin:[-260,0,-680],
  briefing:'Hostile forces have deployed a giant experimental siege cannon aimed at the Boreal Nuclear Plant. Knock out ten AA batteries, shatter the three power reactors feeding the giant weapon, destroy the cannon, and confront the armored rival Cobalt Titan.',
@@ -115,7 +115,7 @@ export const arctic07={
    w.phase='Overlord'
    w.say('WARNING! FROST BRUTE OVERLORD emerging from the snow ridge!',3.2)
    const [ox,oz]=[w.origin.x,w.origin.z]
-   const boss=Monsters.bossMonster(w,'brute',ox,oz-90,{name:'Frost Brute Overlord',hp:850,scale:2.2})
+   const boss=Monsters.bossMonster(w,'malgorath',ox,oz-90,{name:'Malgorath Hellfire Overlord',hp:100})
    boss.hint=world=>arctic07.bossHint(world,boss)
    S.boss=boss;w.boss=boss
   }

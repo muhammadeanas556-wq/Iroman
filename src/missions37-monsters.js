@@ -8,36 +8,60 @@ const turn=(a,b,r)=>a+clamp(wrap(b-a),-r,r)
 const rnd=(a,b)=>a+(b-a)*random()
 const aimFlat=(a,b)=>atan2(b.x-a.x,b.z-a.z)
 
-// Every monster ships the same six clips (Idle, Walk, Run, Attack, Roar, Die), so
-// the variety below comes from behaviour: how each one closes distance, what
-// its attack is, and how it is telegraphed.
+// Monster roster with exact HP & visual scale tiers (NO battery icons!):
+//  - Small monsters  : 25-30 HP, normal scale (~2.0-2.3m height)
+//  - Medium monsters : 40-50 HP, medium scale (~2.4-2.8m height)
+//  - Large monsters  : 60-80 HP, large scale (~3.1-3.6m height)
+//  - Boss monsters   : 100 HP, clearly oversized (~4.4-5.2m height) with matching collision bounds
 export const KINDS={
- demon:{model:'demon',style:'charger',hp:150,scale:1,radius:.6,height:2.4,walk:1.8,run:6.4,rush:8.6,reach:2.5,windup:.42,strikeAt:.5,
-  dmg:13,cool:[.7,1.3],sight:62,hint:'Charger'},
- cyclops:{model:'cyclops',style:'bruiser',hp:320,scale:1.2,radius:.85,height:2.9,walk:1.6,run:4.2,reach:3.7,windup:.8,dmg:28,slam:3.6,
-  cool:[1.2,2],sight:50,hint:'Heavy strike',resist:true},
- gargoyle:{model:'gargoyle',style:'leaper',hp:115,scale:1,radius:.7,height:2.3,walk:1.9,run:6,reach:2.6,windup:.4,dmg:10,leap:14,leapRange:[6,14],
-  cool:[.8,1.4],sight:64,hint:'Leaper'},
- lurker:{model:'lurker',style:'spitter',hp:95,scale:1.05,radius:.55,height:2.1,walk:1.7,run:5.4,reach:2.2,windup:.55,dmg:7,range:[11,26],
-  cool:[1.5,2.4],sight:66,hint:'Acid spitter'},
- brute:{model:'brute',style:'thrower',hp:250,scale:1.25,radius:.8,height:2.6,walk:1.5,run:3.9,reach:3.4,windup:.9,dmg:26,slam:3.2,range:[12,28],
-  cool:[2.2,3.2],sight:56,hint:'Fireball thrower',resist:true}
-}
-export const available=kind=>hasModel(KINDS[kind].model)
+ // --- Small monsters (25-30 HP) ---
+ gargoyle:{model:'gargoyle',tier:'small',style:'leaper',hp:25,scale:1.0,radius:.7,height:2.2,walk:2.0,run:6.2,reach:2.6,windup:.4,dmg:9,leap:14,leapRange:[6,14],cool:[.8,1.4],sight:64,hint:'Leaper'},
+ lurker:{model:'lurker',tier:'small',style:'spitter',hp:25,scale:1.02,radius:.58,height:2.1,walk:1.8,run:5.6,reach:2.2,windup:.52,dmg:7,range:[11,26],cool:[1.4,2.2],sight:66,hint:'Acid spitter'},
+ nyxarion:{model:'nyxarion',tier:'small',style:'charger',hp:30,scale:1.08,radius:.65,height:2.2,walk:2.1,run:6.6,rush:8.8,reach:2.5,windup:.42,dmg:10,cool:[.75,1.3],sight:66,hint:'Violet Eclipse'},
+ aetherion:{model:'aetherion',tier:'small',style:'spitter',hp:30,scale:1.1,radius:.65,height:2.2,walk:1.9,run:5.8,reach:2.3,windup:.5,dmg:8,range:[11,28],cool:[1.3,2.1],sight:68,hint:'Violet Seraph'},
+ protector:{model:'protector',tier:'small',style:'leaper',hp:30,scale:1.1,radius:.68,height:2.25,walk:2.0,run:6.1,reach:2.5,windup:.44,dmg:10,leap:14,leapRange:[6,15],cool:[.9,1.5],sight:65,hint:'Fallen Seraph'},
 
-// Giant boss-scale real animated 3D monster (replaces boxy robot bosses!)
-export function bossMonster(w,kind,x,z,{name='Overlord',hp=950,scale=2.2,onPhase=null}={}){
+ // --- Medium monsters (40-50 HP) ---
+ demon:{model:'demon',tier:'medium',style:'charger',hp:40,scale:1.08,radius:.68,height:2.45,walk:1.9,run:6.4,rush:8.6,reach:2.6,windup:.42,dmg:12,cool:[.7,1.3],sight:64,hint:'Charger'},
+ auric:{model:'auric',tier:'medium',style:'charger',hp:45,scale:1.25,radius:.78,height:2.55,walk:1.9,run:6.0,rush:8.2,reach:2.8,windup:.48,dmg:14,cool:[.8,1.4],sight:62,hint:'Gilded Conqueror'},
+ voidNemesis:{model:'voidNemesis',tier:'medium',style:'spitter',hp:45,scale:1.28,radius:.76,height:2.6,walk:1.8,run:5.5,reach:2.6,windup:.52,dmg:12,range:[12,30],cool:[1.3,2.0],sight:68,hint:'Abyssal Angel'},
+ flameBull:{model:'flameBull',tier:'medium',style:'charger',hp:50,scale:1.32,radius:.92,height:2.65,walk:2.0,run:6.8,rush:9.4,reach:3.0,windup:.45,dmg:16,slam:3.2,cool:[.9,1.5],sight:64,hint:'Infernal Beast',resist:true},
+ umbraxon:{model:'umbraxon',tier:'medium',style:'bruiser',hp:50,scale:1.35,radius:.9,height:2.75,walk:1.7,run:4.6,reach:3.2,windup:.68,dmg:18,slam:3.4,cool:[1.1,1.8],sight:58,hint:'Thornborn Colossus',resist:true},
+
+ // --- Large monsters (60-80 HP) ---
+ brute:{model:'brute',tier:'large',style:'thrower',hp:65,scale:1.38,radius:.95,height:3.1,walk:1.6,run:4.2,reach:3.4,windup:.82,dmg:20,slam:3.5,range:[12,30],cool:[1.9,2.8],sight:60,hint:'Fireball thrower',resist:true},
+ cyclops:{model:'cyclops',tier:'large',style:'bruiser',hp:75,scale:1.42,radius:1.05,height:3.3,walk:1.6,run:4.4,reach:3.8,windup:.76,dmg:22,slam:3.8,cool:[1.1,1.9],sight:56,hint:'Heavy strike',resist:true},
+ ironvex:{model:'ironvex',tier:'large',style:'bruiser',hp:75,scale:1.65,radius:1.15,height:3.4,walk:1.6,run:4.3,reach:3.8,windup:.78,dmg:22,slam:4.0,cool:[1.2,2.0],sight:58,hint:'Bronze Colossus',resist:true},
+ rhaum:{model:'rhaum',tier:'large',style:'thrower',hp:80,scale:1.7,radius:1.18,height:3.5,walk:1.6,run:4.2,reach:3.6,windup:.8,dmg:24,slam:3.8,range:[13,32],cool:[1.8,2.6],sight:62,hint:'Hellforged Colossus',resist:true},
+ ignaroth:{model:'ignaroth',tier:'large',style:'thrower',hp:80,scale:1.72,radius:1.2,height:3.55,walk:1.6,run:4.3,reach:3.7,windup:.8,dmg:24,slam:4.0,range:[13,34],cool:[1.7,2.5],sight:64,hint:'Molten Behemoth',resist:true},
+
+ // --- Boss-class oversized monsters (100 HP, 2.1x-2.5x normal height) ---
+ forestGolem:{model:'forestGolem',tier:'boss',boss:true,style:'bruiser',hp:100,scale:2.35,radius:1.75,height:4.8,walk:1.8,run:4.8,reach:4.6,windup:.78,dmg:26,slam:5.2,cool:[1.1,1.8],sight:72,hint:'Forest Guardian Golem',resist:true},
+ doomreaver:{model:'doomreaver',tier:'boss',boss:true,style:'charger',hp:100,scale:2.25,radius:1.65,height:4.6,walk:2.0,run:6.2,rush:8.6,reach:4.4,windup:.55,dmg:24,slam:4.8,cool:[.95,1.6],sight:74,hint:'Gilded Doomreaver',resist:true},
+ hellforged:{model:'hellforged',tier:'boss',boss:true,style:'thrower',hp:100,scale:2.45,radius:1.85,height:5.0,walk:1.7,run:4.6,reach:4.6,windup:.76,dmg:26,slam:5.2,range:[14,38],cool:[1.5,2.3],sight:76,hint:'Infernal Titan',resist:true},
+ malgorath:{model:'malgorath',tier:'boss',boss:true,style:'thrower',hp:100,scale:2.4,radius:1.8,height:4.9,walk:1.7,run:4.7,reach:4.6,windup:.74,dmg:26,slam:5.0,range:[14,38],cool:[1.5,2.2],sight:76,hint:'Hellfire Colossus',resist:true}
+}
+export const available=kind=>!!(KINDS[kind]&&hasModel(KINDS[kind].model))
+
+// Giant boss-scale real 3D monster — exact 100 HP & clearly oversized!
+export function bossMonster(w,kind,x,z,{name='Overlord',hp=100,scale=null,onPhase=null}={}){
+ const K=KINDS[kind]||KINDS.hellforged
  const u=monster(w,kind,x,z,{yaw:0})
  if(!u){
-  // Procedural fallback for Node tests only (no DOM/GLB)
+  const gy=w.groundAt?w.groundAt(x,z):w.floor
   const g=new T.Group();w.root.add(g)
-  const fb={type:'soldier',team:'enemy',alive:true,hp,maxHp:hp,pos:new V(x,w.floor,z),yaw:0,group:g,id:w.nextId++,
-   flash:0,age:0,armor:null,blastMul:1,radius:1.8,height:5.2,shape:'cyl',w,kind,boss:true,name,phase:1,act:'fight',
-   update(){},onHit(){}}
+  const fb={type:'soldier',team:'enemy',alive:true,hp:100,maxHp:100,pos:new V(x,gy,z),vy:0,vx:0,vz:0,grounded:true,yaw:0,group:g,id:w.nextId++,
+   flash:0,age:0,armor:null,blastMul:1,radius:1.8,height:5.0,shape:'cyl',w,kind,boss:true,name,phase:1,act:'fight',
+   update(dt){w.applyGroundPhysics?.(fb,dt);g.position.copy(fb.pos)},onHit(){}}
   w.units.push(fb);return fb
  }
- u.boss=true;u.name=name;u.hp=hp;u.maxHp=hp;u.phase=1
- u.radius*=scale*.85;u.height*=scale;u.model.scale.setScalar(u.K.scale*scale)
+ const bossHp=hp??100
+ u.boss=true;u.name=name;u.hp=bossHp;u.maxHp=bossHp;u.phase=1
+ // Ensure boss monsters are clearly oversized (~2.1x-2.5x normal height) without double-scaling already-boss KINDS
+ const extraScale=scale!=null?scale:(K.boss?1.0:2.15)
+ if(extraScale!==1.0){
+  u.radius*=extraScale*.85;u.height*=extraScale;u.model.scale.setScalar(u.K.scale*extraScale)
+ }
  u.bossLabel=()=>name+'  —  '+Math.max(0,Math.ceil(u.hp))+' / '+u.maxHp+' HP'
  const prevHit=u.onHit
  u.onHit=info=>{
@@ -48,7 +72,7 @@ export function bossMonster(w,kind,x,z,{name='Overlord',hp=950,scale=2.2,onPhase
  }
  u.onDeath=()=>{
   u.play('Die',.12,1,true);u.leapOn=false
-  w.explode(u.pos.clone().add(new V(0,3,0)),16,60,{source:'boss',player:14})
+  w.explode(u.pos.clone().add(new V(0,2.8,0)),16,60,{source:'boss',player:14})
  }
  return u
 }
@@ -58,10 +82,15 @@ function dealToPlayer(u,w,n,dir){
 }
 export function monster(w,kind,x,z,o={}){
  const K=KINDS[kind];const inst=K&&instance(K.model);if(!inst)return null
+ const gy=w.groundAt?w.groundAt(x,z):w.floor
  const g=new T.Group();w.root.add(g)
- const u={type:'soldier',team:'enemy',alive:true,hp:K.hp,maxHp:K.hp,pos:new V(x,w.floor,z),yaw:o.yaw||0,group:g,id:w.nextId++,flash:0,age:0,
-  armor:null,blastMul:1,radius:K.radius,height:K.height,shape:'cyl',w,kind,K,role:kind,state:'idle',act:'move',actT:0,route:o.route||null,leg:0,wait:rnd(0,2),
-  last:new V(),aggro:0,alertT:0,seen:0,look:rnd(0,.3),strafe:random()<.5?-1:1,strafeT:rnd(1,2.5),cool:rnd(.2,.8),stagger:0,deadAge:0,mats:inst.mats,hold:!!o.hold}
+ const hp=o.hp??K.hp
+ const u={type:'soldier',team:'enemy',alive:true,boss:!!(o.boss??K.boss),name:o.name||K.hint||kind,hp,maxHp:hp,
+  pos:new V(x,gy,z),vx:0,vy:0,vz:0,grounded:true,yaw:o.yaw||0,group:g,id:w.nextId++,flash:0,age:0,
+  armor:null,blastMul:1,radius:K.radius,height:K.height,shape:'cyl',w,kind,K,role:kind,state:'idle',act:'move',actT:0,
+  route:o.route||null,leg:0,wait:rnd(0,2),last:new V(),aggro:0,alertT:0,seen:0,look:rnd(0,.3),
+  strafe:random()<.5?-1:1,strafeT:rnd(1,2.5),cool:rnd(.2,.8),stagger:0,deadAge:0,mats:inst.mats,hold:!!o.hold,
+  walkPhase:rnd(0,6.28),moveSpeed:0,dieFall:0,hasClips:inst.clips.length>0}
  w.units.push(u)
  const model=inst.scene;model.scale.setScalar(K.scale);g.add(model);u.model=model
  g.position.copy(u.pos);g.rotation.y=u.yaw
@@ -72,19 +101,21 @@ export function monster(w,kind,x,z,o={}){
  }
  u.mixer=mixer;u.acts=acts
  const play=(name,fade=.2,speed=1,restart=false)=>{
-  const a=acts[name];if(!a)return
+  const a=acts[name];if(!a){u.cur=name;return}
   if(u.cur===name&&!restart){a.timeScale=speed;return}
   const prev=acts[u.cur];a.reset();a.timeScale=speed;a.setEffectiveWeight(1).fadeIn(fade).play()
   if(prev&&prev!==a)prev.fadeOut(fade)
   u.cur=name
  }
  u.play=play;play('Idle',0)
- mixer.update(rnd(0,2))
+ if(u.hasClips)mixer.update(rnd(0,2))
  u.onHit=info=>{
-  if(u.state!=='engage'){u.state='engage';u.act='move';u.actT=0;u.last.copy(w.player);w.noise(u.pos,26,u)}
+  if(u.state!=='engage'){u.state='engage';u.act='move';u.actT=0;u.last.copy(w.player);w.noise(u.pos,28,u)}
   if(!K.resist&&u.act!=='attack'&&u.act!=='leap'){u.stagger=.2}
-  // Small shove away from the hit makes impacts readable.
-  if(info?.point&&!info.blast){const dx=u.pos.x-w.player.x,dz=u.pos.z-w.player.z,l=hypot(dx,dz)||1,k=K.resist?.05:.18;u.pos.x+=dx/l*k;u.pos.z+=dz/l*k}
+  if(info?.point&&!info.blast){
+   const dx=u.pos.x-w.player.x,dz=u.pos.z-w.player.z,l=hypot(dx,dz)||1,k=K.resist?.8:2.4
+   u.vx=(u.vx||0)+(dx/l)*k;u.vz=(u.vz||0)+(dz/l)*k
+  }
  }
  u.onDeath=()=>{play('Die',.12,1,true);u.leapOn=false}
  u.update=dt=>monsterAI(u,w,dt)
@@ -92,13 +123,12 @@ export function monster(w,kind,x,z,o={}){
 }
 
 function drive(u,w,heading,speed,dt){
- // Simple obstacle avoidance: if a monster makes no progress for a moment it
- // sidesteps around whatever is in the way (crates, barrels, vehicles, walls).
  if(u.avoidT>0){u.avoidT-=dt;heading+=u.avoidDir*1.05}
  const x0=u.pos.x,z0=u.pos.z
  u.pos.x+=sin(heading)*speed*dt;u.pos.z+=cos(heading)*speed*dt
  w.collide(u.pos,u.radius,u)
  const moved=hypot(u.pos.x-x0,u.pos.z-z0)
+ u.moveSpeed=moved/max(dt,1e-4)
  if(speed>1&&moved<speed*dt*.35){
   u.stuckT=(u.stuckT||0)+dt
   if(u.stuckT>.4&&!(u.avoidT>0)){u.avoidT=1.1;u.avoidDir=u.avoidDir?-u.avoidDir:(random()<.5?-1:1);u.stuckT=0}
@@ -106,37 +136,78 @@ function drive(u,w,heading,speed,dt){
 }
 function locomote(u,speed){
  const K=u.K
+ u.moveSpeed=speed
  if(speed<.15)u.play('Idle',.25)
  else if(speed<K.walk*1.7)u.play('Walk',.2,clamp(speed/K.walk,.6,1.6))
  else u.play('Run',.2,clamp(speed/K.run,.7,1.5))
 }
+// Procedural locomotion & attack pose for static sculpted GLB monsters (clips.length === 0)
+function animateProceduralMonster(u,dt){
+ if(u.hasClips)return
+ if(!u.alive){
+  u.dieFall=min(1,u.dieFall+dt*2.4)
+  u.model.rotation.x=-1.42*u.dieFall*u.dieFall
+  u.model.position.y=.18*u.dieFall
+  u.model.rotation.z=0
+  return
+ }
+ const spd=u.moveSpeed||0
+ if(spd>.2){
+  u.walkPhase+=dt*(3.8+spd*.95)
+  const bob=abs(sin(u.walkPhase))*.18*(u.K.boss?1.35:1)
+  u.model.position.y=bob
+  u.model.rotation.z=sin(u.walkPhase)*.08
+  u.model.rotation.x=clamp(spd*.035,0,.22)
+ }else{
+  u.walkPhase+=dt*2.2
+  u.model.position.y=sin(u.walkPhase)*.04
+  u.model.rotation.z=sin(u.walkPhase*.5)*.025
+  u.model.rotation.x=0
+ }
+ if(u.act==='attack'){
+  const p=clamp(u.atkT/max(.1,u.K.windup),0,1.4)
+  u.model.rotation.x=p<1?-.25*p:.42*(1-(p-1)/.4)
+  u.model.position.z=p>=1?.45*(1-(p-1)/.4):0
+ }else if(u.act==='roar'){
+  u.model.rotation.x=-.22*sin(u.age*14)
+  u.model.position.z=0
+ }else{
+  u.model.position.z=0
+ }
+}
 function monsterAI(u,w,dt){
  const K=u.K
- u.mixer.update(dt)
+ if(u.hasClips)u.mixer.update(dt)
  if(!u.alive){
   u.deadAge+=dt
+  // Dead monsters still settle into craters under gravity instead of floating!
+  w.applyGroundPhysics?.(u,dt)
+  animateProceduralMonster(u,dt)
+  u.group.position.copy(u.pos)
   if(u.deadAge>12)u.group.visible=false
   return
  }
  u.age+=dt
- // Hit flash and a short flinch.
  u.flash=max(0,u.flash-dt*6)
  for(const m of u.mats)if(m.emissive)m.emissiveIntensity=u.flash*1.3
  u.stagger=max(0,u.stagger-dt)
- u.model.rotation.x=-.16*clamp(u.stagger/.2,0,1)
- if(w.dormant)return
+ if(u.hasClips)u.model.rotation.x=-.16*clamp(u.stagger/.2,0,1)
+ if(w.dormant){
+  w.applyGroundPhysics?.(u,dt)
+  u.group.position.copy(u.pos)
+  return
+ }
  const P=w.player,dx=P.x-u.pos.x,dz=P.z-u.pos.z,dist=hypot(dx,dz),face=aimFlat(u.pos,P)
- // Perception: sight cone and line of sight a few times a second.
  u.look-=dt
  if(u.look<=0){
   u.look=.2+random()*.12
-  const cone=u.state==='idle'?1.3:3.2,diff=abs(wrap(face-u.yaw))
+  const cone=u.state==='idle'?1.4:3.2,diff=abs(wrap(face-u.yaw))
   let can=dist<K.sight*(u.state==='idle'?1:1.5)&&diff<cone
   if(can)can=w.los(new V(u.pos.x,u.pos.y+K.height*.8,u.pos.z),w.chest())
   u.seen=can?1:0
   if(can){
    u.last.copy(P)
-   if(u.state!=='engage'){u.aggro+=u.state==='idle'?.6:1;if(u.aggro>=1||dist<14)aggro(u,w)}
+   if(u.state!=='engage'){u.aggro+=u.state==='idle'?.6:1;if(u.aggro>=1||dist<18)aggro(u,w)}
   }else u.aggro=max(0,u.aggro-.12)
  }
  let speed=0,heading=u.yaw
@@ -144,10 +215,10 @@ function monsterAI(u,w,dt){
   if(u.route){
    const p=u.route[u.leg%u.route.length],ex=p[0]-u.pos.x,ez=p[1]-u.pos.z,d=hypot(ex,ez)
    if(u.wait>0)u.wait-=dt
-   else if(d<.9){u.leg++;u.wait=rnd(1.5,3.5)}
+   else if(d<.9){u.leg++;u.wait=rnd(1.2,2.8)}
    else{heading=atan2(ex,ez);speed=K.walk}
   }
-  if(speed)u.yaw=turn(u.yaw,heading,dt*2.2)
+  if(speed)u.yaw=turn(u.yaw,heading,dt*2.4)
   locomote(u,speed)
  }else if(u.state==='alert'){
   u.alertT-=dt
@@ -160,33 +231,36 @@ function monsterAI(u,w,dt){
   speed=engage(u,w,dt,dist,face)
  }
  if(speed&&u.act!=='attack'&&u.act!=='leap'&&u.act!=='roar'&&u.state!=='engage'){drive(u,w,u.yaw,speed,dt)}
- u.pos.y=u.act==='leap'?u.pos.y:w.floor
+ if(u.act!=='leap'){
+  // Real crater-aware gravity, falling & slope-climbing physics!
+  w.applyGroundPhysics?.(u,dt)
+ }
+ animateProceduralMonster(u,dt)
+ if(!u.hasClips&&u.stagger>0)u.model.rotation.x-=.18*clamp(u.stagger/.2,0,1)
  u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
 }
 function aggro(u,w){
  if(u.state==='engage')return
- u.state='engage';u.act='roar';u.actT=.85;u.play('Roar',.15,2.9,true)
- w.noise(u.pos,26,u)
+ u.state='engage';u.act='roar';u.actT=.7;u.play('Roar',.15,2.9,true)
+ w.noise(u.pos,28,u)
 }
 function cooldown(u){u.cool=rnd(u.K.cool[0],u.K.cool[1])}
-// Returns nothing; movement is applied inside because each style moves differently.
 function engage(u,w,dt,dist,face){
  const K=u.K,P=w.player
  u.actT-=dt;u.cool-=dt
- const toward=(speed,h=face)=>{u.yaw=turn(u.yaw,h,dt*(K.style==='bruiser'?3.2:6));drive(u,w,u.yaw,speed,dt);locomote(u,speed)}
+ const toward=(speed,h=face)=>{u.yaw=turn(u.yaw,h,dt*(K.style==='bruiser'?3.4:6));drive(u,w,u.yaw,speed,dt);locomote(u,speed)}
  if(!u.seen&&u.act==='move'){
-  // Lost sight: run to where the pilot was last seen, then give up.
   const ex=u.last.x-u.pos.x,ez=u.last.z-u.pos.z,d=hypot(ex,ez)
-  if(d<3){u.state='alert';u.alertT=5;u.play('Idle',.3);return 0}
+  if(d<3){u.state='alert';u.alertT=5;u.play('Idle',.3);u.moveSpeed=0;return 0}
   toward(K.run,atan2(ex,ez));return 0
  }
  switch(u.act){
   case 'roar':
-   u.yaw=turn(u.yaw,face,dt*5);
+   u.yaw=turn(u.yaw,face,dt*5);u.moveSpeed=0
    if(u.actT<=0){u.act='move';u.play('Run',.2)}
    return 0
   case 'attack':{
-   // Windup tracks the pilot, then locks just before the strike.
+   u.moveSpeed=0
    if(u.actT>.18+u.fixT)u.yaw=turn(u.yaw,face,dt*5)
    u.atkT+=dt
    if(!u.struck&&u.atkT>=K.windup){u.struck=true;strike(u,w,dist,face)}
@@ -196,22 +270,25 @@ function engage(u,w,dt,dist,face){
   case 'leap':{
    const L=u.leapData;L.t+=dt;const k=min(1,L.t/L.dur)
    u.pos.x=L.from.x+(L.to.x-L.from.x)*k;u.pos.z=L.from.z+(L.to.z-L.from.z)*k
-   u.pos.y=w.floor+sin(PI*k)*3.4
+   const baseY=L.from.y+(L.to.y-L.from.y)*k
+   u.pos.y=baseY+sin(PI*k)*3.6
+   u.grounded=false
    u.yaw=turn(u.yaw,atan2(L.to.x-L.from.x,L.to.z-L.from.z),dt*8)
    if(k>=1){
-    u.pos.y=w.floor;w.collide(u.pos,u.radius,u)
+    const landY=w.groundAt?w.groundAt(u.pos.x,u.pos.z):w.floor
+    u.pos.y=landY;u.vy=0;u.grounded=true;w.collide(u.pos,u.radius,u)
     const d=hypot(P.x-u.pos.x,P.z-u.pos.z)
-    w.hooks.fx?.wave(new V(u.pos.x,w.floor+.3,u.pos.z),5);w.hooks.kick?.(.05,.05)
-    if(d<K.slam||d<2.8&&abs(P.y-w.floor)<3)dealToPlayer(u,w,K.dmg+4,new V(P.x-u.pos.x,.3,P.z-u.pos.z).normalize())
-    u.act='recover';u.actT=.7;u.play('Idle',.2)
+    w.hooks.fx?.wave(new V(u.pos.x,landY+.3,u.pos.z),5);w.hooks.kick?.(.05,.05)
+    if(d<K.slam||d<2.8&&abs(P.y-landY)<3.2)dealToPlayer(u,w,K.dmg+4,new V(P.x-u.pos.x,.3,P.z-u.pos.z).normalize())
+    u.act='recover';u.actT=.65;u.play('Idle',.2)
    }
    return 0
   }
   case 'recover':
+   u.moveSpeed=0
    if(u.actT<=0){u.act='move';cooldown(u)}
    return 0
  }
- // ---- move / choose an attack ----
  const style=K.style
  if(style==='charger'){
   const sp=dist>10?K.rush:K.run
@@ -225,14 +302,15 @@ function engage(u,w,dt,dist,face){
   if(u.cool<=0){
    if(dist<=K.reach)beginAttack(u,w,'Attack',K.windup)
    else if(dist>=K.leapRange[0]&&dist<=K.leapRange[1]&&u.seen){
-    u.act='leap';u.leapData={from:u.pos.clone(),to:new V(P.x-sin(face)*1.2,w.floor,P.z-cos(face)*1.2),t:0,dur:.8}
+    const tx=P.x-sin(face)*1.2,tz=P.z-cos(face)*1.2
+    const ty=w.groundAt?w.groundAt(tx,tz):w.floor
+    u.act='leap';u.leapData={from:u.pos.clone(),to:new V(tx,ty,tz),t:0,dur:.8}
     u.play('Attack',.1,.55,true);w.hooks.sound?.combat('charge')
    }
   }
  }else if(style==='spitter'){
   const [lo,hi]=K.range
   if(dist<lo*.55){
-   // Too close: scramble away, then turn and spit.
    const h=face+PI;u.yaw=turn(u.yaw,h,dt*7);drive(u,w,u.yaw,K.run*1.05,dt);locomote(u,K.run)
    if(dist<K.reach&&u.cool<=0)beginAttack(u,w,'Attack',K.windup,true)
   }else if(dist>hi)toward(K.run)
@@ -253,7 +331,6 @@ function engage(u,w,dt,dist,face){
 function beginAttack(u,w,clip,windup,melee=true){
  const K=u.K
  u.act='attack';u.atkT=0;u.struck=false;u.melee=melee;u.fixT=.12
- // The Attack clip lands its hit near 0.5 s; scale playback so that moment matches the windup.
  const hit=clip==='Attack'?.5:.9,len=clip==='Attack'?1.2:2.6
  const ts=hit/windup
  u.play(clip,.12,ts,true)
@@ -268,10 +345,12 @@ function strike(u,w,dist,face){
   const front=hypot(P.x-(u.pos.x+sin(u.yaw)*1.3),P.z-(u.pos.z+cos(u.yaw)*1.3))
   const hit=K.slam?hypot(P.x-u.pos.x,P.z-u.pos.z)<reach+.6:front<reach*.8&&abs(wrap(face-u.yaw))<1
   if(K.slam){
-   w.hooks.fx?.wave(new V(u.pos.x+sin(u.yaw)*2,w.floor+.3,u.pos.z+cos(u.yaw)*2),K.slam*1.4);w.hooks.kick?.(.08,.06)
-   w.hooks.boom?.(new V(u.pos.x+sin(u.yaw)*2.2,w.floor+.3,u.pos.z+cos(u.yaw)*2.2),new V(0,1,0),1.2)
+   const sx=u.pos.x+sin(u.yaw)*2,sz=u.pos.z+cos(u.yaw)*2
+   const sy=(w.groundAt?w.groundAt(sx,sz):w.floor)+.3
+   w.hooks.fx?.wave(new V(sx,sy,sz),K.slam*1.4);w.hooks.kick?.(.08,.06)
+   w.hooks.boom?.(new V(sx,sy,sz),new V(0,1,0),1.2)
   }
-  if(hit&&abs(P.y-u.pos.y)<3.4)dealToPlayer(u,w,K.dmg,dir)
+  if(hit&&abs(P.y-u.pos.y)<3.8)dealToPlayer(u,w,K.dmg,dir)
   return
  }
  const o=new V(u.pos.x+sin(u.yaw)*.9,u.pos.y+K.height*.78,u.pos.z+cos(u.yaw)*.9)
@@ -281,7 +360,7 @@ function strike(u,w,dist,face){
   const sp=.03+d*.0008;aim.x+=rnd(-sp,sp);aim.y+=rnd(-sp,sp);aim.z+=rnd(-sp,sp);aim.normalize()
   w.fireBolt(o,aim,{speed:34,dmg:K.dmg,owner:u,color:0xa6ff3a,life:2.6})
  }else{
-  w.fireBolt(o,aim,{speed:22,dmg:0,owner:u,color:0xff6a1a,shell:true,life:d/22+.8,blast:{r:4.6,dmg:K.dmg+6,player:K.dmg-6}})
+  w.fireBolt(o,aim,{speed:24,dmg:0,owner:u,color:0xff6a1a,shell:true,life:d/24+.8,blast:{r:4.6,dmg:K.dmg+6,player:K.dmg-6}})
  }
  w.hooks.fx?.flash(o,K.style==='spitter'?0xa6ff3a:0xff7a2a,2,.12);w.hooks.sound?.combat('hostile')
 }

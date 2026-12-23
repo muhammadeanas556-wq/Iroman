@@ -12,7 +12,7 @@ export const defense09={
  title:'City Defense',
  location:'Free-Flight Metropolis  /  Downtown Grid',
  inCity:true,
- assets:['iceDragon'],
+ assets:['iceDragon','forestGolem','umbraxon','ironvex','auric','aetherion','scoutTank','vtolJet'],
  introSeconds:3.0,
  origin:[0,0,0],
  briefing:'A giant Alpha Cyclops Overlord, an Ice Dragon, and a monster vanguard are rampaging through downtown. Hold the city streets, protect the four power substations, and take down the Overlord!',
@@ -44,21 +44,22 @@ export const defense09={
    S.stations.push(K2.powerStation(w,x,z,{name,hp:450}))
   }
 
-  // Giant 2.2x Real Animated 3D Monster Boss (NO boxy robot!)
-  const boss=Monsters.bossMonster(w,'cyclops',0,245,{name:'Alpha Cyclops Overlord',hp:900,scale:2.2})
+  // Giant Oversized 100 HP Boss Monster: Forest Guardian Golem!
+  const boss=Monsters.bossMonster(w,'forestGolem',0,245,{name:'Forest Guardian Golem',hp:100})
   boss.hint=world=>defense09.bossHint(world,boss)
   S.boss=boss;w.boss=boss
 
-  // Real animated 3D Monsters + real animated Ice Dragon (ZERO boxy robots or drones!)
+  // Diverse new 3D Monsters + real animated Ice Dragon (100 HP Boss) + Allied VTOL support!
   const M=(kind,x,z,route)=>Monsters.monster(w,kind,x,z,{route})||K.soldier(w,x,z,{route})
   S.support.push(
-   M('demon',-10,275,[[-10,275],[-10,210]]),
-   M('brute',10,275,[[10,275],[10,210]]),
-   M('gargoyle',-12,240,[[-12,240],[12,240]]),
-   M('lurker',12,230,[[12,230],[-12,230]]),
+   M('auric',-12,275,[[-12,275],[-12,210]]),
+   M('umbraxon',12,275,[[12,275],[12,210]]),
+   M('aetherion',-14,240,[[-14,240],[14,240]]),
+   M('ironvex',14,230,[[14,230],[-14,230]]),
    M('demon',0,215,[[0,215],[0,285]]),
-   K2.dragon(w,65,42,240,{kind:'ice',name:'Downtown Ice Dragon',hp:260,center,radius:105,alt:40})
+   K2.dragon(w,65,42,240,{kind:'ice',name:'Downtown Ice Dragon',hp:100,center,radius:105,alt:40})
   )
+  K.allyJet(w,-125,58,240,{name:'Defense VTOL-1',center,radius:140,alt:58,phase:0,hp:220})
 
   w.phase='City defense'
   return {pos:new V(0,0,320),yaw:0}

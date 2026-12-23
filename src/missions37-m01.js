@@ -16,7 +16,7 @@ export const escape01={
  title:'Escape',
  location:'South-West Industrial Courtyard  /  Shared City',
  inCity:true,
- assets:[],
+ assets:['scoutTank','heavyTank','flameBull','nyxarion'],
  introSeconds:3.2,
  origin:[-240,0,500],
  briefing:'The Redwater Militia kept you in a workshop to build them weapons. You built a way out instead. Break the door, take the camp apart and drive out whatever armor they send after you.',

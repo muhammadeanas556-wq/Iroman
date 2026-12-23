@@ -12,7 +12,7 @@ export const arsenal03={
  title:'Stolen Arsenal',
  location:'East Logistics Corridor  /  Shared City',
  inCity:true,
- assets:[],
+ assets:['scoutTank','rocketTruck','vtolJet','nyxarion','flameBull'],
  introSeconds:3.0,
  origin:[260,0,420],
  briefing:'Seven hidden Redwater weapons depots line Redrock Canyon. Dismantle the outer outposts to uncover the North Stronghold, intercept armored supply convoys before they escape, and keep allied Viper pilots alive in the skies.',

@@ -99,11 +99,11 @@ export const suits=manifest.map(([title,spec,cruise,boost,damage,charge,jet],i)=
  throttle:4.1,run:6.9,sprint:12.6,carry:0,gauntlet:1,guard:.18,...hardware[title]
 }))
 
-// Only these armors can be selected or loaded in play: Titan (suit 1) plus the five
-// custom GLB suits (Mark 85, Hulkbuster, Mark VII, Mark 50, Mark 85 Stormbreaker =
-// suits 28-32). Suits 2-27 stay out of the hangar, selection and game entirely.
-// `slot` is the stable internal armor index used by the rig, finishes and audio.
-export const PLAYABLE=[0,27,28,29,30,31,32]
+// Only these three armors can be selected or loaded in play:
+// Suit 1 = Titan (slot 0), Suit 2 = Mark 85 (slot 27), Suit 6 = Mark 85 Stormbreaker (slot 31).
+// Suits 2-27 and removed suits 3 (Hulkbuster), 4 (Mark VII), 5 (Mark 50), 7 (Mark 50 Nanotech)
+// are excluded from the hangar, selection, and shortcuts.
+export const PLAYABLE=[0,27,31]
 export const roster=PLAYABLE.map(i=>({...suits[i],slot:i}))
 
 // Panels are drawn in millimetres. Build a single indexed mesh per joint so

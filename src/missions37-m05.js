@@ -12,7 +12,7 @@ export const compound05={
  title:'Jungle Stronghold',
  location:'East Financial Plaza  /  Shared City',
  inCity:true,
- assets:[],
+ assets:['scoutTank','forestGolem','umbraxon','protector'],
  introSeconds:3.0,
  origin:[380,0,220],
  briefing:'The Syndicate command compound is prepping three stolen long-range missiles. Smash the ten perimeter defenses, destroy all three launch silos before lift-off, and obliterate the mansion reactor core.',

@@ -12,7 +12,7 @@ export const factories04={
  title:'Army Base Raid',
  location:'West Industrial District  /  Shared City',
  inCity:true,
- assets:[],
+ assets:['scoutTank','rocketTruck','auric','ironvex'],
  introSeconds:3.0,
  origin:[-360,0,340],
  briefing:'Four alpine factories are mass-producing stolen weapons around Valdoria Town. Clear each factory perimeter before detonating the facility — striking recklessly will provoke Syndicate retaliation against the civilian workers.',

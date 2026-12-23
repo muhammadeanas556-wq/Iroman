@@ -34,7 +34,7 @@ const js=await build({
 })
 let mainJs=''
 for(const out of js.outputFiles){
-  if(out.path.endsWith('.js'))mainJs=out.text
+  if(out.path.endsWith('.js')||out.path==='<stdout>')mainJs=out.text
   else writeFileSync(out.path,out.contents)
 }
 const asset=name=>'data:image/jpeg;base64,'+read('src/textures/'+name+'.jpg').toString('base64')

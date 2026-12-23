@@ -1,6 +1,6 @@
 import * as T from 'three'
 import * as K from './missions37-kit.js'
-import { instance, hasModel } from './missions37-assets.js'
+import { instance, plain, hasModel } from './missions37-assets.js'
 const V = T.Vector3
 const { PI, sin, cos, atan2, hypot, min, max, abs, random } = Math
 const clamp = (x, a, b) => max(a, min(x, b))
@@ -234,28 +234,43 @@ export function battlesuit(w, x, y, z, { name = 'Enemy Battlesuit', hp = 175, sp
   return u
 }
 
-export function enemyJet(w, x, y, z, { name = 'Syndicate Interceptor', hp = 160, center, radius = 140, alt = 42, phase = 0 } = {}) {
-  const u = base(w, 'jet', { w, hp, radius: 3.8, height: 2.2, blocks: false, targetable: true, name, center: center.clone(), radius0: radius, alt, angle: phase, rest: rnd(1, 2) })
-  u.pos.set(x, w.floor + y, z); u.group.position.copy(u.pos)
-  const m = K.mat('eJet', 0x3b3538, .35, .7)
-  K.B(m, 1.6, .9, 8.6, 0, 1, 0, u.group); K.B(m, 8.8, .2, 2.8, 0, .95, -.4, u.group)
-  K.C(K.palette.hot(), .45, .9, 0, .95, -4.5, u.group).rotation.x = PI / 2
+export function enemyJet(w, x, y, z, { name = 'Stealth Fighter Jet', hp = 80, center, radius = 140, alt = 56, phase = 0, modelKey = 'stealthJet' } = {}) {
+  const safeAlt = max(alt, 48)
+  const u = base(w, 'jet', { w, hp, radius: 4.5, height: 2.8, blocks: false, targetable: true, name, center: center.clone(), radius0: radius, alt: safeAlt, angle: phase, rest: rnd(1, 2) })
+  u.pos.set(x, w.floor + max(y, safeAlt), z); u.group.position.copy(u.pos)
+  const hull = new T.Group(); u.group.add(hull)
+  if (hasModel(modelKey)) {
+    const sc = plain(modelKey)
+    const box = new T.Box3().setFromObject(sc)
+    const sz = box.getSize(new T.Vector3())
+    const s = 13.5 / max(sz.x, sz.z, 0.01)
+    sc.scale.setScalar(s)
+    const box2 = new T.Box3().setFromObject(sc)
+    sc.position.set(-(box2.min.x + box2.max.x) * 0.5, -box2.min.y, -(box2.min.z + box2.max.z) * 0.5)
+    hull.add(sc)
+  } else {
+    const m = K.mat('eJet', 0x3b3538, .35, .7)
+    K.B(m, 1.6, .9, 8.6, 0, 1, 0, hull); K.B(m, 8.8, .2, 2.8, 0, .95, -.4, hull)
+  }
+  K.C(K.palette.hot(), .42, 1.5, 0, 1.2, -6.5, hull).rotation.x = PI / 2
   u.update = dt => {
     if (!u.alive) return
-    u.age += dt; u.angle += dt * .38
+    u.age += dt; u.angle += dt * .34
     const nx = u.center.x + cos(u.angle) * u.radius0, nz = u.center.z + sin(u.angle) * u.radius0
-    const ny = w.floor + u.alt + sin(w.time * 1.3 + phase) * 7
+    const ny = w.floor + u.alt + sin(w.time * 1.1 + phase) * 6
     u.yaw = atan2(nx - u.pos.x, nz - u.pos.z)
     u.pos.set(nx, ny, nz); u.group.position.copy(u.pos); u.group.rotation.y = u.yaw
+    hull.rotation.z = -.28
     if (w.dormant) return
     u.rest -= dt
-    if (u.rest <= 0 && u.pos.distanceTo(w.player) < 160) {
-      u.rest = rnd(1.5, 2.6)
-      const o = u.pos.clone()
-      w.fireBolt(o, w.chest().sub(o).normalize(), { speed: 84, dmg: 8, owner: u, color: 0xff5a2a, life: 2.2 })
+    if (u.rest <= 0 && u.pos.distanceTo(w.player) < 180) {
+      u.rest = rnd(1.5, 2.5)
+      const o = u.pos.clone().add(new V(sin(u.yaw) * 4, 0, cos(u.yaw) * 4))
+      w.fireBolt(o, w.chest().sub(o).normalize(), { speed: 88, dmg: 8, owner: u, color: 0xff5a22, life: 2.4 })
+      w.hooks.fx?.flash(o, 0xff7a2a, 2.2, .08)
     }
   }
-  u.onDeath = () => { w.explode(u.pos.clone(), 12, 50, { source: 'jet', player: 14 }); u.group.visible = false }
+  u.onDeath = () => { w.explode(u.pos.clone(), 14, 55, { source: 'jet', player: 14 }); u.group.visible = false }
   return u
 }
 

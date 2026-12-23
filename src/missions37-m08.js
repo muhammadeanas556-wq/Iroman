@@ -11,7 +11,7 @@ export const destroyer08={
  title:'Lost Destroyer',
  location:'City Harbor & River Channel  /  Shared City',
  inCity:true,
- assets:[],
+ assets:['scoutTank','rocketTruck','vtolJet','voidNemesis','aetherion'],
  introSeconds:3.0,
  origin:[200,0,-40],
  briefing:'Our experimental naval destroyer has vanished behind four Arctic energy-field jammers. Destroy all four jammer generators to clear sensor interference, clear the coastal batteries, and sink the experimental Leviathan Submarine while keeping the destroyer afloat.',

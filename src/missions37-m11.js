@@ -12,7 +12,7 @@ export const island11={
  title:'Island Attack',
  location:'Northstar Waterfront & Pier  /  Shared City',
  inCity:true,
- assets:['fireDragon'],
+ assets:['fireDragon','doomreaver','stealthJet','vtolJet','protector','voidNemesis'],
  introSeconds:3.0,
  origin:[-208,0,-860],
  briefing:'A fortified island base has built a giant long-range cannon aimed at coastal cities. Knock out all four power coupling stations, clear the interceptor squadron, and defeat Commander Vane — lure his heavy blasts into the cannon to shatter it fast!',
@@ -102,7 +102,7 @@ export const island11={
    w.phase='Demon Warlord'
    w.say('CRIMSON DEMON WARLORD emerging at the island center!',3.2)
    const [ox,oz]=[w.origin.x,w.origin.z]
-   const boss=Monsters.bossMonster(w,'demon',ox,oz-45,{name:'Crimson Demon Warlord',hp:850,scale:2.2})
+   const boss=Monsters.bossMonster(w,'doomreaver',ox,oz-45,{name:'Velkaroth Doomreaver',hp:100})
    boss.hint=world=>island11.bossHint(world,boss)
    S.boss=boss;w.boss=boss
   }

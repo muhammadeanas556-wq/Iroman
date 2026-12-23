@@ -11,7 +11,7 @@ export const rescue10={
  title:'Offshore Rig Siege',
  location:'West Riverfront & Bridge  /  Shared City',
  inCity:true,
- assets:['fireDragon'],
+ assets:['fireDragon','scoutTank','rocketTruck','rhaum','ignaroth'],
  introSeconds:3.0,
  origin:[-380,0,-40],
  briefing:'Hostile monsters, armored gunships, and a Fire Dragon have seized the Offshore Oil Rig. Shatter the hostage lockdown generator, slay the Fire Dragon, and repel all three siege waves!',

@@ -12,7 +12,7 @@ export const tether12={
  title:'Secret Lab Tether',
  location:'Midtown Skyscraper District  /  Shared City',
  inCity:true,
- assets:[],
+ assets:['scoutTank','rocketTruck','stealthJet','hellforged','malgorath'],
  introSeconds:3.0,
  origin:[340,0,-420],
  briefing:'A massive orbital tether is harvesting solar power to arm the final citadel. Dismantle it layer by layer: destroy the 4 energy collectors, demolish the 4 control centers, then ascend the tether spire to sever all 5 main couplings before the countdown runs out!',

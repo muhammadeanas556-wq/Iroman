@@ -1091,6 +1091,8 @@ async function launch(){
    const missionFloor=missions?.active&&!missions.inCity?missions.world.floor:null
    const interiorFloor=interiors?.floorAt?.(pos)??null
    let floor=interiorFloor??missionFloor??land.ground(pos.x,pos.z)
+   if(!Number.isFinite(floor))floor=0
+   if(!Number.isFinite(pos.y)){pos.y=floor+.05;vel.y=0}
    if(diving&&(landed||pos.y<=floor+.03)){
      diving=false;vel.setScalar(0);pos.y=Math.max(floor+.08,pos.y)
      const p=eye(),r=12*kit.damage
@@ -1101,6 +1103,7 @@ async function launch(){
      shake=.32;glare=1;shockCD=3.6;flying=true
      floor=missionFloor??land.ground(pos.x,pos.z)
    }
+   if(pos.y<floor-.12){pos.y=floor+.03;vel.y=Math.max(0,vel.y)}
    if(pos.y<=floor+.025){
      if(vel.y< -14&&missionFloor===null&&city.ground(pos.x,pos.z)===0){shake=.09;sound.impact()}
      pos.y=floor+.021;vel.y=Math.max(0,vel.y)

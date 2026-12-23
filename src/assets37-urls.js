@@ -1,6 +1,5 @@
-// Optimised mission character & boss assets (webp textures, meshopt geometry) embedded as data URLs.
-// All missions now share the single existing Free-Flight City — unused off-map compound GLBs removed
-// to cut bundle size and RAM consumption across laptops and mobile devices.
+// Optimised mission character, monster, vehicle & boss assets (lazy-loaded per mission).
+// Release builds emit these as external binary .glb files under dist/assets/ with CDN caching.
 import demon from './assets37/horned-demon.glb'
 import cyclops from './assets37/cyclops.glb'
 import gargoyle from './assets37/gargoyle.glb'
@@ -9,6 +8,30 @@ import brute from './assets37/lava-brute.glb'
 import doom from './assets37/doom.glb'
 import fireDragon from './assets37/fire-dragon.glb'
 import iceDragon from './assets37/ice-dragon.glb'
+// 14 newly integrated monster & boss GLBs (decimated & normalized to 2.0m height, feet at y=0)
+import nyxarion from './assets37/mon-nyxarion.glb'
+import doomreaver from './assets37/mon-doomreaver.glb'
+import voidNemesis from './assets37/mon-void.glb'
+import auric from './assets37/mon-auric.glb'
+import hellforged from './assets37/mon-hellforged.glb'
+import ironvex from './assets37/mon-ironvex.glb'
+import umbraxon from './assets37/mon-umbraxon.glb'
+import malgorath from './assets37/mon-malgorath.glb'
+import protector from './assets37/mon-protector.glb'
+import rhaum from './assets37/mon-rhaum.glb'
+import forestGolem from './assets37/mon-forest-golem.glb'
+import ignaroth from './assets37/mon-ignaroth.glb'
+import aetherion from './assets37/mon-aetherion.glb'
+import flameBull from './assets37/mon-flame-bull.glb'
+// 5 newly integrated real 3D vehicle & fighter jet GLBs
+import vtolJet from './assets37/veh-vtol-jet.glb'
+import stealthJet from './assets37/veh-stealth-jet.glb'
+import scoutTank from './assets37/veh-scout-tank.glb'
+import heavyTank from './assets37/veh-heavy-tank.glb'
+import rocketTruck from './assets37/veh-rocket-truck.glb'
 export default {
- demon,cyclops,gargoyle,lurker,brute,doom,fireDragon,iceDragon
+ demon,cyclops,gargoyle,lurker,brute,doom,fireDragon,iceDragon,
+ nyxarion,doomreaver,voidNemesis,auric,hellforged,ironvex,umbraxon,
+ malgorath,protector,rhaum,forestGolem,ignaroth,aetherion,flameBull,
+ vtolJet,stealthJet,scoutTank,heavyTank,rocketTruck
 }
