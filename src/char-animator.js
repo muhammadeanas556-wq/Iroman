@@ -156,7 +156,12 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
   }
   const hasRig = !!(bones.Hips && bones.LeftArm && bones.RightArm && bones.LeftUpLeg && bones.RightUpLeg)
 
-  // Weapon mounts: parent directly to REAL LeftHand / RightHand bones when rigged (ZERO floating beside body!)
+  // Character-specific rest-pose arm relaxation (measured directly from each GLB's actual arm angle!):
+  // Prevents Thor (-67°) & Hawkeye (-74°) arms from over-rotating into their legs/thighs!
+  const ARM_RELAX = { thor: 0.04, cap: 0.44, hulk: 0.14, widow: 0.18, hawkeye: 0.02, loki: 0.36 }
+  const armRelaxZ = ARM_RELAX[role] ?? 0.24
+
+  // Weapon mounts: parent directly to REAL geometry-fitted LeftHand / RightHand bones!
   const rightMount = new T.Group(); rightMount.name = 'RightWeaponMount'
   const leftMount = new T.Group(); leftMount.name = 'LeftWeaponMount'
   const rBase = new T.Vector3(0.42 * scaleRef * forwardSign, 1.12 * scaleRef, 0.24 * scaleRef * forwardSign)
@@ -165,11 +170,11 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
   if (hasRig) {
     bones.RightHand.add(rightMount)
     bones.LeftHand.add(leftMount)
-    // Counter-rotate Z by ±0.50 so weapon axes stay upright/forward when A-pose arms drop to combat stance!
-    rightMount.position.set(0.02, -0.05, 0.04)
-    rightMount.rotation.set(0, 0, -0.50)
-    leftMount.position.set(-0.02, -0.05, 0.04)
-    leftMount.rotation.set(0, 0, 0.50)
+    // Counter-rotate Z by ±armRelaxZ so weapon axes stay straight UP (+Y) and FORWARD (+Z) inside the palm!
+    rightMount.position.set(0, -0.02, 0.03)
+    rightMount.rotation.set(0, 0, -armRelaxZ)
+    leftMount.position.set(0, -0.02, 0.03)
+    leftMount.rotation.set(0, 0, armRelaxZ)
   } else {
     rightMount.position.copy(rBase)
     leftMount.position.copy(lBase)
@@ -182,23 +187,23 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
     weapons.stormbreaker = buildStormbreakerMesh()
     weapons.mjolnir = buildMjolnirMesh()
     // Right hand firmly grips Stormbreaker handle (axe head forward/up); Left hand firmly grips real Mjolnir!
-    weapons.stormbreaker.position.set(0, -0.14, 0.04)
-    weapons.stormbreaker.rotation.set(PI * 0.28, 0, 0)
-    weapons.mjolnir.position.set(0, -0.02, 0.03)
+    weapons.stormbreaker.position.set(0, -0.06, 0.04)
+    weapons.stormbreaker.rotation.set(PI * 0.26, 0, 0)
+    weapons.mjolnir.position.set(0, -0.04, 0.03)
     weapons.mjolnir.rotation.set(PI * 0.34, 0, 0)
     rightMount.add(weapons.stormbreaker)
     leftMount.add(weapons.mjolnir)
   } else if (role === 'cap') {
     weapons.mjolnir = buildMjolnirMesh()
     weapons.shield = buildCapShieldMesh()
-    // Right hand firmly grips real Mjolnir; Left forearm straps Vibranium Shield flush against outer forearm!
-    weapons.mjolnir.position.set(0, -0.02, 0.03)
+    // Right hand firmly grips real Mjolnir; Left forearm straps Vibranium Shield on OUTER face (zero torso clipping!)
+    weapons.mjolnir.position.set(0, -0.04, 0.03)
     weapons.mjolnir.rotation.set(PI * 0.34, 0, 0)
     rightMount.add(weapons.mjolnir)
     if (hasRig && bones.LeftForeArm) {
       bones.LeftForeArm.add(weapons.shield)
-      weapons.shield.position.set(0.09, -0.13, 0.05)
-      weapons.shield.rotation.set(0, PI * 0.50, -0.48)
+      weapons.shield.position.set(0.16, -0.10, 0.05)
+      weapons.shield.rotation.set(0, PI * 0.50, -armRelaxZ)
     } else {
       leftMount.add(weapons.shield)
       weapons.shield.position.set(-0.08 * scaleRef, 0.04 * scaleRef, 0.16 * scaleRef)
@@ -224,6 +229,8 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
     }
   } else if (role === 'loki') {
     weapons.scepter = buildLokiScepterMesh()
+    weapons.scepter.position.set(0, -0.10, 0.04)
+    weapons.scepter.rotation.set(PI * 0.16, 0, 0)
     rightMount.add(weapons.scepter)
   }
 
@@ -304,8 +311,8 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
       // LeftArm (+X): negative Z rotation lowers arm to side! RightArm (-X): positive Z rotation lowers arm to side!
       let hipsRx = 0, hipsRy = 0, hipsRz = clamp(-yawVel * 0.05, -0.2, 0.2)
       let spineRx = 0, spineRy = 0
-      let lArmX = 0.06, lArmY = 0, lArmZ = -0.52, lForeX = -0.22
-      let rArmX = 0.06, rArmY = 0, rArmZ =  0.52, rForeX = -0.22
+      let lArmX = 0.04, lArmY = 0, lArmZ = -armRelaxZ, lForeX = -0.18
+      let rArmX = 0.04, rArmY = 0, rArmZ =  armRelaxZ, rForeX = -0.18
       let lUpX = 0, lLegX = 0, rUpX = 0, rLegX = 0
       let posY = baseModelY
 
@@ -315,15 +322,15 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
         hipsRx = fLean
         hipsRz = clamp(-yawVel * 0.14, -0.45, 0.45)
         posY += sin(time * 3.4) * 0.12
-        lArmX = 0.35; lArmZ = -0.42; lForeX = -0.15
-        rArmX = 0.35; rArmZ =  0.42; rForeX = -0.15
+        lArmX = 0.35; lArmZ = -armRelaxZ * 0.8; lForeX = -0.15
+        rArmX = 0.35; rArmZ =  armRelaxZ * 0.8; rForeX = -0.15
         lUpX = 0.10; lLegX = 0.12; rUpX = 0.16; rLegX = 0.18
       } else if (airborne) {
         // High Super-Jump / Falling pose
         const vy = state.vy || 0
         hipsRx = vy > 0 ? -0.12 : 0.18
-        lArmX = -1.25; lArmZ = -0.22; lForeX = -0.45
-        rArmX = -1.25; rArmZ =  0.22; rForeX = -0.45
+        lArmX = -1.25; lArmZ = -armRelaxZ * 0.5; lForeX = -0.45
+        rArmX = -1.25; rArmZ =  armRelaxZ * 0.5; rForeX = -0.45
         lUpX = -0.55; lLegX = 0.85; rUpX = -0.22; rLegX = 0.45
       } else if (speed > 0.25) {
         // Full athletic Walk / Run skeletal cycle!
@@ -342,15 +349,15 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
         // Arms: natural opposite swing to legs + bent elbows!
         lArmX =  s * 0.58 * runK
         rArmX = -s * 0.58 * runK
-        lForeX = -0.35 - max(0, -s * 0.45 * runK)
-        rForeX = -0.35 - max(0,  s * 0.45 * runK)
+        lForeX = -0.28 - max(0, -s * 0.45 * runK)
+        rForeX = -0.28 - max(0,  s * 0.45 * runK)
       } else {
-        // Natural standing idle breathing (arms relaxed at sides, ZERO A-pose!)
+        // Natural standing idle breathing (arms relaxed at character's calibrated stance!)
         const br = sin(time * 2.4)
         spineRx = br * 0.028
-        lArmZ = -0.54 + br * 0.025
-        rArmZ =  0.54 - br * 0.025
-        lForeX = -0.26; rForeX = -0.26
+        lArmZ = -armRelaxZ + br * 0.02
+        rArmZ =  armRelaxZ - br * 0.02
+        lForeX = -0.22; rForeX = -0.22
       }
 
       // Apply Combat Action Overrides directly to the Mixamo Skeleton!

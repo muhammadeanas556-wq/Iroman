@@ -164,8 +164,8 @@ function spawnLokiBoss(w, x, z, center) {
   const built = cloneAvengerModel('loki')
   let lokiMesh = null
   if (built?.scene) {
-    // Enlarged slightly (1.95x) so Loki is clearly visible and easy to target in battle!
-    built.scene.scale.setScalar(1.95)
+    // Imposing Boss scale (1.65x -> ~3.26m tall, clearly visible & well-proportioned vs Avengers, 18-bone rigged!)
+    built.scene.scale.setScalar(1.65)
     g.add(built.scene)
     lokiMesh = built.scene
   } else {
@@ -174,7 +174,7 @@ function spawnLokiBoss(w, x, z, center) {
     g.add(body)
     lokiMesh = body
   }
-  const lokiAnim = createCharacterAnimator(g, lokiMesh, { role: 'loki', forwardSign: 1, height: 4.1 })
+  const lokiAnim = createCharacterAnimator(g, lokiMesh, { role: 'loki', forwardSign: 1, height: 3.3 })
   // Glowing green scepter energy halo + mystic ring
   const aura = new T.Mesh(
     new T.TorusGeometry(1.9, 0.08, 8, 28).rotateX(PI / 2),
@@ -191,8 +191,8 @@ function spawnLokiBoss(w, x, z, center) {
     name: 'LOKI — GOD OF MISCHIEF',
     hp: 100,
     maxHp: 100,
-    radius: 2.05,
-    height: 4.1,
+    radius: 1.65,
+    height: 3.3,
     shape: 'cyl',
     pos: new V(x, w.groundAt ? w.groundAt(x, z) : w.floor, z),
     anim: lokiAnim,

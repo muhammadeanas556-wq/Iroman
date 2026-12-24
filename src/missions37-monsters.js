@@ -88,12 +88,17 @@ export function monster(w,kind,x,z,o={}){
  const u={type:'soldier',team:'enemy',alive:true,boss:!!(o.boss??K.boss),name:o.name||K.hint||kind,hp,maxHp:hp,
   pos:new V(x,gy,z),vx:0,vy:0,vz:0,grounded:true,yaw:o.yaw||0,group:g,id:w.nextId++,flash:0,age:0,
   armor:null,blastMul:1,radius:K.radius,height:K.height,shape:'cyl',w,kind,K,role:kind,state:'idle',act:'move',actT:0,
-  route:o.route||null,leg:0,wait:rnd(0,2),last:new V(),aggro:0,alertT:0,seen:0,look:rnd(0,.3),
-  strafe:random()<.5?-1:1,strafeT:rnd(1,2.5),cool:rnd(.2,.8),stagger:0,deadAge:0,mats:inst.mats,hold:!!o.hold,
-  walkPhase:rnd(0,6.28),moveSpeed:0,dieFall:0,hasClips:inst.clips.length>0}
+  route:o.route||null,leg:0,wait:rnd(0,2),last:new V(),aggro:0,alertT:0,seen:0,look:rnd(0,.22),
+  strafe:random()<.5?-1:1,strafeT:rnd(1,2.5),cool:rnd(.2,.8),stagger:0,hitPitch:0,hitRoll:0,deadAge:0,mats:inst.mats,hold:!!o.hold,
+  walkPhase:rnd(0,6.28),moveSpeed:0,curSpeed:0,dieFall:0,atkCombo:0,hasClips:inst.clips.length>0}
  w.units.push(u)
  const model=inst.scene;model.scale.setScalar(K.scale);g.add(model);u.model=model
  g.position.copy(u.pos);g.rotation.y=u.yaw
+ // Readable Attack Preparation Telegraph Ring (visible ONLY during attack windup!)
+ const teleMat=new T.MeshBasicMaterial({color:0xff4422,transparent:true,opacity:0,side:T.DoubleSide,depthWrite:false,toneMapped:false})
+ const teleRing=new T.Mesh(new T.RingGeometry(0.65,1.0,22).rotateX(-PI/2),teleMat)
+ teleRing.position.y=0.14;teleRing.visible=false;g.add(teleRing)
+ u.teleRing=teleRing;u.teleMat=teleMat
  const mixer=new T.AnimationMixer(model),acts={}
  for(const c of inst.clips){
   const a=mixer.clipAction(c);acts[c.name]=a
@@ -110,36 +115,69 @@ export function monster(w,kind,x,z,o={}){
  u.play=play;play('Idle',0)
  if(u.hasClips)mixer.update(rnd(0,2))
  u.onHit=info=>{
-  if(u.state!=='engage'){u.state='engage';u.act='move';u.actT=0;u.last.copy(w.player);w.noise(u.pos,28,u)}
-  if(!K.resist&&u.act!=='attack'&&u.act!=='leap'){u.stagger=.2}
+  if(!u.alive)return
+  if(u.state!=='engage'){u.state='engage';u.act='move';u.actT=0;u.last.copy(w.player);w.noise(u.pos,32,u)}
+  // Directional hit reaction (pitch & roll away from impact vector!)
+  const dx=u.pos.x-w.player.x,dz=u.pos.z-w.player.z,l=hypot(dx,dz)||1
+  const relF=(dx*sin(u.yaw)+dz*cos(u.yaw))/l
+  const relS=(dx*cos(u.yaw)-dz*sin(u.yaw))/l
+  u.hitPitch=-relF*(K.resist?.16:.30)
+  u.hitRoll=relS*(K.resist?.12:.24)
+  if(!K.resist&&u.act!=='attack'&&u.act!=='leap'){u.stagger=.26}else{u.stagger=max(u.stagger,.12)}
   if(info?.point&&!info.blast){
-   const dx=u.pos.x-w.player.x,dz=u.pos.z-w.player.z,l=hypot(dx,dz)||1,k=K.resist?.8:2.4
+   const k=K.resist?.9:2.8
    u.vx=(u.vx||0)+(dx/l)*k;u.vz=(u.vz||0)+(dz/l)*k
   }
  }
- u.onDeath=()=>{play('Die',.12,1,true);u.leapOn=false}
+ u.onDeath=()=>{
+  play('Die',.12,1,true);u.leapOn=false
+  if(u.teleRing)u.teleRing.visible=false
+ }
  u.update=dt=>monsterAI(u,w,dt)
  return u
 }
 
 function drive(u,w,heading,speed,dt){
- if(u.avoidT>0){u.avoidT-=dt;heading+=u.avoidDir*1.05}
+ // Smooth acceleration & deceleration (no instant robotic velocity snapping!)
+ u.curSpeed+=(speed-u.curSpeed)*min(1,dt*7.5)
+ const sp=u.curSpeed
+ if(sp<.05){u.moveSpeed=0;return}
+ // Monster-to-monster separation steering (prevents overlapping clumps!)
+ let sepX=0,sepZ=0
+ for(const o of w.units){
+  if(o===u||!o.alive||o.team!==u.team)continue
+  const dx=u.pos.x-o.pos.x,dz=u.pos.z-o.pos.z
+  const minD=u.radius+o.radius+.75
+  const d2=dx*dx+dz*dz
+  if(d2>1e-4&&d2<minD*minD){
+   const d=Math.sqrt(d2),push=(minD-d)/minD
+   sepX+=(dx/d)*push*1.4;sepZ+=(dz/d)*push*1.4
+  }
+ }
+ let hx=sin(heading)+sepX,hz=cos(heading)+sepZ
+ if(u.avoidT>0){
+  u.avoidT-=dt
+  const ah=atan2(hx,hz)+u.avoidDir*1.12
+  hx=sin(ah);hz=cos(ah)
+ }
+ const hl=hypot(hx,hz)||1;hx/=hl;hz/=hl
  const x0=u.pos.x,z0=u.pos.z
- u.pos.x+=sin(heading)*speed*dt;u.pos.z+=cos(heading)*speed*dt
+ u.pos.x+=hx*sp*dt;u.pos.z+=hz*sp*dt
  w.collide(u.pos,u.radius,u)
  const moved=hypot(u.pos.x-x0,u.pos.z-z0)
  u.moveSpeed=moved/max(dt,1e-4)
- if(speed>1&&moved<speed*dt*.35){
+ // Proactive obstacle avoidance: quickly steer around walls/corners instead of pushing!
+ if(sp>1&&moved<sp*dt*.45){
   u.stuckT=(u.stuckT||0)+dt
-  if(u.stuckT>.4&&!(u.avoidT>0)){u.avoidT=1.1;u.avoidDir=u.avoidDir?-u.avoidDir:(random()<.5?-1:1);u.stuckT=0}
- }else u.stuckT=max(0,(u.stuckT||0)-dt)
+  if(u.stuckT>.18&&!(u.avoidT>0)){u.avoidT=.95;u.avoidDir=u.avoidDir?-u.avoidDir:(random()<.5?-1:1);u.stuckT=0}
+ }else u.stuckT=max(0,(u.stuckT||0)-dt*1.5)
 }
 function locomote(u,speed){
  const K=u.K
- u.moveSpeed=speed
- if(speed<.15)u.play('Idle',.25)
- else if(speed<K.walk*1.7)u.play('Walk',.2,clamp(speed/K.walk,.6,1.6))
- else u.play('Run',.2,clamp(speed/K.run,.7,1.5))
+ const realSpd=u.moveSpeed
+ if(speed<.15&&realSpd<.2){u.play('Idle',.22)}
+ else if(realSpd<K.walk*1.55){u.play('Walk',.18,clamp(realSpd/max(.4,K.walk),.55,1.55))}
+ else{u.play('Run',.16,clamp(realSpd/max(.8,K.run),.65,1.5))}
 }
 // Procedural locomotion, breathing, torso twist, lunge & death pose for static sculpted GLB monsters
 function animateProceduralMonster(u,dt){
@@ -200,7 +238,21 @@ function monsterAI(u,w,dt){
  u.flash=max(0,u.flash-dt*6)
  for(const m of u.mats)if(m.emissive)m.emissiveIntensity=u.flash*1.3
  u.stagger=max(0,u.stagger-dt)
- if(u.hasClips)u.model.rotation.x=-.16*clamp(u.stagger/.2,0,1)
+ if(u.hasClips){
+  const stK=clamp(u.stagger/.26,0,1)
+  u.model.rotation.x=(u.hitPitch||-.16)*stK
+  u.model.rotation.z=(u.hitRoll||0)*stK
+ }
+ if(u.teleRing){
+  const showTele=u.act==='attack'&&!u.struck
+  u.teleRing.visible=showTele
+  if(showTele){
+   const wp=clamp(u.atkT/max(.1,u.K.windup),0,1)
+   const sc=(u.K.slam||u.K.reach)*(0.45+0.6*wp)
+   u.teleRing.scale.setScalar(sc)
+   u.teleMat.opacity=0.25+0.55*wp
+  }
+ }
  if(w.dormant){
   w.applyGroundPhysics?.(u,dt)
   u.group.position.copy(u.pos)
@@ -209,15 +261,15 @@ function monsterAI(u,w,dt){
  const P=w.player,dx=P.x-u.pos.x,dz=P.z-u.pos.z,dist=hypot(dx,dz),face=aimFlat(u.pos,P)
  u.look-=dt
  if(u.look<=0){
-  u.look=.2+random()*.12
-  const cone=u.state==='idle'?1.4:3.2,diff=abs(wrap(face-u.yaw))
-  let can=dist<K.sight*(u.state==='idle'?1:1.5)&&diff<cone
+  u.look=.18+random()*.1
+  const cone=u.state==='idle'?1.85:3.2,diff=abs(wrap(face-u.yaw))
+  let can=dist<K.sight*(u.state==='idle'?1:1.5)&&(diff<cone||dist<20)
   if(can)can=w.los(new V(u.pos.x,u.pos.y+K.height*.8,u.pos.z),w.chest())
   u.seen=can?1:0
   if(can){
    u.last.copy(P)
-   if(u.state!=='engage'){u.aggro+=u.state==='idle'?.6:1;if(u.aggro>=1||dist<18)aggro(u,w)}
-  }else u.aggro=max(0,u.aggro-.12)
+   if(u.state!=='engage'){u.aggro+=u.state==='idle'?.75:1;if(u.aggro>=1||dist<22)aggro(u,w)}
+  }else u.aggro=max(0,u.aggro-.1)
  }
  let speed=0,heading=u.yaw
  if(u.state==='idle'){
@@ -269,11 +321,12 @@ function engage(u,w,dt,dist,face){
    if(u.actT<=0){u.act='move';u.play('Run',.2)}
    return 0
   case 'attack':{
-   u.moveSpeed=0
-   if(u.actT>.18+u.fixT)u.yaw=turn(u.yaw,face,dt*5)
+   u.moveSpeed=0;u.curSpeed=0
+   if(u.atkT<K.windup*.82)u.yaw=turn(u.yaw,face,dt*5.5)
    u.atkT+=dt
+   // Active Attack Window ONLY (never passive proximity damage, max 1 hit per swing!)
    if(!u.struck&&u.atkT>=K.windup){u.struck=true;strike(u,w,dist,face)}
-   if(u.atkT>=u.atkLen){u.act='move';cooldown(u);u.play('Idle',.15)}
+   if(u.atkT>=u.atkLen){u.act='recover';u.actT=K.style==='bruiser'?.55:.34;u.play('Idle',.18)}
    return 0
   }
   case 'leap':{
