@@ -195,7 +195,7 @@ export function createAvengerSelect({ onStart, onCancel, getIronManModel }) {
     }))
     abilEl.innerHTML = [...moveRows, ...abilRows].map(a => `<div><kbd>${a.key}</kbd><b>${a.name}</b><span>${a.desc}</span></div>`).join('')
     startBtn.textContent = `Start Mission as ${hero.name}`
-    showModel(hero)
+    if (!isMobileDev) showModel(hero)
   }
 
   startBtn.onclick = () => {
@@ -208,22 +208,31 @@ export function createAvengerSelect({ onStart, onCancel, getIronManModel }) {
     onCancel?.()
   }
 
+  const isMobileDev = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && typeof innerWidth === 'number' && innerWidth < 1024))
+
   async function open() {
     openFlag = true
     root.hidden = false
-    ensurePreview()
+    if (!isMobileDev) {
+      ensurePreview()
+    } else if (tagEl) {
+      tagEl.textContent = 'Mobile Optimized — Tap Start'
+    }
     select(selectedId)
     cancelAnimationFrame(rafId)
-    rafId = requestAnimationFrame(animatePreview)
-    // Load real 3D character GLBs lazily when character select opens, then refresh preview!
-    await loadAvengerAssets(['thor', 'cap', 'hulk', 'widow', 'hawkeye', 'loki'])
-    if (openFlag) showModel(AVENGERS_ROSTER.find(h => h.id === selectedId) || AVENGERS_ROSTER[0])
+    if (!isMobileDev) {
+      rafId = requestAnimationFrame(animatePreview)
+      // Desktop only: preload 3D previews lazily; on Mobile we load ONLY the chosen hero on Start to prevent iOS/Android OOM crashes!
+      await loadAvengerAssets(['thor', 'cap', 'hulk', 'widow', 'hawkeye', 'loki'])
+      if (openFlag) showModel(AVENGERS_ROSTER.find(h => h.id === selectedId) || AVENGERS_ROSTER[0])
+    }
   }
 
   function close() {
     openFlag = false
     root.hidden = true
     cancelAnimationFrame(rafId)
+    if (pivot) pivot.clear()
   }
 
   return {

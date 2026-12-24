@@ -34,11 +34,15 @@ function polishModel(scene, key) {
   })
 }
 
+const isMobileBrowser = () => typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && typeof innerWidth === 'number' && innerWidth < 1024))
+
 export async function loadAvengerAssets(keys = ['thor', 'cap', 'hulk', 'widow', 'hawkeye', 'loki', 'mjolnir']) {
   if (typeof document === 'undefined') return
   const urls = await getUrls()
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  await Promise.all(keys.map(key => {
+  const mobile = isMobileBrowser()
+
+  const loadOne = key => {
     if (cache.has(key)) return Promise.resolve(cache.get(key))
     if (inflight.has(key)) return inflight.get(key)
     const url = urls[key]
@@ -55,7 +59,17 @@ export async function loadAvengerAssets(keys = ['thor', 'cap', 'hulk', 'widow', 
     })
     inflight.set(key, p)
     return p
-  }))
+  }
+
+  // On Mobile (iPhone & Android): load sequentially with frame yields to prevent GPU/RAM OOM spikes!
+  if (mobile) {
+    for (const key of keys) {
+      await loadOne(key)
+      await new Promise(r => setTimeout(r, 16))
+    }
+    return
+  }
+  await Promise.all(keys.map(loadOne))
 }
 
 export function hasAvengerModel(key) {
@@ -70,11 +84,17 @@ export function cloneAvengerModel(key) {
   if (!entry) return null
   const tpl = entry.scene || entry
   const g = cloneSkinned(tpl)
-  // Clone materials only if needed for hit-flash isolation
+  // On Mobile, share base materials (avoid duplicating heavy PBR texture/shader instances per clone!)
+  const mobile = isMobileBrowser()
   const mats = []
   g.traverse(o => {
     if (!o.isMesh) return
     o.frustumCulled = !o.isSkinnedMesh
+    if (mobile) {
+      o.castShadow = false
+      for (const m of [].concat(o.material)) if (m) mats.push(m)
+      return
+    }
     const arr = Array.isArray(o.material) ? o.material : [o.material]
     const next = arr.map(m => {
       const c = m.clone()

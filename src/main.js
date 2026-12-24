@@ -383,11 +383,13 @@ async function launch(){
        const pct=Math.min(82,Math.round(8+mPct*0.58+(avDone?16:0)))
        missions.loading.update(pct,avDone?'Loading Enemies & Environment':'Loading Avengers & Battlefield Assets')
      }
+     const isMob=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||'')||(navigator.maxTouchPoints>1&&innerWidth<1024)
+     const wantAvKeys=isMob?[...new Set([def.modelKey,'loki',(def.id==='thor'||def.id==='cap')?'mjolnir':null].filter(Boolean))]:['thor','cap','hulk','widow','hawkeye','loki','mjolnir']
      await Promise.all([
        missions.hasAssetsFor('age_of_ultron')?(mPct=100,Promise.resolve()):missions.ensureAssets('age_of_ultron',{
          onProgress:({loaded,total,pct})=>{mPct=pct;missions.loading.update(Math.min(80,Math.round(8+pct*0.58+(avDone?16:0))),`Loading Battlefield Assets (${loaded} / ${total})`)}
        }),
-       loadAvengerAssets(['thor','cap','hulk','widow','hawkeye','loki','mjolnir']).then(()=>{avDone=true;report()})
+       loadAvengerAssets(wantAvKeys).then(()=>{avDone=true;report()})
      ])
      missions.loading.update(86,'Initializing Physics & Squad')
      await nextFrame()
