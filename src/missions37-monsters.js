@@ -127,6 +127,16 @@ export function monster(w,kind,x,z,o={}){
   walkPhase:rnd(0,6.28),moveSpeed:0,curSpeed:0,dieFall:0,atkCombo:0,hasClips:inst.clips.length>0}
  w.units.push(u)
  const model=inst.scene;model.scale.setScalar(K.scale);g.add(model);u.model=model
+ // Collect Mixamo bones for our 13 newly rigged humanoid monster GLBs (enables real leg/knee/arm/weapon animation!)
+ const rigBones={},rigRest={}
+ if(!u.hasClips){
+  model.traverse(o=>{
+   if(!o.isBone)return
+   const short=o.name.replace(/^mixamorig:?/,'')
+   if(!rigBones[short]){rigBones[short]=o;rigRest[short]=o.quaternion.clone()}
+  })
+ }
+ u.rigBones=rigBones.Hips?rigBones:null;u.rigRest=rigRest
  g.position.copy(u.pos);g.rotation.y=u.yaw
  // Readable Attack Preparation Telegraph Ring (visible ONLY during attack windup!)
  const teleMat=new T.MeshBasicMaterial({color:0xff4422,transparent:true,opacity:0,side:T.DoubleSide,depthWrite:false,toneMapped:false})
@@ -213,7 +223,14 @@ function locomote(u,speed){
  else if(realSpd<K.walk*1.55){u.play('Walk',.18,clamp(realSpd/max(.4,K.walk),.55,1.55))}
  else{u.play('Run',.16,clamp(realSpd/max(.8,K.run),.65,1.5))}
 }
-// Procedural locomotion, breathing, torso twist, lunge & death pose for static sculpted GLB monsters
+const _me=new T.Euler(),_mq=new T.Quaternion(),_mtq=new T.Quaternion()
+function setMonBone(u,name,rx,ry,rz,a){
+ const b=u.rigBones?.[name],r0=u.rigRest?.[name];if(!b||!r0)return
+ _mq.setFromEuler(_me.set(rx,ry,rz,'XYZ'))
+ _mtq.copy(r0).multiply(_mq)
+ b.quaternion.slerp(_mtq,a)
+}
+// Real 18-bone skeletal locomotion, weapon-arm swings, hit stagger & death collapse for rigged monsters!
 function animateProceduralMonster(u,dt){
  if(u.hasClips)return
  if(!u.alive){
@@ -225,8 +242,55 @@ function animateProceduralMonster(u,dt){
  }
  const spd=u.moveSpeed||0
  const baseSc=u.baseScale||(u.baseScale=u.model.scale.x)
+ if(u.rigBones){
+  // REAL 18-BONE MIXAMO SKELETAL LOCOMOTION & WEAPON COMBAT (ZERO rigid sliding, ZERO hopping!)
+  const a=clamp(1-Math.exp(-14*max(0.005,dt)),0.18,1)
+  let hRx=0,hRy=0,spRx=0,spRy=0,lAX=0,lAZ=-0.12,lFX=-0.2,rAX=0,rAZ=0.12,rFX=-0.2,lUX=0,lLX=0,rUX=0,rLX=0
+  if(spd>.2){
+   const runK=clamp(spd/max(2,u.K.walk),0.45,1.45)
+   u.walkPhase+=dt*(4.6+spd*0.85)
+   const s=sin(u.walkPhase),c=cos(u.walkPhase)
+   hRx=clamp(spd*0.02,0.04,0.22);hRy=s*0.10*runK;spRy=-s*0.14*runK
+   lUX=-s*0.66*runK;rUX=s*0.66*runK
+   lLX=max(0,-c*0.82*runK)+0.08;rLX=max(0,c*0.82*runK)+0.08
+   lAX=s*0.52*runK;rAX=-s*0.52*runK
+   lFX=-0.25-max(0,-s*0.4*runK);rFX=-0.25-max(0,s*0.4*runK)
+  }else{
+   u.walkPhase+=dt*2.2
+   const br=sin(u.walkPhase)
+   spRx=br*0.035;lAZ=-0.14+br*0.02;rAZ=0.14-br*0.02
+  }
+  if(u.act==='attack'){
+   const p=clamp(u.atkT/max(.1,u.K.windup),0,1.45)
+   const isHeavy=u.K.style==='bruiser'||u.giant
+   if(p<1){
+    // Wind-up: raise weapon arm (or both arms for heavy slam!)
+    spRx=-0.22*p;spRy=isHeavy?0:-0.45*p
+    rAX=-2.25*p;rFX=-0.35*p
+    if(isHeavy){lAX=-2.25*p;lFX=-0.35*p}
+   }else{
+    // Active weapon slash / heavy slam follow-through!
+    const f=clamp((p-1)/0.45,0,1),sw=1-f
+    spRx=0.42*sw;spRy=isHeavy?0:0.55*sw
+    rAX=-2.25*(1-sw*0.85)+0.45*sw;rFX=-0.15
+    if(isHeavy){lAX=-2.25*(1-sw*0.85)+0.45*sw;lFX=-0.15}
+   }
+  }else if(u.act==='roar'){
+   spRx=-0.28;lAX=-1.6;lAZ=0.35;rAX=-1.6;rAZ=-0.35
+  }
+  if(u.stagger>0)spRx-=0.28*clamp(u.stagger/.25,0,1)
+  setMonBone(u,'Hips',hRx,hRy,0,a)
+  setMonBone(u,'Spine',spRx*0.5,spRy*0.5,0,a)
+  setMonBone(u,'Spine1',spRx*0.5,spRy*0.5,0,a)
+  setMonBone(u,'LeftArm',lAX,0,lAZ,a);setMonBone(u,'LeftForeArm',lFX,0,0,a)
+  setMonBone(u,'RightArm',rAX,0,rAZ,a);setMonBone(u,'RightForeArm',rFX,0,0,a)
+  setMonBone(u,'LeftUpLeg',lUX,0,0,a);setMonBone(u,'LeftLeg',lLX,0,0,a)
+  setMonBone(u,'RightUpLeg',rUX,0,0,a);setMonBone(u,'RightLeg',rLX,0,0,a)
+  u.model.position.set(0,0,0);u.model.rotation.set(0,0,0);u.model.scale.set(baseSc,baseSc,baseSc)
+  return
+ }
  if(spd>.2){
-  // Grounded natural locomotion (ZERO bouncing/hopping off the ground — feet stay planted!)
+  // Grounded natural locomotion for quadrupeds (ZERO bouncing/hopping!)
   u.walkPhase+=dt*(3.6+spd*0.85)
   const s=sin(u.walkPhase)
   u.model.position.y=0

@@ -584,6 +584,8 @@ async function launch(){
    else if(mode==='home'&&!renew)startFreeFlight()
    if(mode==='home')setLighting(lighting)
    mode='play';document.body.dataset.mode=mode;stats.anchor();syncStormUI()
+  // Push browser history guard when entering play so accidental mobile/PC Back gestures pause instead of exiting the mission!
+  try{if(!history.state?.aegisPlay)history.pushState({aegisPlay:true},'')}catch{}
    if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
    if(!actions.dead)requestLock()
  }
@@ -752,8 +754,19 @@ async function launch(){
    if(mode==='play')notify('Graphics · '+next[0].toUpperCase()+next.slice(1),1.5)
  }
  by('sound').onclick=mute
- document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&mode==='play'&&!actions.dead)pause()})
- addEventListener('blur',()=>{clearKeys();pause()})
+ document.addEventListener('pointerlockchange',()=>{
+  if(!document.pointerLockElement&&mode==='play'&&!actions.dead){
+   if(document.activeElement?.closest?.('#m13Hud, .m13-bar, #touchHud'))return
+   pause()
+  }
+ })
+ addEventListener('blur',()=>{clearKeys();if(mode==='play'&&!missions?.active)pause()})
+ addEventListener('popstate',()=>{
+  if(mode==='play'&&missions?.active){
+   try{history.pushState({aegisPlay:true},'')}catch{}
+   pause()
+  }
+ })
  addEventListener('contextmenu',e=>e.preventDefault())
  let cheatBuf=''
  addEventListener('keydown',e=>{

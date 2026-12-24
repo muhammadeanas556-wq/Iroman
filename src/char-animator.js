@@ -14,9 +14,9 @@ export function buildMjolnirMesh() {
   const tpl = getMjolnirTemplate?.()
   if (tpl) {
     const m = tpl.clone(true)
-    m.scale.setScalar(1.05)
-    // Center grip at y = 0.15 so closed palm wraps cleanly around the leather handle with Uru head projecting outward!
-    m.position.set(0, -0.15, 0)
+    m.scale.setScalar(1.0)
+    // Center palm grip squarely around leather handle (matching Cap reference photos: Uru head upright above fist!)
+    m.position.set(0, -0.18, 0)
     g.add(m)
     return g
   }
@@ -54,6 +54,8 @@ export function buildCapShieldMesh() {
   const tpl = getCapShieldTemplate?.()
   if (tpl) {
     const m = tpl.clone(true)
+    // Compact realistic proportions (~0.61m diameter, matching both Captain America reference images!)
+    m.scale.setScalar(0.80)
     m.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false } })
     g.add(m)
     return g
@@ -205,14 +207,13 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
   } else if (role === 'cap') {
     weapons.mjolnir = buildMjolnirMesh()
     weapons.shield = buildCapShieldMesh()
-    // Right hand firmly grips real Mjolnir handle (Uru head forward, zero upside-down/hip clipping); Left forearm straps Shield!
+    // Match both Captain America reference photos: Mjolnir upright in right fist (Uru head clearly above hand!), compact shield strapped flush on outer left forearm!
     weapons.mjolnir.position.set(0, 0, 0.02)
-    weapons.mjolnir.rotation.set(PI * 0.42, 0, 0)
+    weapons.mjolnir.rotation.set(PI * 0.12, 0, 0)
     rightMount.add(weapons.mjolnir)
     if (hasRig && bones.LeftForeArm) {
       bones.LeftForeArm.add(weapons.shield)
-      // Mount new real 3D Captain America Shield cleanly on OUTER face of LeftForeArm (zero body clipping!)
-      weapons.shield.position.set(0.11, -0.06, 0.04)
+      weapons.shield.position.set(0.10, -0.05, 0.04)
       weapons.shield.rotation.set(0, PI * 0.50, -armRelaxZ)
     } else {
       leftMount.add(weapons.shield)
