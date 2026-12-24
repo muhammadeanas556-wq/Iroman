@@ -178,7 +178,10 @@ export function findFrontEnemyTarget({ origin, forward, maxRange = 13.5, coneCos
     for (const list of [invasion.units || [], invasion.towers || []]) {
       for (const t of list) {
         if (!t || t.hp <= 0 || t.flight || (t.core && invasion.shielded)) continue
-        tmpCenter.set(t.pos.x, t.pos.y + (t.ground || t.maxHp ? (t.height || 2) * 0.5 : 0), t.pos.z)
+        const ty = t.maxHp
+          ? T.MathUtils.clamp(origin.y, t.pos.y + 1, t.pos.y + Math.max(2, (t.height || 2) - 1))
+          : t.pos.y + (t.ground ? (t.height || 2) * 0.5 : 0)
+        tmpCenter.set(t.pos.x, ty, t.pos.z)
         consider(tmpCenter, t)
       }
     }
@@ -309,7 +312,16 @@ export function applyStormbreakerAttack({
       resolveDamage: target => {
         const boss = isBossTarget(target, 'invasion')
         const fullHp = target.maxHp || target.baseHp || target.hp || 100
-        const { amount } = computeStormbreakerDamage(fullHp, attackKind, boss, false)
+        const { amount: flatAmount } = computeStormbreakerDamage(fullHp, attackKind, boss, false)
+        // Invasion Relay Towers (780 HP), Rift Core (1320 HP), and Capital Cruisers (2650 HP)
+        // use the exact configured Stormbreaker percentage (15% throw / 25% heavy slam) of fullHp!
+        const isHeavy = attackKind === 'heavy_lightning' || attackKind === 'charge'
+        const cfgPct = isHeavy
+          ? (COMBAT_CONFIG.stormbreaker.heavyLightning.normalDamagePct ?? 0.25)
+          : (COMBAT_CONFIG.stormbreaker.throw.normalDamagePct ?? 0.15)
+        const amount = (target.maxHp || target.kind === 'capital')
+          ? Math.max(flatAmount, Math.round(fullHp * cfgPct))
+          : flatAmount
         return { amount, boss }
       }
     })

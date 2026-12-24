@@ -447,6 +447,10 @@ export function createStormbreaker(scene, {
     if (!alive) return false
     const p = u.pos || u.p
     if (!p) return false
+    if (u.maxHp && (u.height || 0) > 12 && lock.point) {
+      out.set(p.x, T.MathUtils.clamp(lock.point.y, p.y + 1, p.y + u.height - 1), p.z)
+      return true
+    }
     out.set(p.x, p.y + (u.height || u.h || 1.5) * 0.52, p.z)
     return true
   }
@@ -566,25 +570,30 @@ export function createStormbreaker(scene, {
       if (heavyForward.lengthSq() > 0.01) heavyForward.normalize()
     }
 
-    // Re-evaluate front enemy at strike apex so moving enemies right in front of Iron Man are tracked accurately.
+    // Re-evaluate front enemy at strike apex using full 3D strike direction so airborne targets
+    // (Leviathan Capital Cruisers, Fighters, Dragons, tall Relays) above/below Iron Man never miss!
     const eyeOrigin = tmpA.copy(pPos).addScaledVector(UP, 1.05)
+    const strikeDir = heavyChargeDir.lengthSq() > 0.01 ? heavyChargeDir : heavyForward
     const liveLock = findFrontEnemyTarget({
       origin: eyeOrigin,
-      forward: heavyForward,
+      forward: strikeDir,
       maxRange: cfg.range,
       coneCos: cfg.frontConeCos,
       ...combatSystems()
     })
+    const lockedUnit = liveLock?.unit || (heavyLockedTarget?.unit && resolveHeavyTargetPoint(heavyLockedTarget, heavyTargetPos) ? heavyLockedTarget.unit : null)
     let strikeHit = heavyReticleHit
     if (liveLock) {
       heavyStrikePoint.copy(liveLock.point)
+      strikeHit = null
+    } else if (lockedUnit) {
+      heavyStrikePoint.copy(heavyTargetPos)
       strikeHit = null
     } else if (heavyGroundTarget && heavyReticleHit?.point) {
       // Preserve the exact 3D building / flat / rooftop / Helicarrier impact point targeted by the player!
       heavyStrikePoint.copy(heavyTargetPos)
     } else {
-      const probeDir = heavyChargeDir.lengthSq() > 0.01 ? heavyChargeDir : heavyForward
-      const directProbe = aimTrace ? aimTrace(eyeOrigin, probeDir, 14, 0.35, true) : null
+      const directProbe = aimTrace ? aimTrace(eyeOrigin, strikeDir, 14, 0.35, true) : null
       const downProbe = (!directProbe && aimTrace) ? aimTrace(eyeOrigin, tmpB.set(0, -1, 0), 14, 0.45, true) : null
       const chosen = directProbe || downProbe
       if (chosen) {
@@ -600,10 +609,10 @@ export function createStormbreaker(scene, {
       point: heavyStrikePoint,
       radius: cfg.blastRadius,
       origin: eyeOrigin,
-      forward: heavyForward,
+      forward: strikeDir,
       coneCos: cfg.frontConeCos,
       hitSet: activeHitSet,
-      directHit: liveLock?.unit ? { unit: liveLock.unit, enemy: liveLock.unit } : null,
+      directHit: lockedUnit ? { unit: lockedUnit, enemy: lockedUnit } : null,
       ...combatSystems()
     })
 
@@ -837,7 +846,8 @@ export function createStormbreaker(scene, {
             const eyeO = tmpC.copy(pPos).addScaledVector(UP, 1.05)
             tmpA.subVectors(heavyTargetPos, eyeO)
             const dist = tmpA.length()
-            if (dist <= 15.5) {
+            const targetRad = heavyLockedTarget?.unit?.radius || 0
+            if (dist <= Math.max(15.5, targetRad + 10)) {
               enterJump = true
             } else {
               tmpA.divideScalar(dist)
@@ -933,7 +943,8 @@ export function createStormbreaker(scene, {
             if (!strikeDelivered) {
               tmpA.subVectors(heavyTargetPos, pPos)
               const dist = tmpA.length()
-              if (dist <= (cfg.stopDistance || 3.2) + 0.8 || phase >= 0.36) {
+              const targetRad = heavyLockedTarget?.unit?.radius || 0
+              if (dist <= Math.max((cfg.stopDistance || 3.2) + 0.8, targetRad + 5.5) || phase >= 0.36) {
                 pVel.multiplyScalar(0.15)
                 deliverHeavyLightningStrike()
               } else {

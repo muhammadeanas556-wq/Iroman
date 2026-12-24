@@ -357,17 +357,32 @@ export function invasion33(scene,hooks={}){
        if(t.hp<=0||t.flight||hitSet?.has(t))continue
        const direct=directUnit===t
        const y=point.y-t.pos.y+(t.ground||t.maxHp?0:t.height*.5)
-       if(!direct&&t.hull&&!hullHit(t,point,null,0,reach))continue
+       const hullReach=reach+(t.kind==='capital'?6.5:2.0)
+       if(!direct&&t.hull&&!hullHit(t,point,null,0,hullReach)&&t.pos.distanceTo(point)>(t.radius||18)+reach)continue
        const gap=direct||t.hull?0:hypot(max(0,distanceXZ(t.pos,point)-t.radius),max(0,-y,y-t.height))
        if(gap>reach)continue
        if(!direct&&coneCos>-0.999&&origin&&forward){
-         const cy=t.pos.y+(t.ground||t.maxHp?(t.height||2)*.5:0)
+         const cy=t.maxHp
+           ?clamp(origin.y,t.pos.y+1,t.pos.y+max(2,(t.height||2)-1))
+           :t.pos.y+(t.ground?(t.height||2)*.5:0)
          const dx=t.pos.x-origin.x,dy=cy-origin.y,dz=t.pos.z-origin.z
          const len=Math.hypot(dx,dy,dz)
-         if(len>closeR&&((dx*forward.x+dy*forward.y+dz*forward.z)/max(.001,len))<coneCos)continue
+         const horiz=Math.hypot(dx,dz)
+         const flatFwd=Math.hypot(forward.x,forward.z)
+         const flatDot=(horiz>0.1&&flatFwd>0.1)?(dx*forward.x+dz*forward.z)/(horiz*flatFwd):-1
+         const fullDot=(dx*forward.x+dy*forward.y+dz*forward.z)/max(.001,len)
+         if(len>closeR+(t.radius||0)&&max(flatDot,fullDot)<coneCos)continue
        }
        hitSet?.add(t)
        t.flash=1
+       if(t.kind==='capital')armorHits++
+       if(t.maxHp){
+         (t.hitPoint??=new V()).copy(point)
+         const fallDir=t.impactDir??=new V()
+         fallDir.copy(forward??aux.subVectors(t.pos,point));fallDir.y=0
+         if(fallDir.lengthSq()<.001)fallDir.set(cos(t.id*2.39),0,sin(t.id*2.39))
+         fallDir.normalize()
+       }
        if(t.core&&shielded){
          if(age-lastShield>1.3){
            lastShield=age
