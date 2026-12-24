@@ -17,12 +17,12 @@ const sites=[
  [-62,0,124,'Core']
 ]
 const roster={
- spear:{hp:30,r:.74,h:2.65,range:4,delay:1.75,impact:8,wind:.84},
- blade:{hp:27,r:.72,h:2.5,range:3.3,delay:1.4,impact:7,wind:.68},
- archer:{hp:26,r:.74,h:2.55,range:106,delay:3.6,impact:5,wind:1.18},
- bike:{hp:92,r:2.09,h:2.98,range:121,delay:3.18,impact:6,wind:.78},
- fighter:{hp:218,r:5,h:3.7,range:168,delay:4.15,impact:8,wind:1.12},
- capital:{hp:CAPITAL_HP,r:24,h:18,range:350,delay:9.4,impact:14,wind:2.22}
+ spear:{hp:30,r:.74,h:2.65,range:4.5,delay:1.25,impact:8,wind:.72},
+ blade:{hp:27,r:.72,h:2.5,range:3.8,delay:1.05,impact:7,wind:.60},
+ archer:{hp:26,r:.74,h:2.55,range:145,delay:2.2,impact:6,wind:.92},
+ bike:{hp:92,r:2.09,h:2.98,range:195,delay:1.85,impact:7,wind:.68},
+ fighter:{hp:218,r:5,h:3.7,range:255,delay:2.25,impact:9,wind:.88},
+ capital:{hp:CAPITAL_HP,r:24,h:18,range:420,delay:3.4,impact:14,wind:1.45}
 }
 const squad=['fighter','bike','archer','spear','blade','bike','archer','fighter','spear','blade']
 const aux=new V(),aim=new V(),fwd=new V()
@@ -542,13 +542,14 @@ export function invasion33(scene,hooks={}){
  }
  function startAttack(u,cfg){
    const big=u.kind==='capital'
-   u.city=big&&(u.shots%3!==2||u.pos.distanceToSquared(eye)>240**2)
+   // Capital cruisers now prioritize hunting Iron Man whenever he is within 380m (only bombing city 1 in 4 shots or when far)
+   u.city=big&&(u.shots%4===3||u.pos.distanceToSquared(eye)>380**2)
    if(u.city){
      const side=u.shots%2?-1:1
      const lot=clamp(Math.round((u.pos.x-52)/104)+(u.shots%3-1),-4,3)
      u.aim.set(52+104*lot,15+u.shots%4*4,side*176)
    }else{
-     if(u.pos.distanceToSquared(eye)>cfg.range**2||grace>.78)return
+     if(u.pos.distanceToSquared(eye)>cfg.range**2||grace>.65)return
      u.aim.copy(eye)
    }
    muzzle(u)
@@ -557,42 +558,97 @@ export function invasion33(scene,hooks={}){
    const hit=u.city?hooks.wall?.(origin,aux,distance,.09):obstacle(origin,aux,distance)
    if(hit){
      if(u.city)u.aim.copy(hit.point)
-     else return
+     else if(!u.ground){
+       // Spaceships still launch homing lasers that curve around obstacles to chase Iron Man!
+       u.aim.copy(eye)
+     }else return
    }
    u.shots++
    u.attack=.001
  }
+ function spawnHomingLaser(fromPos,initDir,speed,dmg,turnRate=3.8,life=3.8){
+   const pos=fromPos.clone()
+   const dir=initDir.clone().normalize()
+   const tail=pos.clone().addScaledVector(dir,-3.5)
+   orbs.push({homing:true,pos,from:tail,to:pos.clone(),dir,speed,dmg,turnRate,life,age:0,t:1,duration:life,blocked:false})
+ }
  function strike(u,cfg){
    const big=u.kind==='capital',close=cfg.range<5
    muzzle(u)
+   // Always refresh aim toward Iron Man's LIVE position at moment of firing!
+   if(!u.city)u.aim.copy(eye)
    const d=fwd.subVectors(u.aim,origin).length()
    if(d<.01)return
    fwd.multiplyScalar(1/d)
    const hit=u.city?hooks.wall?.(origin,fwd,d,.075):obstacle(origin,fwd,d)
    const end=hit?.point??u.aim
    if(u.kind==='archer'){
-      const duration=clamp(d/127,.07,.87)
-      orbs.push({from:origin.clone(),to:end.clone(),dir:fwd.clone(),duration,t:0,blocked:!!hit})
+      spawnHomingLaser(origin,fwd,54,roster.archer.impact,2.4,3.0)
       hooks.cue?.('hostile')
+      return
+   }
+   // Spaceships (Fighters, Bikes, Capital Cruisers) fire chasing homing lasers that actively pursue Iron Man!
+   if(!u.city&&!u.ground){
+      const spd=big?76:u.kind==='fighter'?72:68
+      const turnR=big?3.6:u.kind==='fighter'?3.4:3.0
+      spawnHomingLaser(origin,fwd,spd,cfg.impact,turnR,big?4.4:3.6)
+      if(big){
+        // Capital cruiser fires a twin flanking homing laser barrage!
+        const sideVec=new V(-fwd.z,0,fwd.x).normalize()
+        spawnHomingLaser(origin.clone().addScaledVector(sideVec,5),fwd.clone().addScaledVector(sideVec,.14).normalize(),72,Math.round(cfg.impact*.8),3.4,4.2)
+      }
+      beam(origin,origin.clone().addScaledVector(fwd,min(d,16)),big?1.1:.16,big?.28:.12)
+      if(origin.distanceToSquared(eye)<240**2)hooks.cue?.('hostile')
       return
    }
    if(!close)beam(origin,end,big?1.27:.11,big?.44:.16)
    if(u.city){
      if(hooks.crater?.(end,12,fwd))cityHits++
      burst(end,1.3)
-   }else if(!hit&&grace<=0&&eye.distanceToSquared(end)<(big?6:close?2.6:1.8)**2){
+   }else if(!hit&&grace<=0&&eye.distanceToSquared(end)<(big?6:close?3.2:2.4)**2){
      const lost=hooks.hurt?.(cfg.impact,fwd)
      damageTaken+=Number(lost)||0
-     grace=.46
+     grace=.42
    }
    if(origin.distanceToSquared(eye)<170**2)hooks.cue?.('hostile')
  }
  function volley(dt){
    for(let i=orbs.length-1;i>=0;i--){
       const orb=orbs[i]
+      if(orb.homing){
+        orb.age+=dt
+        if(orb.age>=orb.life){orbs.splice(i,1);continue}
+        // Actively steer homing laser toward Iron Man's live position!
+        aux.subVectors(eye,orb.pos)
+        const distToPlayer=aux.length()
+        if(distToPlayer>0.01){
+          aux.multiplyScalar(1/distToPlayer)
+          orb.dir.lerp(aux,min(1,dt*orb.turnRate)).normalize()
+        }
+        const step=orb.speed*dt
+        const wall=hooks.wall?.(orb.pos,orb.dir,step+.5,.25)
+        if(wall&&wall.distance<=step+.5){
+          burst(wall.point,.45)
+          orbs.splice(i,1)
+          continue
+        }
+        orb.from.copy(orb.pos).addScaledVector(orb.dir,-min(11,orb.speed*.15))
+        orb.pos.addScaledVector(orb.dir,step)
+        orb.to.copy(orb.pos)
+        orb.t=1
+        if(eye.distanceToSquared(orb.pos)<3.1**2){
+          if(grace<=0){
+            damageTaken+=Number(hooks.hurt?.(orb.dmg||7,orb.dir))||0
+            grace=.42
+          }
+          burst(orb.pos,.55)
+          orbs.splice(i,1)
+        }
+        continue
+      }
       orb.t+=dt/orb.duration
       if(orb.t<1)continue
-      if(grace<=0&&!orb.blocked&&eye.distanceToSquared(orb.to)<2.1**2){
+      if(grace<=0&&!orb.blocked&&eye.distanceToSquared(orb.to)<2.4**2){
         damageTaken+=Number(hooks.hurt?.(roster.archer.impact,orb.dir))||0
         grace=.46
       }
@@ -632,7 +688,7 @@ export function invasion33(scene,hooks={}){
    u.yaw+=atan2(sin(angle),cos(angle))*min(1,dt*(u.ground?10:4))
  }
  function march(u,dt,cfg){
-   const p=u.pos,near=p.distanceToSquared(eye)<57**2&&abs(eye.y-p.y)<5&&(!u.post||distanceXZ(eye,u.post.pos)<38)
+   const p=u.pos,near=p.distanceToSquared(eye)<135**2&&abs(eye.y-p.y)<22&&(!u.post||distanceXZ(eye,u.post.pos)<95)
    const aiming=u.kind==='archer'&&(u.attack>0||p.distanceToSquared(eye)<cfg.range**2)
    goal.copy(near?eye:u.dest)
    if(!near)goal.x+=sin(u.age*.54)*4
@@ -699,17 +755,21 @@ export function invasion33(scene,hooks={}){
  }
  function fly(u,dt){
    const big=u.kind==='capital',bike=u.kind==='bike',p=u.pos
-   const a=u.seed+age*(big?.109:bike?.65:.39)
+   const a=u.seed+age*(big?.109:bike?.72:.46)
    if(big){
       const orbit=(u.age-4.3)*.17
-      const x=u.side*(206+86*cos(orbit)),z=u.side*146*sin(orbit)
-      goal.set(x,131-91*sin(orbit)**2,z)
+      const bx=u.side*(206+86*cos(orbit)),bz=u.side*146*sin(orbit)
+      // Gently pull Capital Cruiser orbit toward Iron Man so it stays aggressively engaged!
+      const x=clamp(bx*.65+eye.x*.35,-680,680),z=clamp(bz*.65+eye.z*.35,-960,680)
+      goal.set(x,clamp(124-60*sin(orbit)**2+clamp(eye.y-60,-30,70),58,240),z)
    }else{
       const post=u.post,base=post?.flight?.landing??post?.pos
-      const seeking=!post
-      const cx=base?.x??eye.x,cz=base?.z??eye.z
-      const orbit=seeking?(bike?36:68):post.core?(bike?37:58):13+u.slot*7
-      const altitude=seeking?eye.y+13:post.core?51+u.slot*8:base.y+post.height*.79+u.slot*16
+      // Fighters & bikes break patrol and actively swarm/pursue Iron Man whenever he is within 280m!
+      const playerNear=p.distanceToSquared(eye)<280**2
+      const seeking=!post||playerNear
+      const cx=seeking?eye.x:base.x,cz=seeking?eye.z:base.z
+      const orbit=seeking?(bike?32:54):post.core?(bike?37:58):13+u.slot*7
+      const altitude=seeking?eye.y+10:post.core?51+u.slot*8:base.y+post.height*.79+u.slot*16
       const angle=post?.core?age*.32+u.slot*2.39996:a
       goal.set(clamp(cx+cos(angle)*orbit,-806,806),
         clamp(altitude+11*sin(a*.86),bike?12:32,360),clamp(cz+sin(angle)*orbit,-1200,793))

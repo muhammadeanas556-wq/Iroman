@@ -356,28 +356,36 @@ function monsterAI(u,w,dt){
   u.group.position.copy(u.pos)
   return
  }
- // Dynamic target selection: engage EITHER player OR nearest fighting AI Avenger teammate (for full Avengers war!)
+ // Dynamic target selection: prioritize Iron Man (player) aggressively across ALL missions!
+ // Only ~30% of monsters (deterministic by id) engage AI Avenger teammates when much closer.
  let targetPos=w.player,targetAlly=null
- if(w.allyUnits?.length){
-  let bestD=hypot(w.player.x-u.pos.x,w.player.z-u.pos.z)
+ const playerDist=hypot(w.player.x-u.pos.x,w.player.z-u.pos.z)
+ if(w.allyUnits?.length&&(u.id%3===0||playerDist>65)){
+  let bestD=playerDist
   for(const ally of w.allyUnits){
    if(!ally?.pos)continue
    const ad=hypot(ally.pos.x-u.pos.x,ally.pos.z-u.pos.z)
-   if(ad<bestD*0.82&&ad<65){bestD=ad;targetPos=ally.pos;targetAlly=ally}
+   if(ad<bestD*0.72&&ad<55){bestD=ad;targetPos=ally.pos;targetAlly=ally}
   }
  }
  u._targetAlly=targetAlly
  const P=targetPos,dx=P.x-u.pos.x,dz=P.z-u.pos.z,dist=hypot(dx,dz),face=aimFlat(u.pos,P)
  u.look-=dt
  if(u.look<=0){
-  u.look=.18+random()*.1
-  const cone=u.state==='idle'?1.85:3.2,diff=abs(wrap(face-u.yaw))
-  let can=dist<K.sight*(u.state==='idle'?1:1.5)&&(diff<cone||dist<20)
-  if(can)can=w.los(new V(u.pos.x,u.pos.y+K.height*.8,u.pos.z),w.chest())
+  u.look=.16+random()*.08
+  const aggroRange=u.giant||u.boss?240:150
+  const nearPlayer=dist<aggroRange
+  let can=nearPlayer
+  if(can&&dist>42&&u.state==='idle'){
+   can=w.los(new V(u.pos.x,u.pos.y+K.height*.8,u.pos.z),w.chest())||dist<125
+  }
   u.seen=can?1:0
   if(can){
    u.last.copy(P)
-   if(u.state!=='engage'){u.aggro+=u.state==='idle'?.75:1;if(u.aggro>=1||dist<22)aggro(u,w)}
+   if(u.state!=='engage'){u.aggro+=1;aggro(u,w)}
+  }else if(u.state==='engage'&&dist<190){
+   // Stay locked onto Iron Man during combat instead of giving up and returning to idle!
+   u.last.copy(P);u.seen=1
   }else u.aggro=max(0,u.aggro-.1)
  }
  let speed=0,heading=u.yaw
@@ -411,10 +419,10 @@ function monsterAI(u,w,dt){
 }
 function aggro(u,w){
  if(u.state==='engage')return
- u.state='engage';u.act='roar';u.actT=.7;u.play('Roar',.15,2.9,true)
- w.noise(u.pos,28,u)
+ u.state='engage';u.act='roar';u.actT=.45;u.play('Roar',.15,2.9,true)
+ w.noise(u.pos,48,u)
 }
-function cooldown(u){u.cool=rnd(u.K.cool[0],u.K.cool[1])}
+function cooldown(u){u.cool=rnd(u.K.cool[0]*.75,u.K.cool[1]*.75)}
 function engage(u,w,dt,dist,face){
  const K=u.K,P=w.player
  u.actT-=dt;u.cool-=dt
@@ -461,6 +469,14 @@ function engage(u,w,dt,dist,face){
    return 0
  }
  const style=K.style
+ // Anti-air ranged pressure: if Iron Man is hovering/flying above melee reach, ALL monsters hurl tracking
+ // plasma/fire bolts up at Iron Man so he cannot fly untouched over the battlefield!
+ const airborneAbove=(P.y-u.pos.y)>(u.height*0.72+2.4)
+ if(airborneAbove&&dist<105&&u.cool<=0){
+  u.yaw=turn(u.yaw,face,dt*7);locomote(u,0)
+  beginAttack(u,w,K.style==='thrower'||u.giant?'Roar':'Attack',K.windup,false)
+  return 0
+ }
  if(style==='charger'){
   // Sword / Charger Archetype: grounded sprint approach + powerful sword slash (NO random hopping!)
   const sp=dist>7?K.rush:K.run
