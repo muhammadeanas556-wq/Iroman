@@ -15,6 +15,7 @@ import {doom13} from './missions37-m13.js'
 import {ageOfUltron13} from './age-of-ultron/mission13.js'
 import {createBattlefieldDestruction} from './age-of-ultron/destruction.js'
 import {loadMissionAssets,hasModel,isSettled} from './missions37-assets.js'
+import {giantMonster,available as monsterReady} from './missions37-monsters.js'
 const V=T.Vector3
 const {sin,cos,atan2,hypot,min,max,abs,sqrt,random}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
@@ -494,6 +495,57 @@ export function makeMissions(scene,hooks){
   w.objectives=def.objectives.map(o=>({count:0,max:1,hidden:false,...o,done:false,failed:false}))
   root.visible=true
   const spawn=def.build(w)
+  // Spawn 2-3 Building-Sized Giant Monster Titans (16.2 - 18.8m tall, power 70-100+) in EVERY mission!
+  // Reuses already-loaded mission monster models so zero extra VRAM or load time is added.
+  {
+   const GIANT_POOL=[
+    ['forestGolem','Colossus Golem Titan'],
+    ['hellforged','Infernal Behemoth Titan'],
+    ['malgorath','Hellfire Colossus Titan'],
+    ['doomreaver','Gilded Doomreaver Titan'],
+    ['ignaroth','Molten Behemoth Titan'],
+    ['rhaum','Hellforged Titan'],
+    ['ironvex','Bronze Colossus Titan'],
+    ['cyclops','Cyclops Dread Titan'],
+    ['brute','Lava Behemoth Titan'],
+    ['umbraxon','Thornborn Titan'],
+    ['flameBull','Infernal Beast Titan'],
+    ['voidNemesis','Abyssal Titan'],
+    ['demon','Horned Dread Titan'],
+    ['gargoyle','Stone Gargoyle Titan'],
+    ['lurker','Deep Lurker Titan']
+   ].filter(([k])=>monsterReady(k))
+   if(GIANT_POOL.length){
+    const isAoU=def.id==='age_of_ultron'
+    const count=isAoU?7:(i<4?2:3)
+    const basePos=spawn?.pos||w.origin
+    const yaw0=spawn?.yaw||0
+    const fwdX=-Math.sin(yaw0),fwdZ=-Math.cos(yaw0)
+    const sideX=Math.cos(yaw0),sideZ=-Math.sin(yaw0)
+    const slots=isAoU?[
+     {f:58,s:-26,h:17.8},
+     {f:76,s:28,h:18.6},
+     {f:104,s:0,h:19.6},
+     {f:84,s:-74,h:16.8},
+     {f:92,s:76,h:17.2},
+     {f:132,s:-44,h:16.4},
+     {f:138,s:46,h:20.2}
+    ]:[
+     {f:68,s:-26,h:16.2},
+     {f:88,s:28,h:17.6},
+     {f:114,s:0,h:18.8}
+    ]
+    const baseHp=isAoU?78:Math.min(100,70+i*3)
+    const baseDmg=isAoU?28:Math.min(34,24+Math.floor(i*0.8))
+    for(let g=0;g<count;g++){
+     const [gk,gname]=GIANT_POOL[(isAoU?g:(i*2+g))%GIANT_POOL.length]
+     const sl=slots[g]
+     const gx=basePos.x+fwdX*sl.f+sideX*sl.s
+     const gz=basePos.z+fwdZ*sl.f+sideZ*sl.s
+     giantMonster(w,gk,gx,gz,{name:gname,hp:baseHp+g*5,targetHeight:sl.h,dmg:baseDmg+Math.min(10,g*2)})
+    }
+   }
+  }
   if(def.inCity&&!w.destruction&&typeof document!=='undefined'){
    const cx=spawn?.pos?.x??w.origin.x,cz=spawn?.pos?.z??w.origin.z
    const autoD=createBattlefieldDestruction(w,{cityGround:hooks.cityGround,breakAt:hooks.breakAt,debris:hooks.debris})

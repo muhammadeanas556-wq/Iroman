@@ -6,6 +6,7 @@ import * as Monsters from '../missions37-monsters.js'
 import { cloneAvengerModel } from './assets.js'
 import { createAIAvengers } from './ai-avengers.js'
 import { createBattlefieldDestruction } from './destruction.js'
+import { createGeminiDirector } from './gemini-director.js'
 import { detectDeviceProfile } from '../device-tier.js'
 import { createCharacterAnimator } from '../char-animator.js'
 
@@ -443,6 +444,10 @@ export const ageOfUltron13 = {
     K.apc(w, 82, 215, { route: [[82, 215], [25, 235], [82, 260]], variant: 'rocket' })
     K.allyJet(w, -135, 62, 220, { name: 'Avengers VTOL-1', center: new V(0, 0, 225), radius: 150, alt: 62, phase: 0, hp: 240 })
 
+    // Gemini AI Tactical Battle Director (low-frequency 12s cycle, zero per-frame lag, secure proxy + local fallback)
+    S.director = createGeminiDirector({ onCallout: msg => w.say?.(msg, 2.8) })
+    w.director = S.director
+
     w.phase = 'STAGE 1 · MANHATTAN UNDER SIEGE'
     return { pos: new V(0, 0, 316), yaw: 0 }
   },
@@ -459,6 +464,7 @@ export const ageOfUltron13 = {
       try { S.portalArt.paint([], S.age, 0, false, [], [], [], { charge: 0 }, 'medium') } catch {}
     }
     S.destruction?.update(dt, S.age)
+    S.director?.update(dt, w, S.stage)
     S.aiSquad?.update(dt, w.player, S.age)
 
     // Keep Loki visibly commanding above Midtown during Stages 1-3

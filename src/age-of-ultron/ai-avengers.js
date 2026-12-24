@@ -206,7 +206,9 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
   }
 
   function update(dt, playerPos, time) {
+    w.allyUnits = teammates
     const enemies = w.units.filter(u => u.alive && u.team !== 'ally')
+    const directive = w.director?.directive || null
 
     // Update short-lived attack FX beams (pooled materials — never dispose shared mat)
     for (let i = fxBolts.length - 1; i >= 0; i--) {
@@ -229,8 +231,12 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
       mate.hp = min(mate.maxHp, mate.hp + dt * 6)
 
       if (!mate.target || !mate.target.alive || mate.scanCd <= 0) {
-        mate.target = pickBestEnemy(mate, enemies)
-        mate.scanCd = 0.22
+        // Cooperate with Gemini Director: focus Giant Titans when ordered!
+        const pool = (directive?.squadOrder === 'FOCUS_TITAN' && enemies.some(e => e.giant))
+          ? enemies.filter(e => e.giant)
+          : enemies
+        mate.target = pickBestEnemy(mate, pool)
+        mate.scanCd = 0.28
       }
       const tgt = mate.target
 

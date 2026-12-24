@@ -43,6 +43,40 @@ export const KINDS={
 }
 export const available=kind=>!!(KINDS[kind]&&hasModel(KINDS[kind].model))
 
+// Building-Sized Giant Monster Titan (15.5 - 18.5 m tall, power level 65-100+, seismic shockwave slams!)
+// Reuses already-loaded mission monster GPU meshes/materials for ZERO extra VRAM or FPS drop!
+export function giantMonster(w,kind,x,z,{name='Colossus Titan',hp=75,targetHeight=16.5,dmg=26}={}){
+ const K=KINDS[kind]
+ if(!K||!hasModel(K.model))return null
+ const u=monster(w,kind,x,z,{hp,boss:true,name})
+ if(!u)return null
+ const mult=clamp(targetHeight/max(2.2,K.height),2.4,6.2)
+ u.giant=true;u.boss=true;u.name=name;u.hp=hp;u.maxHp=hp
+ u.radius=clamp(K.radius*mult*.72,3.6,5.4)
+ u.height=targetHeight
+ u.model.scale.setScalar(K.scale*mult)
+ u.baseScale=K.scale*mult
+ // Clone & supercharge Titan combat stats (building-sized reach, seismic shockwave slam, heavy damage!)
+ u.K={...K,
+  boss:true,resist:true,
+  reach:max(8.5,K.reach*2.1),
+  slam:max(10.5,(K.slam||5.0)*2.0),
+  dmg:max(dmg,K.dmg+10),
+  sight:145,
+  walk:K.walk*1.15,
+  run:K.run*1.12,
+  windup:max(.72,K.windup*1.15)
+ }
+ u.onDeath=()=>{
+  u.play('Die',.12,1,true);u.leapOn=false
+  if(u.teleRing)u.teleRing.visible=false
+  w.explode(u.pos.clone().add(new V(0,targetHeight*.4,0)),22,70,{source:'giant',player:12})
+  w.hooks.kick?.(.28,.55)
+  w.say(name+' DEFEATED!',2.4)
+ }
+ return u
+}
+
 // Giant boss-scale real 3D monster — exact 100 HP & clearly oversized!
 export function bossMonster(w,kind,x,z,{name='Overlord',hp=100,scale=null,onPhase=null}={}){
  const K=KINDS[kind]||KINDS.hellforged
@@ -258,7 +292,18 @@ function monsterAI(u,w,dt){
   u.group.position.copy(u.pos)
   return
  }
- const P=w.player,dx=P.x-u.pos.x,dz=P.z-u.pos.z,dist=hypot(dx,dz),face=aimFlat(u.pos,P)
+ // Dynamic target selection: engage EITHER player OR nearest fighting AI Avenger teammate (for full Avengers war!)
+ let targetPos=w.player,targetAlly=null
+ if(w.allyUnits?.length){
+  let bestD=hypot(w.player.x-u.pos.x,w.player.z-u.pos.z)
+  for(const ally of w.allyUnits){
+   if(!ally?.pos)continue
+   const ad=hypot(ally.pos.x-u.pos.x,ally.pos.z-u.pos.z)
+   if(ad<bestD*0.82&&ad<65){bestD=ad;targetPos=ally.pos;targetAlly=ally}
+  }
+ }
+ u._targetAlly=targetAlly
+ const P=targetPos,dx=P.x-u.pos.x,dz=P.z-u.pos.z,dist=hypot(dx,dz),face=aimFlat(u.pos,P)
  u.look-=dt
  if(u.look<=0){
   u.look=.18+random()*.1

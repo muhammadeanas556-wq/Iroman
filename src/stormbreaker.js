@@ -70,8 +70,9 @@ export function createStormbreaker(scene, {
     if (!tpl) return
     const mesh = tpl.clone(true)
     mesh.scale.setScalar(0.92)
-    // Align sharp curved axe blade (+X) with forward (-Z) spin plane.
+    // Align sharp curved axe blade (+X) with forward (-Z) spin plane; disable shadow cast on glowing flying axe!
     mesh.rotation.y = Math.PI / 2
+    mesh.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false } })
     spinGroup.add(mesh)
     registerMirrorSkip(mesh, scene)
     modelMounted = true
@@ -92,7 +93,7 @@ export function createStormbreaker(scene, {
   coreGlow.scale.set(0.9, 1.35, 0.9)
   root.add(coreGlow)
 
-  const light = new T.PointLight(0x52dcff, 0, 26)
+  const light = new T.PointLight(0x52dcff, 0, 14)
   root.add(light)
 
   // Glowing Weapon Trail Ribbon (renders crisp sweeping cyan-white motion arc for both Flight & Heavy Cleave!).
@@ -328,7 +329,7 @@ export function createStormbreaker(scene, {
       skyStrike,
       intensity
     })
-    if (bursts.length > 8) bursts.shift()
+    if (bursts.length > 4) bursts.shift()
   }
 
   function combatSystems() {
@@ -954,7 +955,7 @@ export function createStormbreaker(scene, {
         light.intensity = 30 + 15 * Math.sin(flightAge * 55)
 
         if (flashTimer <= 0) {
-          flashTimer = 0.048
+          flashTimer = 0.11
           fx.flash(pos, 0x5be4ff, 2.6, 0.08)
         }
 
@@ -1019,13 +1020,22 @@ export function createStormbreaker(scene, {
       }
     }
 
-    boltGeo.setDrawRange(0, segCursor * 2)
-    boltGeo.attributes.position.needsUpdate = true
-    bolts.visible = segCursor > 0
+    // Only upload GPU vertex buffers when lightning segments are actually active (ZERO idle upload stall!)
+    if (segCursor > 0) {
+      boltGeo.setDrawRange(0, segCursor * 2)
+      boltGeo.attributes.position.needsUpdate = true
+      bolts.visible = true
+    } else if (bolts.visible) {
+      bolts.visible = false
+    }
 
-    coreGeo.setDrawRange(0, coreCursor * 2)
-    coreGeo.attributes.position.needsUpdate = true
-    coreBolts.visible = coreCursor > 0
+    if (coreCursor > 0) {
+      coreGeo.setDrawRange(0, coreCursor * 2)
+      coreGeo.attributes.position.needsUpdate = true
+      coreBolts.visible = true
+    } else if (coreBolts.visible) {
+      coreBolts.visible = false
+    }
   }
 
   function reset() {
