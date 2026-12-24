@@ -197,6 +197,34 @@ body.touch33[data-mode=play]:not(.knocked) #touch33{
 @media(max-width:350px){
  .touch33 #menu{--edge:34px;--tg:3px}
 }
+/* Mobile Landscape Mode ONLY (preserves Desktop & Mobile Portrait 100% untouched) */
+@media(orientation:landscape) and (max-height:540px){
+ body.touch33{
+  --tl:max(12px,env(safe-area-inset-left));--tr:max(12px,env(safe-area-inset-right));
+  --tt:max(6px,env(safe-area-inset-top));--tb:max(8px,env(safe-area-inset-bottom));
+  --edge:clamp(32px,9dvh,38px);--tg:clamp(3px,1dvh,6px);
+  --ts:clamp(38px,11.2dvh,48px)
+ }
+ body.touch33 #touch33 #touchStorm{
+  right:calc(3 * var(--ts) + 3 * var(--tg) + 6px);bottom:0
+ }
+ body.touch33 #touch33 #touchThunder{
+  right:calc(3 * var(--ts) + 3 * var(--tg) + 6px);bottom:calc(var(--ts) + var(--tg))
+ }
+ body.touch33 #hud .suitinfo{font-size:13px;gap:5px}
+ body.touch33 #hud .suitinfo svg{width:19px;height:19px}
+ body.touch33 #hud .suitinfo small{display:none}
+ body.touch33 #bottom .meters{width:clamp(96px,22vw,126px)}
+ body.touch33 #hud .meters b{font-size:18px}
+ body.touch33 #hud .meters #alt{font-size:14px}
+ body.touch33 #status{top:calc(var(--tt) + 26px);font-size:11px}
+ body.touch33 #menu{
+  --nav:clamp(155px,24vw,240px);
+  --tu:clamp(28px,(100dvh - var(--tt) - var(--tb) - 5 * var(--tg) - 10dvh)/6,46px)
+ }
+ body.touch33:not(.overview) #menu .picker{left:63%;bottom:calc(var(--tb) + var(--edge) + 4px)}
+ body.touch33:not(.overview) #menu .picker strong{font-size:clamp(16px,4.5dvh,22px)}
+}
 #touchHelp33{
  width:min(92vw,490px);max-height:calc(100dvh - var(--tt) - var(--tb) - 16px);
  padding:clamp(16px,5vmin,32px);border:1px solid var(--line);border-radius:18px;

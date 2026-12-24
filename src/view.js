@@ -323,7 +323,15 @@ export async function makeView(canvas,video) {
   const refEye=new V(),refAngle=new T.Quaternion(),dir=new V(),camUp=new V()
   let stamp=-Infinity,lastFov=0
   if(video)configure(video)
+  let orientTimer=0
+  function onOrientation(){
+    resize()
+    clearTimeout(orientTimer)
+    orientTimer=setTimeout(resize,180)
+  }
   resize();addEventListener('resize',resize)
+  addEventListener('orientationchange',onOrientation)
+  window.visualViewport?.addEventListener('resize',resize)
   function render(time,where,speed=0,turn=0,velocity){
     if(contextLost)return
     const updateShelter=dirty

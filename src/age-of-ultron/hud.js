@@ -28,6 +28,7 @@ function injectHudStyle() {
 .aou-slot b{display:block;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
 .aou-slot span{display:block;font-size:10px;color:#8ee8ff}
 @media(max-width:760px){.aou-team{display:none}.aou-slot{min-width:68px;padding:6px 6px}.aou-hero-box{padding:5px 10px;gap:8px}}
+@media(orientation:landscape) and (max-height:540px){body.touch33 .aou-team{display:none}body.touch33 .aou-hero-box{top:max(6px,env(safe-area-inset-top));padding:3px 9px;gap:6px}body.touch33 .aou-hero-box strong{font-size:12px}body.touch33 .aou-hero-box small{font-size:8px}body.touch33 .aou-stage-pill{font-size:9px;padding:2px 6px}body.touch33 .aou-bar{bottom:max(6px,env(safe-area-inset-bottom));left:38%;gap:5px}body.touch33 .aou-slot{min-width:56px;padding:4px 5px}body.touch33 .aou-slot b{font-size:9px}body.touch33 .aou-slot span{font-size:8px}}
 `
   document.head.appendChild(s)
 }
