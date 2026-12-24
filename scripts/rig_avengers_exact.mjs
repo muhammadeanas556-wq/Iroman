@@ -52,8 +52,9 @@ function measureAnatomy(verts) {
   const rShoulder = [-shX, shY, rHandTip[2] * 0.25]
 
   const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-  const lHand = lerp3(lShoulder, lHandTip, 0.88)
-  const rHand = lerp3(rShoulder, rHandTip, 0.88)
+  // Exact palm/wrist center (0.76 of shoulder-to-fingertip reach) so pistols, bow & hammers sit INSIDE closed fists!
+  const lHand = lerp3(lShoulder, lHandTip, 0.76)
+  const rHand = lerp3(rShoulder, rHandTip, 0.76)
   const lElbow = lerp3(lShoulder, lHand, 0.48)
   const rElbow = lerp3(rShoulder, rHand, 0.48)
 

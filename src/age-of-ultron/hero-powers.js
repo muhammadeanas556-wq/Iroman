@@ -193,12 +193,13 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     })
   }
 
-  // Dedicated Thor TAB / TAB+1 / TAB+2 throw system:
-  //  - 'mjolnir'      (TAB + 1): Throws Mjolnir from left hand -> damages -> returns to left hand
-  //  - 'stormbreaker' (TAB + 2): Throws Stormbreaker from right hand -> damages -> returns to right hand
-  //  - 'both'         (TAB):     Throws BOTH Mjolnir & Stormbreaker together -> independent hits -> both return!
+  // Shared Thor & Captain America Mjolnir / Stormbreaker throw & recall system:
+  //  - Thor: 'mjolnir' (2), 'stormbreaker' (3), 'both'
+  //  - Captain America: 'mjolnir' (3) -> throws Mjolnir from Right Hand -> 25 HP lightning hit -> returns to Right Hand!
   function triggerThorThrow(mode = 'both', { origin, forward }) {
-    if (!active || heroDef.id !== 'thor' || !missionWorld) return false
+    if (!active || (heroDef.id !== 'thor' && heroDef.id !== 'cap') || !missionWorld) return false
+    const isCap = heroDef.id === 'cap'
+    if (isCap && mode !== 'mjolnir') mode = 'mjolnir'
     const aim = findAimTarget(origin, forward, 260, 0.5)
     const targetPt = aim ? aim.point : origin.clone().addScaledVector(forward, 65)
     const dir = targetPt.clone().sub(origin).normalize()
@@ -208,12 +209,13 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     let launched = false
 
     if ((mode === 'mjolnir' || mode === 'both') && !alreadyOut('mjolnir')) {
-      const startL = origin.clone().addScaledVector(rightV, -0.55).addScaledVector(forward, 0.8)
-      launchSpecialProjectile({ kind: 'mjolnir', weaponKey: 'mjolnir', origin: startL, dir, speed: 128, dmg: 25, color: 0x6ceeff, boomerang: true, blastRadius: 5.5, maxRange: 220, maxTime: 2.0 })
-      charAnim?.trigger('throw', 0.44, 'left')
+      const sideSign = isCap ? 0.55 : -0.55
+      const startPos = origin.clone().addScaledVector(rightV, sideSign).addScaledVector(forward, 0.8)
+      launchSpecialProjectile({ kind: 'mjolnir', weaponKey: 'mjolnir', origin: startPos, dir, speed: 128, dmg: 25, color: 0x6ceeff, boomerang: true, blastRadius: 5.5, maxRange: 220, maxTime: 2.0 })
+      charAnim?.trigger('throw', 0.44, isCap ? 'right' : 'left')
       launched = true
     }
-    if ((mode === 'stormbreaker' || mode === 'both') && !alreadyOut('stormbreaker')) {
+    if (!isCap && (mode === 'stormbreaker' || mode === 'both') && !alreadyOut('stormbreaker')) {
       const startR = origin.clone().addScaledVector(rightV, 0.55).addScaledVector(forward, 0.8)
       launchSpecialProjectile({ kind: 'stormbreaker', weaponKey: 'stormbreaker', origin: startR, dir, speed: 136, dmg: 25, color: 0x8ef8ff, boomerang: true, blastRadius: 6.2, maxRange: 240, maxTime: 2.1 })
       charAnim?.trigger('throw', 0.44, 'right')
@@ -666,14 +668,20 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     if (avatarRoot) {
       hideIronMan(true)
       avatarRoot.scale.setScalar(rageTimer > 0 ? 1.12 : 1.0)
-      charAnim?.update(dt, {
+      const stepped = charAnim?.update(dt, {
         alive: true,
         speed: motionInfo.speed || 0,
         flying: !!motionInfo.flying,
         airborne,
         vy: motionInfo.vy || 0,
-        yaw: motionInfo.yaw || 0
+        yaw: motionInfo.yaw || 0,
+        sprint: motionInfo.sprint || 0
       })
+      // Hulk heavy grounded mass feedback: subtle camera shake + dust wave on every footstep!
+      if (stepped && heroDef.id === 'hulk' && !airborne && (motionInfo.speed || 0) > 1.2) {
+        kick(0.038 + (motionInfo.sprint || 0) * 0.032, 0.025)
+        fx.wave(pilotPos, 2.0 + (motionInfo.sprint || 0) * 1.4)
+      }
     }
 
     // Update active physical projectiles (Mjolnir, Stormbreaker, Cap Shield, Hulk Boulder, Hawkeye Arrows)
@@ -790,7 +798,9 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     get active() { return active },
     get hero() { return heroDef },
     get isCustomHero() { return active && heroDef.id !== 'ironman' },
-    get canFly() { return !active || heroDef.canFly },
+    get canFly() { return !active || !!heroDef.canFly },
+    get flightSource() { return !active ? 'Thruster' : (heroDef.flightSource || 'None') },
+    get canLeap() { return active && !!heroDef.canLeap },
     get cooldowns() { return cds },
     get rage() { return rageTimer },
     get animator() { return charAnim },

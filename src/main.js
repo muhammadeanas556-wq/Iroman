@@ -833,11 +833,12 @@ async function launch(){
        if(k==='Tab'||k==='CapsLock'){if(avengerCtrl.triggerThorDualMelee(ctx))return} // TAB / CAPS: Jumping Hammer Slam (25 HP)
      }else if(hid==='cap'){
        if(k==='Digit1'){if(avengerCtrl.triggerSlot(0,ctx))return} // 1: Shield + Melee Combat (20 HP)
-       if(k==='Digit2'){if(avengerCtrl.triggerSlot(1,ctx))return} // 2: Vibranium Shield Throw (25 HP)
+       if(k==='Digit2'){if(avengerCtrl.triggerSlot(1,ctx))return} // 2: Vibranium Shield Ricochet Throw (25 HP)
+    if(k==='Digit3'){if(avengerCtrl.triggerThorThrow('mjolnir',ctx))return} // 3: Shared Mjolnir Throw & Recall (25 HP)
        if(k==='Tab'||k==='CapsLock'){if(avengerCtrl.triggerThorDualMelee(ctx))return} // TAB / CAPS: Mjolnir Lightning Slam (25 HP)
      }else if(hid==='hulk'){
        if(k==='Digit1'){if(avengerCtrl.triggerSlot(2,ctx))return} // 1: Hulk Thunder Clap Smash
-       if(k==='Digit2'&&landed){avengerCtrl.animator?.trigger('jump_prep',0.16,'both');vel.y=24;pos.y+=.12;landed=false;return} // 2: Hulk Super High Jump!
+       if(k==='Digit2'&&landed){avengerCtrl.animator?.trigger('jump_prep',0.16,'both');vel.y=26;vel.addScaledVector(direction(yaw,0),14);pos.y+=.14;landed=false;shake=Math.max(shake,.14);return} // 2: Hulk Heavy Super Leap!
        if(k==='CapsLock'){if(avengerCtrl.triggerSlot(1,ctx))return}
      }else if(hid==='widow'){
        if(k==='Digit1'){if(avengerCtrl.triggerSlot(0,ctx))return} // 1: Shoot Pistols (12 HP)
@@ -850,7 +851,7 @@ async function launch(){
      if(k==='KeyQ'){if(avengerCtrl.triggerSlot(2,ctx))return}
      if(k==='KeyE'){if(avengerCtrl.triggerSlot(3,ctx))return}
      if(k==='KeyX'||(k==='KeyR'&&avengerCtrl.isCustomHero)){if(avengerCtrl.triggerSlot(4,ctx))return}
-     if(k==='Space'&&!avengerCtrl.canFly&&landed){vel.y=hid==='hulk'?24:(avengerCtrl.hero.jumpPower||15);pos.y+=.1;landed=false;return}
+     if(k==='Space'&&!avengerCtrl.canFly&&landed){const shiftHeld=pressed('ShiftLeft','ShiftRight');if(hid==='hulk'&&shiftHeld){avengerCtrl.animator?.trigger('jump_prep',0.16,'both');vel.y=26;vel.addScaledVector(direction(yaw,0),15);pos.y+=.14;landed=false;shake=Math.max(shake,.15);fx.wave(pos,4.5);sound.impact(false);notify('HULK SUPER LEAP!',0.85);return}vel.y=hid==='hulk'?15:(avengerCtrl.hero.jumpPower||14);pos.y+=.1;landed=false;return}
      if(k==='KeyF'&&!avengerCtrl.canFly)return
    }
    if(k==='CapsLock'){
@@ -891,7 +892,7 @@ async function launch(){
    if(['KeyJ','KeyK','KeyL','KeyT','Digit1','Digit2','Digit3','Digit4','Tab'].includes(k))actions.input(k,yaw,landed&&!flying)
    if(actions.state.action==='sweep'&&k!=='KeyR'&&k!=='KeyP'&&k!=='Escape'&&k!=='KeyH'&&k!=='KeyM')return
    if(actions.state.action==='backroll'&&(k==='KeyV'||k==='KeyF'))return
-   if(k==='KeyV'&&landed&&!flying){
+   if(k==='KeyV'&&landed&&!flying&&avengerCtrl.canFly){
      const vault=pressed('KeyS')&&!actions.busy&&aero.spring(pos,vel,direction(yaw,0))
      flying=true;landed=false
      if(vault){pos.y+=.008;preload=0}
@@ -1030,7 +1031,8 @@ async function launch(){
      fx.flash(eye(),kit.color,3.8,.12);shake=Math.max(shake,.047)
    }
    if(!rolling)rollPulse=false
-   if((climb>0||preload>0)&&!flying&&!rolling){
+   if(!avengerCtrl.canFly&&flying){flying=false;preload=0}
+  if((climb>0||preload>0)&&!flying&&!rolling&&avengerCtrl.canFly){
      preload+=dt
      if(preload>=.115||!landed&&preload<.02){
        const pushed=landed&&!launchAssist
@@ -1066,7 +1068,9 @@ async function launch(){
    let dest=direction(yaw,flying?pitch:0).multiplyScalar(forward).addScaledVector(lateral,side*.96)
    if(flying)dest.y+=climb*.93
    if(dest.lengthSq()>1)dest.normalize()
-   const speed=flying?(burning?kit.boost:kit.cruise):(fast?kit.sprint:kit.run)*(forward<0?.72:1)
+   const runSpd=avengerCtrl.isCustomHero?(avengerCtrl.hero.runSpeed||kit.run):kit.run
+  const sprSpd=avengerCtrl.isCustomHero?(avengerCtrl.hero.sprintSpeed||kit.sprint):kit.sprint
+  const speed=flying?(burning?kit.boost:kit.cruise):(fast?sprSpd:runSpd)*(forward<0?.72:1)
    dest.multiplyScalar(speed)
    // Spread wings conserve forward speed. A turn, brake, landing or losing
    // forward input lets the pilot stop normally. No thrust is added at rest.
@@ -1670,7 +1674,7 @@ async function launch(){
          deckFight.update(dt,pos)
          if(invasion.active)invasion.update(dt,pos)
          if(missions.active)missions.update(dt,pos,{flying,vel,boost,landed})
-         if(avengerCtrl.active)avengerCtrl.update(dt,pos,{speed:vel.length(),flying,airborne:!landed&&!flying,vy:vel.y,yaw})
+         if(avengerCtrl.active)avengerCtrl.update(dt,pos,{speed:vel.length(),flying,airborne:!landed&&!flying,vy:vel.y,yaw,sprint})
          interiors?.update(dt,pos,time)
        }
        if(externalFight()!==encounterVisible){

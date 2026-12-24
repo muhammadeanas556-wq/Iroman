@@ -157,9 +157,9 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
   const hasRig = !!(bones.Hips && bones.LeftArm && bones.RightArm && bones.LeftUpLeg && bones.RightUpLeg)
 
   // Character-specific rest-pose arm relaxation (measured directly from each GLB's actual arm angle!):
-  // Prevents Thor (-67°) & Hawkeye (-74°) arms from over-rotating into their legs/thighs!
-  const ARM_RELAX = { thor: 0.04, cap: 0.44, hulk: 0.14, widow: 0.18, hawkeye: 0.02, loki: 0.36 }
-  const armRelaxZ = ARM_RELAX[role] ?? 0.24
+  // Prevents Thor (-67°), Cap (re-centered), & Hawkeye (-74°) arms from over-rotating into their legs/thighs!
+  const ARM_RELAX = { thor: 0.04, cap: 0.06, hulk: 0.14, widow: 0.12, hawkeye: 0.02, loki: 0.34 }
+  const armRelaxZ = ARM_RELAX[role] ?? 0.20
 
   // Weapon mounts: parent directly to REAL geometry-fitted LeftHand / RightHand bones!
   const rightMount = new T.Group(); rightMount.name = 'RightWeaponMount'
@@ -202,7 +202,7 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
     rightMount.add(weapons.mjolnir)
     if (hasRig && bones.LeftForeArm) {
       bones.LeftForeArm.add(weapons.shield)
-      weapons.shield.position.set(0.16, -0.10, 0.05)
+      weapons.shield.position.set(0.08, -0.08, 0.04)
       weapons.shield.rotation.set(0, PI * 0.50, -armRelaxZ)
     } else {
       leftMount.add(weapons.shield)
@@ -211,20 +211,23 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
   } else if (role === 'widow') {
     weapons.gunR = buildWidowPistolMesh()
     weapons.gunL = buildWidowPistolMesh()
+    weapons.gunR.position.set(0.02, -0.02, 0.03)
+    weapons.gunL.position.set(-0.02, -0.02, 0.03)
     rightMount.add(weapons.gunR)
     leftMount.add(weapons.gunL)
   } else if (role === 'hawkeye') {
     weapons.bow = buildHawkeyeBowMesh()
     leftMount.add(weapons.bow)
-    weapons.bow.position.set(0, 0.02, 0.06)
+    weapons.bow.position.set(0.08, 0.04, 0.02)
     weapons.quiver = buildHawkeyeQuiverMesh()
-    if (hasRig && bones.Spine2) {
-      bones.Spine2.add(weapons.quiver)
-      weapons.quiver.position.set(0.06, 0.10, -0.18)
-      weapons.quiver.rotation.set(0.14, 0, -0.34)
+    weapons.quiver.scale.setScalar(0.66)
+    if (hasRig && bones.Spine1) {
+      bones.Spine1.add(weapons.quiver)
+      weapons.quiver.position.set(0.05, 0.02, -0.15)
+      weapons.quiver.rotation.set(0.12, 0, -0.35)
     } else {
-      weapons.quiver.position.set(0.06 * scaleRef, 1.32 * scaleRef, -0.22 * scaleRef * forwardSign)
-      weapons.quiver.rotation.set(0.14, 0, -0.34)
+      weapons.quiver.position.set(0.05 * scaleRef, 1.24 * scaleRef, -0.18 * scaleRef * forwardSign)
+      weapons.quiver.rotation.set(0.12, 0, -0.35)
       rootGroup.add(weapons.quiver)
     }
   } else if (role === 'loki') {
@@ -301,8 +304,14 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
     rightMount.visible = true
     leftMount.visible = true
 
+    let stepPulse = false
+    const sprintK = state.sprint || 0
     if (speed > 0.25 && !flying && !airborne) {
-      stridePhase += dt * (5.6 + speed * 0.95)
+      const prevSin = sin(stridePhase)
+      stridePhase += dt * ((role === 'hulk' ? 4.4 : 5.6) + speed * (0.85 + sprintK * 0.25))
+      if ((prevSin < 0 && sin(stridePhase) >= 0) || (prevSin > 0 && sin(stridePhase) <= 0)) {
+        stepPulse = true
+      }
     }
 
     // ==================== REAL 18-BONE MIXAMO SKELETAL ANIMATION ====================
@@ -317,13 +326,23 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
       let posY = baseModelY
 
       if (flying) {
-        // Superhero horizontal flight pose (arms swept cleanly back, legs straight, head up!)
-        const fLean = clamp(speed * 0.025, 0.25, 1.12)
+        // Superhero horizontal flight pose (Mjolnir-propelled forward arm for Thor & Cap!)
+        const fLean = clamp(speed * 0.025, 0.28, 1.12)
         hipsRx = fLean
         hipsRz = clamp(-yawVel * 0.14, -0.45, 0.45)
         posY += sin(time * 3.4) * 0.12
-        lArmX = 0.35; lArmZ = -armRelaxZ * 0.8; lForeX = -0.15
-        rArmX = 0.35; rArmZ =  armRelaxZ * 0.8; rForeX = -0.15
+        if (role === 'cap') {
+          // Captain America Mjolnir Flight: Right Arm thrust forward gripping Mjolnir, Left Arm holding Shield tight!
+          rArmX = -2.35; rArmZ = 0.08; rForeX = -0.10
+          lArmX = 0.25; lArmZ = -armRelaxZ * 0.8; lForeX = -0.55
+        } else if (role === 'thor') {
+          // Thor Mjolnir Flight: Left Arm thrust forward with Mjolnir, Right Arm swept with Stormbreaker!
+          lArmX = -2.35; lArmZ = -0.08; lForeX = -0.10
+          rArmX = 0.32; rArmZ = armRelaxZ * 0.8; rForeX = -0.18
+        } else {
+          lArmX = 0.35; lArmZ = -armRelaxZ * 0.8; lForeX = -0.15
+          rArmX = 0.35; rArmZ =  armRelaxZ * 0.8; rForeX = -0.15
+        }
         lUpX = 0.10; lLegX = 0.12; rUpX = 0.16; rLegX = 0.18
       } else if (airborne) {
         // High Super-Jump / Falling pose
@@ -333,24 +352,25 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
         rArmX = -1.25; rArmZ =  armRelaxZ * 0.5; rForeX = -0.45
         lUpX = -0.55; lLegX = 0.85; rUpX = -0.22; rLegX = 0.45
       } else if (speed > 0.25) {
-        // Full athletic Walk / Run skeletal cycle!
-        const runK = clamp(speed / 10, 0.35, 1.35)
+        // Full athletic Walk (W) / Sprint (Shift+W) skeletal cycle synced to actual capsule velocity!
+        const runK = clamp(speed / 9 + sprintK * 0.45, 0.35, 1.55)
         const s = sin(stridePhase)
         const c = cos(stridePhase)
-        posY += abs(s) * 0.09 * scaleRef * min(1.2, runK)
-        hipsRx = clamp(speed * 0.018, 0.04, 0.24)
-        hipsRy = s * 0.10 * runK
-        spineRy = -s * 0.14 * runK
+        const weightMul = role === 'hulk' ? 1.35 : 1.0
+        posY += abs(s) * 0.09 * scaleRef * min(1.25, runK) * weightMul
+        hipsRx = clamp(speed * 0.02 + sprintK * 0.16, 0.04, 0.32)
+        hipsRy = s * 0.11 * runK
+        spineRy = -s * 0.15 * runK
         // Legs: opposite-phase thigh swing + knee bend on swing-forward!
-        lUpX = -s * 0.68 * runK
-        rUpX =  s * 0.68 * runK
-        lLegX = max(0, -c * 0.85 * runK) + 0.10
-        rLegX = max(0,  c * 0.85 * runK) + 0.10
+        lUpX = -s * 0.70 * runK
+        rUpX =  s * 0.70 * runK
+        lLegX = max(0, -c * 0.88 * runK) + 0.10
+        rLegX = max(0,  c * 0.88 * runK) + 0.10
         // Arms: natural opposite swing to legs + bent elbows!
-        lArmX =  s * 0.58 * runK
-        rArmX = -s * 0.58 * runK
-        lForeX = -0.28 - max(0, -s * 0.45 * runK)
-        rForeX = -0.28 - max(0,  s * 0.45 * runK)
+        lArmX =  s * 0.60 * runK
+        rArmX = -s * 0.60 * runK
+        lForeX = -0.28 - max(0, -s * 0.48 * runK) - sprintK * 0.35
+        rForeX = -0.28 - max(0,  s * 0.48 * runK) - sprintK * 0.35
       } else {
         // Natural standing idle breathing (arms relaxed at character's calibrated stance!)
         const br = sin(time * 2.4)
@@ -472,7 +492,7 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
 
       modelScene.position.y = posY
       modelScene.rotation.set(0, baseModelRotY, 0)
-      return
+      return stepPulse
     }
 
     // ==================== FALLBACK FOR UNRIGGED BOSSES (LOKI, DOOM) ====================
