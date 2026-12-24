@@ -354,7 +354,7 @@ async function launch(){
    cityGround:(x,z)=>land.ground(x,z),
    getIronManClone:()=>hero.mark85?.statue?.(27)||null,
    updateMission13Hud:st=>mission13Hud.update({...st,cooldowns:avengerCtrl.cooldowns,rage:avengerCtrl.rage}),
-   hurt:(n,d)=>actions.hurt(((suit===MARK50_SUIT||suit===MARK50_NANO_SUIT)?mark50Nano.onIncomingDamage(n,d):n)*avengerCtrl.damageScale,d),boom:(p,n,s)=>debris.hit(p,n,s),
+   hurt:(n,d)=>{const loss=actions.hurt(((suit===MARK50_SUIT||suit===MARK50_NANO_SUIT)?mark50Nano.onIncomingDamage(n,d):n)*avengerCtrl.damageScale,d);if(loss>0){avengerCtrl.animator?.hit?.(n>=16);shake=Math.max(shake,Math.min(.22,n*.007));fx.flash(eye(),0xff5533,2.5,.1)}return loss},boom:(p,n,s)=>debris.hit(p,n,s),
    kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},
    teleport:(p,y)=>placeAt(p,y),launch:id=>launchMission(id),exit:()=>menu()})
  const avengerCtrl=createAvengerController({scene,hero,fx,sound,aimTrace:actions.aimTrace,breakAt,debris,kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
@@ -384,7 +384,7 @@ async function launch(){
        missions.loading.update(pct,avDone?'Loading Enemies & Environment':'Loading Avengers & Battlefield Assets')
      }
      const isMob=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||'')||(navigator.maxTouchPoints>1&&innerWidth<1024)
-     const wantAvKeys=isMob?[...new Set([def.modelKey,'loki',(def.id==='thor'||def.id==='cap')?'mjolnir':null].filter(Boolean))]:['thor','cap','hulk','widow','hawkeye','loki','mjolnir']
+     const wantAvKeys=isMob?[...new Set([def.modelKey,'loki',(def.id==='thor'||def.id==='cap')?'mjolnir':null,def.id==='cap'?'capShield':null].filter(Boolean))]:['thor','cap','hulk','widow','hawkeye','loki','mjolnir','capShield']
      await Promise.all([
        missions.hasAssetsFor('age_of_ultron')?(mPct=100,Promise.resolve()):missions.ensureAssets('age_of_ultron',{
          onProgress:({loaded,total,pct})=>{mPct=pct;missions.loading.update(Math.min(80,Math.round(8+pct*0.58+(avDone?16:0))),`Loading Battlefield Assets (${loaded} / ${total})`)}

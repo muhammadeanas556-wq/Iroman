@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { getStormbreakerTemplate } from './mark85.js'
-import { getMjolnirTemplate } from './age-of-ultron/assets.js'
+import { getMjolnirTemplate, getCapShieldTemplate } from './age-of-ultron/assets.js'
 
 const { sin, cos, abs, min, max, PI } = Math
 const clamp = (x, a, b) => max(a, min(x, b))
@@ -48,8 +48,16 @@ export function buildStormbreakerMesh() {
   return g
 }
 
+// Real 3D Captain America Shield from user's newly supplied captain-america-shield.zip!
 export function buildCapShieldMesh() {
   const g = new T.Group(); g.name = 'VibraniumShield'
+  const tpl = getCapShieldTemplate?.()
+  if (tpl) {
+    const m = tpl.clone(true)
+    m.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false } })
+    g.add(m)
+    return g
+  }
   const red = new T.MeshStandardMaterial({ color: 0xb81822, metalness: 0.82, roughness: 0.24 })
   const silver = new T.MeshStandardMaterial({ color: 0xdce4ee, metalness: 0.92, roughness: 0.18 })
   const blue = new T.MeshStandardMaterial({ color: 0x16449c, metalness: 0.82, roughness: 0.24 })
@@ -171,10 +179,10 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
   if (hasRig) {
     bones.RightHand.add(rightMount)
     bones.LeftHand.add(leftMount)
-    // Counter-rotate Z by ±armRelaxZ so weapon axes stay straight UP (+Y) and FORWARD (+Z) inside the palm!
-    rightMount.position.set(0, -0.02, 0.03)
+    // Lock weapon mount pivots directly at exact RightHand / LeftHand bone origin (0,0,0) so Mjolnir/weapons NEVER drift!
+    rightMount.position.set(0, 0, 0)
     rightMount.rotation.set(0, 0, -armRelaxZ)
-    leftMount.position.set(0, -0.02, 0.03)
+    leftMount.position.set(0, 0, 0)
     leftMount.rotation.set(0, 0, armRelaxZ)
   } else {
     rightMount.position.copy(rBase)
@@ -203,7 +211,8 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
     rightMount.add(weapons.mjolnir)
     if (hasRig && bones.LeftForeArm) {
       bones.LeftForeArm.add(weapons.shield)
-      weapons.shield.position.set(0.08, -0.08, 0.04)
+      // Mount new real 3D Captain America Shield cleanly on OUTER face of LeftForeArm (zero body clipping!)
+      weapons.shield.position.set(0.11, -0.06, 0.04)
       weapons.shield.rotation.set(0, PI * 0.50, -armRelaxZ)
     } else {
       leftMount.add(weapons.shield)

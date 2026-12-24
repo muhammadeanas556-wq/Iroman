@@ -6,6 +6,7 @@ import hawkeyeUrl from '../assets37/av-hawkeye.glb'
 import lokiUrl from '../assets37/av-loki.glb'
 import furyUrl from '../assets37/av-fury.glb'
 import mjolnirUrl from '../assets37/mjolnir.glb'
+import capShieldUrl from '../assets37/cap-shield.glb'
 
 export default {
   thor: thorUrl,
@@ -15,5 +16,6 @@ export default {
   hawkeye: hawkeyeUrl,
   loki: lokiUrl,
   fury: furyUrl,
-  mjolnir: mjolnirUrl
+  mjolnir: mjolnirUrl,
+  capShield: capShieldUrl
 }

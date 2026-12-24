@@ -36,7 +36,7 @@ function polishModel(scene, key) {
 
 const isMobileBrowser = () => typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && typeof innerWidth === 'number' && innerWidth < 1024))
 
-export async function loadAvengerAssets(keys = ['thor', 'cap', 'hulk', 'widow', 'hawkeye', 'loki', 'mjolnir']) {
+export async function loadAvengerAssets(keys = ['thor', 'cap', 'hulk', 'widow', 'hawkeye', 'loki', 'mjolnir', 'capShield']) {
   if (typeof document === 'undefined') return
   const urls = await getUrls()
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -77,6 +77,9 @@ export function hasAvengerModel(key) {
 }
 export function getMjolnirTemplate() {
   return cache.get('mjolnir')?.scene || null
+}
+export function getCapShieldTemplate() {
+  return cache.get('capShield')?.scene || null
 }
 
 export function cloneAvengerModel(key) {

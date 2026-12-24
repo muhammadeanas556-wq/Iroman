@@ -226,22 +226,22 @@ function animateProceduralMonster(u,dt){
  const spd=u.moveSpeed||0
  const baseSc=u.baseScale||(u.baseScale=u.model.scale.x)
  if(spd>.2){
-  u.walkPhase+=dt*(4.4+spd*1.05)
+  // Grounded natural locomotion (ZERO bouncing/hopping off the ground — feet stay planted!)
+  u.walkPhase+=dt*(3.6+spd*0.85)
   const s=sin(u.walkPhase)
-  const bob=abs(s)*.22*(u.K.boss?1.35:1)
-  u.model.position.y=bob
-  u.model.rotation.z=s*.11
-  u.model.rotation.y=cos(u.walkPhase)*.14
-  u.model.rotation.x=clamp(spd*.042,0,.28)
+  u.model.position.y=0
+  u.model.rotation.z=s*(u.giant?.045:.08)
+  u.model.rotation.y=cos(u.walkPhase)*(u.giant?.07:.12)
+  u.model.rotation.x=clamp(spd*.032,0,.20)
   u.model.scale.set(baseSc,baseSc,baseSc)
  }else{
-  u.walkPhase+=dt*2.4
+  u.walkPhase+=dt*2.2
   const br=sin(u.walkPhase)
-  u.model.position.y=abs(br)*.04
-  u.model.rotation.z=sin(u.walkPhase*.5)*.03
+  u.model.position.y=0
+  u.model.rotation.z=sin(u.walkPhase*.5)*.02
   u.model.rotation.y=0
   u.model.rotation.x=0
-  u.model.scale.set(baseSc,baseSc*(1+br*.02),baseSc)
+  u.model.scale.set(baseSc,baseSc*(1+br*.015),baseSc)
  }
  if(u.act==='attack'){
   const p=clamp(u.atkT/max(.1,u.K.windup),0,1.4)
@@ -398,50 +398,37 @@ function engage(u,w,dt,dist,face){
  }
  const style=K.style
  if(style==='charger'){
-  // Sword / Charger Archetype: gap-close dash burst (5..16m) + melee slash arc + recovery!
+  // Sword / Charger Archetype: grounded sprint approach + powerful sword slash (NO random hopping!)
   const sp=dist>7?K.rush:K.run
-  if(dist>K.reach*.9)toward(sp);else{u.yaw=turn(u.yaw,face,dt*8);locomote(u,0)}
-  if(u.cool<=0){
-   if(dist<=K.reach)beginAttack(u,w,'Attack',K.windup)
-   else if(dist>=6&&dist<=16&&u.seen){
-    // Sword gap-close dash lunge!
-    const tx=P.x-sin(face)*1.8,tz=P.z-cos(face)*1.8
-    const ty=w.groundAt?w.groundAt(tx,tz):w.floor
-    u.act='leap';u.leapData={from:u.pos.clone(),to:new V(tx,ty,tz),t:0,dur:.42}
-    u.play('Attack',.08,1.3,true);w.hooks.fx?.flash(u.pos.clone().add(new V(0,1.6,0)),0x78c8ff,3.5,.14)
-   }
-  }
+  if(dist>K.reach*.92)toward(sp);else{u.yaw=turn(u.yaw,face,dt*8);locomote(u,0)}
+  if(dist<=K.reach+1.2&&u.cool<=0)beginAttack(u,w,'Attack',K.windup,true)
  }else if(style==='bruiser'){
-  // Large Green Monster / Bruiser Archetype: heavy punch/slam combos + ground shockwave!
-  if(dist>K.reach*.85)toward(K.run);else{u.yaw=turn(u.yaw,face,dt*3);locomote(u,0)}
-  if(dist<=K.reach&&u.cool<=0){
+  // Large Green Monster / Bruiser Archetype: heavy grounded walk/run + punch/slam combos + seismic shockwave!
+  if(dist>K.reach*.88)toward(K.run);else{u.yaw=turn(u.yaw,face,dt*3.5);locomote(u,0)}
+  if(dist<=K.reach+1.4&&u.cool<=0){
    u.atkCombo=(u.atkCombo+1)%2
    beginAttack(u,w,u.atkCombo===0?'Attack':'Roar',K.windup,true)
   }
  }else if(style==='leaper'){
-  if(dist>K.reach*.9)toward(K.run);else{u.yaw=turn(u.yaw,face,dt*8);locomote(u,0)}
+  // Grounded chase + rare tactical pounce only at long distance (4.5s leap cooldown, never spam-hopping!)
+  u.leapCd=max(0,(u.leapCd||0)-dt)
+  if(dist>K.reach*.92)toward(K.run);else{u.yaw=turn(u.yaw,face,dt*8);locomote(u,0)}
   if(u.cool<=0){
-   if(dist<=K.reach)beginAttack(u,w,'Attack',K.windup)
-   else if(dist>=K.leapRange[0]&&dist<=K.leapRange[1]&&u.seen){
-    const tx=P.x-sin(face)*1.2,tz=P.z-cos(face)*1.2
+   if(dist<=K.reach+1.0)beginAttack(u,w,'Attack',K.windup,true)
+   else if(u.leapCd<=0&&dist>=10&&dist<=15&&u.seen){
+    u.leapCd=4.5
+    const tx=P.x-sin(face)*1.4,tz=P.z-cos(face)*1.4
     const ty=w.groundAt?w.groundAt(tx,tz):w.floor
-    u.act='leap';u.leapData={from:u.pos.clone(),to:new V(tx,ty,tz),t:0,dur:.8}
-    u.play('Attack',.1,.55,true);w.hooks.sound?.combat('charge')
+    u.act='leap';u.leapData={from:u.pos.clone(),to:new V(tx,ty,tz),t:0,dur:.72}
+    u.play('Attack',.1,.6,true);w.hooks.sound?.combat('charge')
    }
   }
  }else if(style==='spitter'){
-  // Venom / Symbiote Archetype: tendril ranged barrage + sudden close-range lunge!
+  // Venom / Symbiote Archetype: grounded movement + tendril ranged attacks + close-range melee claw strikes!
   const [lo,hi]=K.range
-  if(dist<lo*.55){
-   if(dist>=4&&dist<=10&&u.cool<=0&&u.seen){
-    const tx=P.x-sin(face)*1.5,tz=P.z-cos(face)*1.5
-    const ty=w.groundAt?w.groundAt(tx,tz):w.floor
-    u.act='leap';u.leapData={from:u.pos.clone(),to:new V(tx,ty,tz),t:0,dur:.48}
-    u.play('Attack',.08,1.2,true)
-   }else{
-    const h=face+PI;u.yaw=turn(u.yaw,h,dt*7);drive(u,w,u.yaw,K.run*1.05,dt);locomote(u,K.run)
-    if(dist<K.reach&&u.cool<=0)beginAttack(u,w,'Attack',K.windup,true)
-   }
+  if(dist<K.reach+1.2){
+   u.yaw=turn(u.yaw,face,dt*7);locomote(u,0)
+   if(u.cool<=0)beginAttack(u,w,'Attack',K.windup,true)
   }else if(dist>hi)toward(K.run)
   else{
    u.strafeT-=dt;if(u.strafeT<=0){u.strafe=-u.strafe;u.strafeT=rnd(1.2,2.6)}
@@ -470,16 +457,20 @@ function strike(u,w,dist,face){
  const K=u.K,P=w.player
  const dir=new V(P.x-u.pos.x,.2,P.z-u.pos.z).normalize()
  if(u.melee){
-  const reach=(K.slam??K.reach)+(K.style==='bruiser'||K.style==='thrower'?0:.2)
-  const front=hypot(P.x-(u.pos.x+sin(u.yaw)*1.3),P.z-(u.pos.z+cos(u.yaw)*1.3))
-  const hit=K.slam?hypot(P.x-u.pos.x,P.z-u.pos.z)<reach+.6:front<reach*.8&&abs(wrap(face-u.yaw))<1
+  const pDist=hypot(P.x-u.pos.x,P.z-u.pos.z)
+  const effReach=max(K.slam||0,K.reach)+u.radius*0.55+1.6
+  const vertOk=abs(P.y-u.pos.y)<max(4.8,u.height*0.65)
+  const facingOk=K.slam?true:abs(wrap(aimFlat(u.pos,P)-u.yaw))<1.35
+  const sx=u.pos.x+sin(u.yaw)*(u.radius+1.4),sz=u.pos.z+cos(u.yaw)*(u.radius+1.4)
+  const sy=(w.groundAt?w.groundAt(sx,sz):w.floor)+.35
   if(K.slam){
-   const sx=u.pos.x+sin(u.yaw)*2,sz=u.pos.z+cos(u.yaw)*2
-   const sy=(w.groundAt?w.groundAt(sx,sz):w.floor)+.3
-   w.hooks.fx?.wave(new V(sx,sy,sz),K.slam*1.4);w.hooks.kick?.(.08,.06)
-   w.hooks.boom?.(new V(sx,sy,sz),new V(0,1,0),1.2)
+   w.hooks.fx?.wave(new V(sx,sy,sz),K.slam*1.35);w.hooks.kick?.(.10,.08)
+   w.hooks.boom?.(new V(sx,sy,sz),new V(0,1,0),1.3)
+  }else{
+   // Visible weapon slash / claw impact flash!
+   w.hooks.fx?.flash(new V(sx,sy+1.2,sz),0xff6a3a,3.2,.12)
   }
-  if(hit&&abs(P.y-u.pos.y)<3.8)dealToPlayer(u,w,K.dmg,dir)
+  if(pDist<=effReach&&vertOk&&facingOk)dealToPlayer(u,w,K.dmg,dir)
   return
  }
  const o=new V(u.pos.x+sin(u.yaw)*.9,u.pos.y+K.height*.78,u.pos.z+cos(u.yaw)*.9)
