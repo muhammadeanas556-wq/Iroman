@@ -86,7 +86,10 @@ export function loadOne(k,{timeoutMs=18000,retries=1}={}){
      if(o.isMesh){
       o.castShadow=castShadow
       o.receiveShadow=!mobile||BOSS_KEYS.has(k)
-      o.frustumCulled=!o.isSkinnedMesh
+      // Disable frustum culling on all monsters/titans so scaled or animated meshes NEVER blink or disappear!
+      o.frustumCulled=false
+      o.visible=true
+      o.geometry?.computeBoundingSphere?.()
       o.userData.sharedTemplateGeo=true
      }
     })
@@ -151,10 +154,18 @@ export function instance(k){
  const scene=clone(src.scene),mats=[]
  scene.traverse(o=>{
   if(o.isMesh){
+   o.frustumCulled=false
+   o.visible=true
    o.userData.sharedTemplateGeo=true
    o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone()
    o.userData.clonedMats=true
-   for(const m of [].concat(o.material)){if('emissive' in m){m.emissive=new T.Color(0xff7a3a);m.emissiveIntensity=0}mats.push(m)}
+   for(const m of [].concat(o.material)){
+    if(!m)continue
+    m.depthWrite=true;m.depthTest=true
+    if(m.opacity>=0.95)m.transparent=false
+    if('emissive' in m){m.emissive=new T.Color(0xff7a3a);m.emissiveIntensity=0}
+    mats.push(m)
+   }
   }
  })
  return {scene,mats,clips:src.animations}

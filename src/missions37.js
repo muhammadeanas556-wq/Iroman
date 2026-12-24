@@ -14,6 +14,7 @@ import {tether12} from './missions37-m12.js'
 import {doom13} from './missions37-m13.js'
 import {ageOfUltron13} from './age-of-ultron/mission13.js'
 import {createBattlefieldDestruction} from './age-of-ultron/destruction.js'
+import {createGeminiDirector} from './age-of-ultron/gemini-director.js'
 import {loadMissionAssets,hasModel,isSettled} from './missions37-assets.js'
 import {giantMonster,available as monsterReady} from './missions37-monsters.js'
 const V=T.Vector3
@@ -495,6 +496,10 @@ export function makeMissions(scene,hooks){
   w.objectives=def.objectives.map(o=>({count:0,max:1,hidden:false,...o,done:false,failed:false}))
   root.visible=true
   const spawn=def.build(w)
+  // Global Gemini AI Tactical Director active across ALL 13 missions (low-frequency 12s cycle, zero per-frame lag!)
+  if(!w.director){
+   w.director=createGeminiDirector({onCallout:msg=>w.say?.(msg,2.6)})
+  }
   // Spawn 2-3 Building-Sized Giant Monster Titans (16.2 - 18.8m tall, power 70-100+) in EVERY mission!
   // Reuses already-loaded mission monster models so zero extra VRAM or load time is added.
   {
@@ -610,6 +615,7 @@ export function makeMissions(scene,hooks){
     u.update(dt)
    }
    def.update?.(w,dt)
+   if(def.id!=='age_of_ultron')w.director?.update(dt,w,index+1)
    w._autoDestruction?.update(dt,w.time)
    if(state==='active'&&def.isComplete?.(w))finish(true)
    if(pos.y<w.floor-22&&w.checkpoint){hooks.teleport?.(w.checkpoint.pos,w.checkpoint.yaw);w.say('Out of bounds  /  Returning to the camp',2)}

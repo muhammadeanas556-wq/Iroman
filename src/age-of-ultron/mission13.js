@@ -369,8 +369,8 @@ export const ageOfUltron13 = {
       { name: 'East Intersection', x: 110, z: 215 },
       { name: 'North Bridge Approach', x: 0, z: 125 }
     ]
-    const stage1Target = isLowOrMobile ? 14 : 20
-    const stage2Target = isLowOrMobile ? 14 : 20
+    const stage1Target = isLowOrMobile ? 18 : 24
+    const stage2Target = isLowOrMobile ? 18 : 24
     w.obj('stage1').max = stage1Target
     w.obj('stage2').max = stage2Target
 

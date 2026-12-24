@@ -946,8 +946,8 @@ async function launch(){
  function shootButton(button,down){
    if(down&&(mode!=='play'||actions.dead||pier.riding))return
    if(down&&avengerCtrl.isCustomHero){
-     if(button===0)avengerCtrl.triggerSlot(0,{origin:eye(),forward:heading,pos})
-     if(button===2)avengerCtrl.triggerSlot(1,{origin:eye(),forward:heading,pos})
+     if(button===0){const ctx={origin:eye(),forward:heading,pos,vel};if(avengerCtrl.hero?.id==='cap')avengerCtrl.triggerSlot(1,ctx);else avengerCtrl.triggerSlot(0,ctx)}
+     if(button===2){const ctx={origin:eye(),forward:heading,pos,vel};if(avengerCtrl.hero?.id==='cap')avengerCtrl.triggerThorThrow('mjolnir',ctx);else avengerCtrl.triggerSlot(1,ctx)}
      return
    }
    if(down&&(suit===MARK50_SUIT||suit===MARK50_NANO_SUIT)&&!avengerCtrl.isCustomHero&&button===0){

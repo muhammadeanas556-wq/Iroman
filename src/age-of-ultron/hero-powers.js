@@ -633,15 +633,25 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
 
       if (k >= 1) {
         const impactPt = p.clone().addScaledVector(leapAttack.flatFwd, 1.8)
-        fx.wave(impactPt, 14); fx.flash(impactPt, 0x7ef6ff, 12.0, 0.34)
-        spawnBeam(impactPt.clone().add(new V(0, 42, 0)), impactPt, 0x9ef8ff, 0.38, 4.8)
+        // Iron Man-quality Thunder Strike VFX: sky-to-impact thunderbolt + 6 radial ground lightning discharges + double cyan/white flash!
+        fx.wave(impactPt, 15)
+        fx.flash(impactPt, 0x62e8ff, 13.5, 0.34)
+        fx.flash(impactPt, 0xf2feff, 7.0, 0.16)
+        spawnBeam(impactPt.clone().add(new V(0, 44, 0)), impactPt, 0x9ef8ff, 0.38, 5.0)
+        spawnBeam(impactPt.clone().add(new V(0.5, 44, -0.5)), impactPt, 0xf2feff, 0.24, 2.2)
+        for (let b = 0; b < 6; b++) {
+          const ang = (b / 6) * Math.PI * 2 + 0.3
+          const rad = 6.5 + (b % 2) * 3.5
+          const endB = impactPt.clone().add(new V(Math.cos(ang) * rad, 0.4, Math.sin(ang) * rad))
+          spawnBeam(impactPt.clone().add(new V(0, 0.5, 0)), endB, b % 2 === 0 ? 0xf0feff : 0x68eeff, 0.28, 1.8)
+        }
         missionWorld?.destruction?.applyCharacterImpact?.('thor_lightning', impactPt, UP, 9.5)
         for (const u of enemiesInRange(impactPt, 13)) {
           const kdir = u.pos.clone().sub(impactPt); kdir.y = 0.25; kdir.normalize()
           hurt(u, 25, u.pos, kdir, 15)
         }
         sound.thunder?.(true); kick(0.24, 0.55)
-        notify(leapAttack.heroId === 'cap' ? 'CAPTAIN AMERICA MJOLNIR LIGHTNING SLAM!' : 'THOR JUMPING HAMMER SLAM!', 1.0)
+        notify(leapAttack.heroId === 'cap' ? 'CAPTAIN AMERICA MJOLNIR LIGHTNING STRIKE!' : 'THOR JUMPING HAMMER SLAM!', 1.0)
         leapAttack = null
       }
     }

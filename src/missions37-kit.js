@@ -356,7 +356,8 @@ function soldierAI(u,w,dt){
   if(u.burst>0){
    u.fireT-=dt
    if(u.fireT<=0&&u.raise>.9){
-    u.burst--;u.fireT=R.gap
+    u.burst--;u.fireT=R.gap/(w.director?.directive?.difficultyScale||1)
+    u.recoil=.18
     const o=new V(u.pos.x+sin(u.yaw)*.6,u.pos.y+1.4,u.pos.z+cos(u.yaw)*.6)
     const dir=new V().subVectors(w.chest(),o).normalize()
     const sp=R.spread+dist*.0011
@@ -364,19 +365,30 @@ function soldierAI(u,w,dt){
     w.fireBolt(o,dir,{speed:58,dmg:R.dmg,owner:u,color:0xffb347})
     w.hooks.fx?.flash(o,0xffa850,.8,.05);w.hooks.sound?.combat('hostile')
    }
-   if(u.burst<=0)u.rest=rnd(R.rest[0],R.rest[1])
+   if(u.burst<=0)u.rest=rnd(R.rest[0],R.rest[1])/(w.director?.directive?.difficultyScale||1)
   }else{
    u.rest-=dt
    if(u.rest<=0&&u.seen&&dist<R.far+14){u.burst=R.burst;u.fireT=.38;u.raise=0}
   }
  }
+ u.recoil=max(0,(u.recoil||0)-dt*1.6)
  u.raise=clamp(u.raise+(u.state==='engage'&&(u.burst>0||u.rest<.45)?dt*5:-dt*4),0,1)
  if(speed&&u.state!=='engage')u.yaw=turn(u.yaw,heading,dt*(u.state==='idle'?2.2:5))
- if(speed){
-  const s=abs(speed),sx=sin(heading)*sign(speed),sz=cos(heading)*sign(speed)
-  u.pos.x+=sx*s*dt;u.pos.z+=sz*s*dt
+ // Smooth velocity acceleration/deceleration + unit separation steering (zero foot sliding or clumping!)
+ u.curSpd=(u.curSpd||0)+(speed-(u.curSpd||0))*min(1,dt*8)
+ if(abs(u.curSpd)>.08){
+  const s=abs(u.curSpd),sx=sin(heading)*sign(u.curSpd),sz=cos(heading)*sign(u.curSpd)
+  let sepX=0,sepZ=0
+  for(const o of w.units){
+   if(o===u||!o.alive||o.team!==u.team)continue
+   const dx=u.pos.x-o.pos.x,dz=u.pos.z-o.pos.z,d2=dx*dx+dz*dz,minD=u.radius+o.radius+.6
+   if(d2>1e-4&&d2<minD*minD){const d=Math.sqrt(d2),p=(minD-d)/minD;sepX+=(dx/d)*p*1.6;sepZ+=(dz/d)*p*1.6}
+  }
+  const x0=u.pos.x,z0=u.pos.z
+  u.pos.x+=(sx*s+sepX)*dt;u.pos.z+=(sz*s+sepZ)*dt
   w.collide(u.pos,u.radius,u)
-  u.walk+=s*dt*1.9
+  const moved=hypot(u.pos.x-x0,u.pos.z-z0)
+  u.walk+=moved*2.15
  }
  // Detect wedged soldiers and give them a sidestep.
  u.stuck=speed&&u.lastMove!==undefined&&u.lastMove<.0008?u.stuck+dt:0
@@ -384,11 +396,26 @@ function soldierAI(u,w,dt){
  if(u.stuck>.7){u.strafe=-u.strafe;u.strafeT=1.2;u.stuck=0;if(u.route)u.leg++}
  w.applyGroundPhysics?.(u,dt)
  u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
- // Pose: walk cycle plus raised rifle.
- const sw=speed?sin(u.walk)*.7:0
+ // Full Humanoid Skeletal Pose: knee bend, torso counter-twist, idle breathing, head tracking, aim & recoil!
+ const moveK=clamp(abs(u.curSpd||0)/max(1,R.speed),0,1.2)
+ const sw=sin(u.walk)*0.68*moveK,cw=cos(u.walk)*moveK
+ const br=sin(u.age*2.6)
  m.legs[0].rotation.x=sw;m.legs[1].rotation.x=-sw
- m.arms[0].rotation.x=-.5-u.raise*.9+sw*.12;m.arms[1].rotation.x=-.6-u.raise*.95-sw*.12
- m.rifle.rotation.x=-u.raise*.12
+ if(m.legs[0].userData?.kn)m.legs[0].userData.kn.rotation.x=max(0,-cw*0.85)+0.06
+ if(m.legs[1].userData?.kn)m.legs[1].userData.kn.rotation.x=max(0, cw*0.85)+0.06
+ if(m.upper){
+  m.upper.rotation.y=-sw*0.24
+  m.upper.rotation.x=(moveK*0.14)-(u.stagger>0?0.32:0)+br*0.025-u.recoil*0.4
+ }
+ if(m.head){
+  const lookDiff=clamp(wrap(face-u.yaw),-0.7,0.7)
+  m.head.rotation.y+=((u.state==='engage'?lookDiff:0)-m.head.rotation.y)*min(1,dt*8)
+ }
+ m.arms[0].rotation.x=-.45-u.raise*.92+sw*.22-u.recoil*.5
+ m.arms[1].rotation.x=-.55-u.raise*.98-sw*.22-u.recoil*.8
+ if(m.arms[0].userData?.el)m.arms[0].userData.el.rotation.x=-.35-u.raise*.45
+ if(m.arms[1].userData?.el)m.arms[1].userData.el.rotation.x=-.35-u.raise*.45-u.recoil*.4
+ m.rifle.rotation.x=-u.raise*.12-u.recoil*.6
 }
 const sign=x=>x<0?-1:1
 function engage(u,w){

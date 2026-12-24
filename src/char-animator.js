@@ -15,7 +15,8 @@ export function buildMjolnirMesh() {
   if (tpl) {
     const m = tpl.clone(true)
     m.scale.setScalar(1.05)
-    m.position.set(0, -0.05, 0)
+    // Center grip at y = 0.15 so closed palm wraps cleanly around the leather handle with Uru head projecting outward!
+    m.position.set(0, -0.15, 0)
     g.add(m)
     return g
   }
@@ -189,16 +190,16 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
     // Right hand firmly grips Stormbreaker handle (axe head forward/up); Left hand firmly grips real Mjolnir!
     weapons.stormbreaker.position.set(0, -0.06, 0.04)
     weapons.stormbreaker.rotation.set(PI * 0.26, 0, 0)
-    weapons.mjolnir.position.set(0, -0.04, 0.03)
-    weapons.mjolnir.rotation.set(PI * 0.34, 0, 0)
+    weapons.mjolnir.position.set(0, 0, 0.02)
+    weapons.mjolnir.rotation.set(PI * 0.42, 0, 0)
     rightMount.add(weapons.stormbreaker)
     leftMount.add(weapons.mjolnir)
   } else if (role === 'cap') {
     weapons.mjolnir = buildMjolnirMesh()
     weapons.shield = buildCapShieldMesh()
-    // Right hand firmly grips real Mjolnir handle (zero mid-hand clipping); Left forearm straps Vibranium Shield!
-    weapons.mjolnir.position.set(0, -0.02, 0.02)
-    weapons.mjolnir.rotation.set(PI * 0.30, 0, 0)
+    // Right hand firmly grips real Mjolnir handle (Uru head forward, zero upside-down/hip clipping); Left forearm straps Shield!
+    weapons.mjolnir.position.set(0, 0, 0.02)
+    weapons.mjolnir.rotation.set(PI * 0.42, 0, 0)
     rightMount.add(weapons.mjolnir)
     if (hasRig && bones.LeftForeArm) {
       bones.LeftForeArm.add(weapons.shield)
