@@ -837,7 +837,7 @@ async function launch(){
        if(k==='Tab'||k==='CapsLock'){if(avengerCtrl.triggerThorDualMelee(ctx))return} // TAB / CAPS: Mjolnir Lightning Slam (25 HP)
      }else if(hid==='hulk'){
        if(k==='Digit1'){if(avengerCtrl.triggerSlot(2,ctx))return} // 1: Hulk Thunder Clap Smash
-       if(k==='Digit2'&&landed){vel.y=24;pos.y+=.12;landed=false;return} // 2: Hulk Super High Jump!
+       if(k==='Digit2'&&landed){avengerCtrl.animator?.trigger('jump_prep',0.16,'both');vel.y=24;pos.y+=.12;landed=false;return} // 2: Hulk Super High Jump!
        if(k==='CapsLock'){if(avengerCtrl.triggerSlot(1,ctx))return}
      }else if(hid==='widow'){
        if(k==='Digit1'){if(avengerCtrl.triggerSlot(0,ctx))return} // 1: Shoot Pistols (12 HP)

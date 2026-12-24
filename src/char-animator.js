@@ -6,6 +6,7 @@ const { sin, cos, abs, min, max, PI } = Math
 const clamp = (x, a, b) => max(a, min(x, b))
 const _e = new T.Euler()
 const _q = new T.Quaternion()
+const _targetQ = new T.Quaternion()
 
 // Real 3D Mjolnir from user's supplied mjolnir.zip (fallback only if GLB not loaded yet)
 export function buildMjolnirMesh() {
@@ -97,6 +98,27 @@ export function buildHawkeyeBowMesh() {
   return g
 }
 
+export function buildHawkeyeQuiverMesh() {
+  const g = new T.Group(); g.name = 'HawkeyeQuiver'
+  const bodyM = new T.MeshStandardMaterial({ color: 0x241d2e, metalness: 0.45, roughness: 0.55 })
+  const trimM = new T.MeshStandardMaterial({ color: 0x8d7ea8, metalness: 0.78, roughness: 0.3 })
+  const shaftM = new T.MeshStandardMaterial({ color: 0x2b2434, metalness: 0.72, roughness: 0.32 })
+  const fletchM = new T.MeshBasicMaterial({ color: 0xc87aff, toneMapped: false })
+  const tube = new T.Mesh(new T.CylinderGeometry(0.075, 0.055, 0.62, 10), bodyM)
+  g.add(tube)
+  const rim = new T.Mesh(new T.CylinderGeometry(0.084, 0.084, 0.05, 10), trimM)
+  rim.position.y = 0.29; g.add(rim)
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2
+    const r = i === 0 ? 0 : 0.036
+    const sh = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.26, 5), shaftM)
+    sh.position.set(cos(a) * r, 0.38, sin(a) * r); g.add(sh)
+    const fl = new T.Mesh(new T.ConeGeometry(0.022, 0.075, 4), fletchM)
+    fl.position.set(cos(a) * r, 0.50, sin(a) * r); g.add(fl)
+  }
+  return g
+}
+
 export function buildLokiScepterMesh() {
   const g = new T.Group(); g.name = 'LokiScepter'
   const gold = new T.MeshStandardMaterial({ color: 0xd8b24c, metalness: 0.9, roughness: 0.24 })
@@ -143,8 +165,11 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
   if (hasRig) {
     bones.RightHand.add(rightMount)
     bones.LeftHand.add(leftMount)
-    rightMount.position.set(0, -0.04, 0.04)
-    leftMount.position.set(0, -0.04, 0.04)
+    // Counter-rotate Z by ±0.50 so weapon axes stay upright/forward when A-pose arms drop to combat stance!
+    rightMount.position.set(0.02, -0.05, 0.04)
+    rightMount.rotation.set(0, 0, -0.50)
+    leftMount.position.set(-0.02, -0.05, 0.04)
+    leftMount.rotation.set(0, 0, 0.50)
   } else {
     rightMount.position.copy(rBase)
     leftMount.position.copy(lBase)
@@ -156,21 +181,24 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
   if (role === 'thor') {
     weapons.stormbreaker = buildStormbreakerMesh()
     weapons.mjolnir = buildMjolnirMesh()
-    // Right hand holds Stormbreaker angled cleanly forward; Left hand holds real Mjolnir!
-    weapons.stormbreaker.rotation.set(PI * 0.44, 0, 0)
-    weapons.mjolnir.rotation.set(PI * 0.46, 0, 0)
+    // Right hand firmly grips Stormbreaker handle (axe head forward/up); Left hand firmly grips real Mjolnir!
+    weapons.stormbreaker.position.set(0, -0.14, 0.04)
+    weapons.stormbreaker.rotation.set(PI * 0.28, 0, 0)
+    weapons.mjolnir.position.set(0, -0.02, 0.03)
+    weapons.mjolnir.rotation.set(PI * 0.34, 0, 0)
     rightMount.add(weapons.stormbreaker)
     leftMount.add(weapons.mjolnir)
   } else if (role === 'cap') {
     weapons.mjolnir = buildMjolnirMesh()
     weapons.shield = buildCapShieldMesh()
-    // Right hand holds real Mjolnir; Left forearm/hand holds Vibranium Shield snugly!
-    weapons.mjolnir.rotation.set(PI * 0.46, 0, 0)
+    // Right hand firmly grips real Mjolnir; Left forearm straps Vibranium Shield flush against outer forearm!
+    weapons.mjolnir.position.set(0, -0.02, 0.03)
+    weapons.mjolnir.rotation.set(PI * 0.34, 0, 0)
     rightMount.add(weapons.mjolnir)
     if (hasRig && bones.LeftForeArm) {
       bones.LeftForeArm.add(weapons.shield)
-      weapons.shield.position.set(0.08, -0.10, 0.10)
-      weapons.shield.rotation.set(0, PI * 0.42, 0)
+      weapons.shield.position.set(0.09, -0.13, 0.05)
+      weapons.shield.rotation.set(0, PI * 0.50, -0.48)
     } else {
       leftMount.add(weapons.shield)
       weapons.shield.position.set(-0.08 * scaleRef, 0.04 * scaleRef, 0.16 * scaleRef)
@@ -183,7 +211,17 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
   } else if (role === 'hawkeye') {
     weapons.bow = buildHawkeyeBowMesh()
     leftMount.add(weapons.bow)
-    weapons.bow.position.set(0, 0.02, 0.08)
+    weapons.bow.position.set(0, 0.02, 0.06)
+    weapons.quiver = buildHawkeyeQuiverMesh()
+    if (hasRig && bones.Spine2) {
+      bones.Spine2.add(weapons.quiver)
+      weapons.quiver.position.set(0.06, 0.10, -0.18)
+      weapons.quiver.rotation.set(0.14, 0, -0.34)
+    } else {
+      weapons.quiver.position.set(0.06 * scaleRef, 1.32 * scaleRef, -0.22 * scaleRef * forwardSign)
+      weapons.quiver.rotation.set(0.14, 0, -0.34)
+      rootGroup.add(weapons.quiver)
+    }
   } else if (role === 'loki') {
     weapons.scepter = buildLokiScepterMesh()
     rightMount.add(weapons.scepter)
@@ -200,12 +238,15 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
   let knockT = 0
   let dieT = 0
   let prevYaw = 0
+  let poseInitialized = false
 
-  function setBoneEuler(name, rx, ry, rz) {
+  function setBoneEuler(name, rx, ry, rz, alpha = 1) {
     const b = bones[name], r0 = rest[name]
     if (!b || !r0) return
     _q.setFromEuler(_e.set(rx, ry, rz, 'XYZ'))
-    b.quaternion.copy(r0).multiply(_q)
+    _targetQ.copy(r0).multiply(_q)
+    if (alpha >= 0.999) b.quaternion.copy(_targetQ)
+    else b.quaternion.slerp(_targetQ, alpha)
   }
 
   function trigger(type, dur = 0.48, hand = 'both') {
@@ -388,6 +429,14 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
           const s = sin(p * PI)
           rArmX = -1.65 * s; rArmZ = 0.14; rForeX = -0.2 * s
           if (action.hand === 'both') { lArmX = -1.65 * s; lArmZ = -0.14; lForeX = -0.2 * s }
+        } else if (t === 'jump_prep') {
+          // Hulk Super-Jump crouch windup before launch!
+          const s = sin(p * PI)
+          hipsRx = 0.34 * s
+          lUpX = -0.72 * s; lLegX = 1.15 * s
+          rUpX = -0.72 * s; rLegX = 1.15 * s
+          lArmX = 0.65 * s; rArmX = 0.65 * s
+          posY -= 0.22 * s * scaleRef
         }
 
         if (p >= 1) action = null
@@ -396,19 +445,23 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
       if (hurtT > 0) spineRx -= 0.24 * (hurtT / 0.24)
       if (knockT > 0) hipsRx -= 0.35 * (knockT / 0.38)
 
-      setBoneEuler('Hips', hipsRx, hipsRy, hipsRz)
-      setBoneEuler('Spine', spineRx * 0.5, spineRy * 0.5, 0)
-      setBoneEuler('Spine1', spineRx * 0.5, spineRy * 0.5, 0)
-      setBoneEuler('Spine2', 0, spineRy * 0.3, 0)
-      setBoneEuler('Head', -hipsRx * 0.55, -spineRy * 0.4, 0)
-      setBoneEuler('LeftArm', lArmX, lArmY, lArmZ)
-      setBoneEuler('LeftForeArm', lForeX, 0, 0)
-      setBoneEuler('RightArm', rArmX, rArmY, rArmZ)
-      setBoneEuler('RightForeArm', rForeX, 0, 0)
-      setBoneEuler('LeftUpLeg', lUpX, 0, 0)
-      setBoneEuler('LeftLeg', lLegX, 0, 0)
-      setBoneEuler('RightUpLeg', rUpX, 0, 0)
-      setBoneEuler('RightLeg', rLegX, 0, 0)
+      // Smooth quaternion slerp blending between Idle / Walk / Run / Jump / Fly / Combat states!
+      const blendAlpha = !poseInitialized ? 1 : clamp(1 - Math.exp(-(action ? 22 : 14) * max(0.004, dt)), 0.18, 1)
+      poseInitialized = true
+
+      setBoneEuler('Hips', hipsRx, hipsRy, hipsRz, blendAlpha)
+      setBoneEuler('Spine', spineRx * 0.5, spineRy * 0.5, 0, blendAlpha)
+      setBoneEuler('Spine1', spineRx * 0.5, spineRy * 0.5, 0, blendAlpha)
+      setBoneEuler('Spine2', 0, spineRy * 0.3, 0, blendAlpha)
+      setBoneEuler('Head', -hipsRx * 0.55, -spineRy * 0.4, 0, blendAlpha)
+      setBoneEuler('LeftArm', lArmX, lArmY, lArmZ, blendAlpha)
+      setBoneEuler('LeftForeArm', lForeX, 0, 0, blendAlpha)
+      setBoneEuler('RightArm', rArmX, rArmY, rArmZ, blendAlpha)
+      setBoneEuler('RightForeArm', rForeX, 0, 0, blendAlpha)
+      setBoneEuler('LeftUpLeg', lUpX, 0, 0, blendAlpha)
+      setBoneEuler('LeftLeg', lLegX, 0, 0, blendAlpha)
+      setBoneEuler('RightUpLeg', rUpX, 0, 0, blendAlpha)
+      setBoneEuler('RightLeg', rLegX, 0, 0, blendAlpha)
 
       modelScene.position.y = posY
       modelScene.rotation.set(0, baseModelRotY, 0)

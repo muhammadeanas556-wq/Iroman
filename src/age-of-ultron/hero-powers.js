@@ -35,6 +35,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
   let shotSide = 1
   let wasAirborne = false
   let peakAirY = 0
+  let leapAttack = null
   const activeProjs = []
   const fxBeams = []
 
@@ -85,7 +86,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     active = true
     cds = [0, 0, 0, 0, 0]
     rageTimer = stealthTimer = guardTimer = 0
-    wasAirborne = false; peakAirY = 0
+    wasAirborne = false; peakAirY = 0; leapAttack = null
 
     if (heroDef.id !== 'ironman') {
       avatarRoot = new T.Group()
@@ -119,6 +120,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     active = false
     missionWorld = null
     charAnim = null
+    leapAttack = null
     if (avatarRoot) {
       avatarRoot.removeFromParent()
       avatarRoot = null
@@ -224,32 +226,35 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     return launched
   }
 
-  // Dedicated Thor & Cap Jump-Charge Hammer Lightning Slam (matches Iron Man's CAPS LOCK jump slam!)
+  // Dedicated Thor & Cap Multi-Frame Powered Parabolic Leap & Lightning Hammer Slam (matches Iron Man CAPS LOCK!)
   function triggerThorDualMelee({ origin, forward, pos, vel }) {
     if (!active || (heroDef.id !== 'thor' && heroDef.id !== 'cap') || !missionWorld) return false
-    if (cds[3] > 0) return false
+    if (cds[3] > 0 || leapAttack) return false
     cds[3] = 1.15
-    charAnim?.trigger('jump_slam', 0.68, 'both')
     const aim = findAimTarget(origin, forward, 85, 0.3)
     const flatFwd = new V(forward.x, 0, forward.z).normalize()
+    const startPos = pos.clone()
+    let endPos
     if (aim?.unit) {
       const to = aim.unit.pos.clone().sub(pos); to.y = 0
       const d = to.length()
-      if (d > 3.0) pos.addScaledVector(to.normalize(), min(d - 2.4, 28))
+      const travel = d > 2.6 ? min(d - 2.2, 34) : 0
+      endPos = pos.clone().addScaledVector(d > 0.01 ? to.normalize() : flatFwd, travel)
+      endPos.y = aim.unit.pos.y
     } else {
-      pos.addScaledVector(flatFwd, 12)
+      endPos = pos.clone().addScaledVector(flatFwd, 15)
     }
-    if (vel) vel.y = max(vel.y, 11)
-    const impactPt = pos.clone().addScaledVector(flatFwd, 2.2)
-    fx.wave(impactPt, 14); fx.flash(impactPt, 0x7ef6ff, 12.0, 0.34)
-    spawnBeam(impactPt.clone().add(new V(0, 40, 0)), impactPt, 0x9ef8ff, 0.36, 4.6)
-    missionWorld?.destruction?.applyCharacterImpact?.('thor_lightning', impactPt, UP, 9.5)
-    for (const u of enemiesInRange(impactPt, 13)) {
-      const kdir = u.pos.clone().sub(impactPt); kdir.y = 0.25; kdir.normalize()
-      hurt(u, 25, u.pos, kdir, 15)
+    const dist = startPos.distanceTo(endPos)
+    const dur = max(0.32, min(0.58, dist / 34))
+    const apex = max(4.2, min(9.5, 3.6 + dist * 0.14))
+    charAnim?.trigger('jump_slam', dur + 0.26, 'both')
+    fx.flash(origin, 0x7ef6ff, 5.5, 0.18)
+    sound.thunder?.(false)
+    leapAttack = {
+      startPos, endPos, targetUnit: aim?.unit || null,
+      t: 0, dur, apex, posRef: pos, velRef: vel, flatFwd,
+      heroId: heroDef.id
     }
-    sound.thunder?.(true); kick(0.24, 0.55)
-    notify(heroDef.id === 'cap' ? 'CAPTAIN AMERICA MJOLNIR LIGHTNING SLAM!' : 'THOR JUMPING HAMMER SLAM!', 1.0)
     return true
   }
 
@@ -395,7 +400,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
         if (activeProjs.some(p => p.weaponKey === 'shield')) return false
         cds[1] = 1.4
         charAnim?.trigger('throw', 0.42, 'left')
-        launchSpecialProjectile({ kind: 'shield', weaponKey: 'shield', origin: origin.clone().addScaledVector(forward, 0.8), dir, speed: 68, dmg: 22, color: 0x3c9aff, bounces: 4, boomerang: true })
+        launchSpecialProjectile({ kind: 'shield', weaponKey: 'shield', origin: origin.clone().addScaledVector(forward, 0.8), dir, speed: 68, dmg: 25, color: 0x3c9aff, bounces: 4, boomerang: true })
         sound.combat('throw'); kick(0.08, 0.16); notify('Vibranium Shield Ricochet!', 0.85)
         return true
       }
@@ -604,6 +609,40 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     if (rageTimer > 0) rageTimer = max(0, rageTimer - dt)
     if (stealthTimer > 0) stealthTimer = max(0, stealthTimer - dt)
     if (guardTimer > 0) guardTimer = max(0, guardTimer - dt)
+
+    // Smooth Multi-Frame Thor / Cap Powered Leap & Overhead Lightning Slam!
+    if (leapAttack) {
+      leapAttack.t += dt
+      const k = min(1, leapAttack.t / leapAttack.dur)
+      if (leapAttack.targetUnit?.alive) {
+        const to = leapAttack.targetUnit.pos.clone().sub(leapAttack.startPos); to.y = 0
+        const d = to.length()
+        if (d > 2.4) {
+          leapAttack.endPos.copy(leapAttack.startPos).addScaledVector(to.normalize(), min(d - 2.1, 34))
+          leapAttack.endPos.y = leapAttack.targetUnit.pos.y
+        }
+      }
+      const ease = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2
+      const p = leapAttack.posRef
+      p.x = leapAttack.startPos.x + (leapAttack.endPos.x - leapAttack.startPos.x) * ease
+      p.z = leapAttack.startPos.z + (leapAttack.endPos.z - leapAttack.startPos.z) * ease
+      p.y = leapAttack.startPos.y + (leapAttack.endPos.y - leapAttack.startPos.y) * ease + sin(Math.PI * k) * leapAttack.apex
+      if (leapAttack.velRef) leapAttack.velRef.set(0, 0, 0)
+
+      if (k >= 1) {
+        const impactPt = p.clone().addScaledVector(leapAttack.flatFwd, 1.8)
+        fx.wave(impactPt, 14); fx.flash(impactPt, 0x7ef6ff, 12.0, 0.34)
+        spawnBeam(impactPt.clone().add(new V(0, 42, 0)), impactPt, 0x9ef8ff, 0.38, 4.8)
+        missionWorld?.destruction?.applyCharacterImpact?.('thor_lightning', impactPt, UP, 9.5)
+        for (const u of enemiesInRange(impactPt, 13)) {
+          const kdir = u.pos.clone().sub(impactPt); kdir.y = 0.25; kdir.normalize()
+          hurt(u, 25, u.pos, kdir, 15)
+        }
+        sound.thunder?.(true); kick(0.24, 0.55)
+        notify(leapAttack.heroId === 'cap' ? 'CAPTAIN AMERICA MJOLNIR LIGHTNING SLAM!' : 'THOR JUMPING HAMMER SLAM!', 1.0)
+        leapAttack = null
+      }
+    }
 
     // Hulk High-Jump Landing Shockwave Smash!
     const airborne = !!motionInfo.airborne
