@@ -89,7 +89,7 @@ export async function makeView(canvas,video) {
   const lightDir=new V(-.44,.96,.58).normalize()
   const sun=new T.DirectionalLight(0xffe3bd,3.65)
   sun.castShadow=true
-  sun.shadow.mapSize.set(isMobileDev?1024:3072,isMobileDev?1024:3072)
+  sun.shadow.mapSize.set((isMobileDev||detectDeviceProfile().tier==='low')?512:2048,(isMobileDev||detectDeviceProfile().tier==='low')?512:2048)
   Object.assign(sun.shadow.camera,{left:-96,right:96,top:96,bottom:-96,near:1,far:630})
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.bias=-.00018;sun.shadow.normalBias=.055
@@ -291,23 +291,24 @@ export async function makeView(canvas,video) {
     scene.userData.reflectionFar=Math.round(Math.min(hw.reflectionFar*1.2,budget.reflectionFar*distScale))
     scene.userData.stormbreakerLod=Math.max(hw.stormbreakerLodBias>1?1:0,budget.stormbreakerLod,v.effects===0?2:0)
     applyTextureQuality(v.textures)
-    const maxShadow=hw.tier==='low'?2048:3072
-    const size=Math.min(maxShadow,[0,1024,2048,3072][v.shadows])
-    const softType=v.shadows>=2&&hw.tier!=='low'?T.PCFSoftShadowMap:T.PCFShadowMap
+    const maxShadow=(hw.tier==='low'||isMobileDev)?512:hw.tier==='mid'?1024:3072
+    const size=v.preset==='low'?0:Math.min(maxShadow,[0,512,1024,3072][v.shadows])
+    const softType=v.shadows>=2&&hw.tier==='high'&&!isMobileDev?T.PCFSoftShadowMap:T.PCFShadowMap
     if(renderer.shadowMap.type!==softType){
       renderer.shadowMap.type=softType
       sun.shadow.map?.dispose();sun.shadow.map=null
     }
     const sm=sun.shadow
-    if(sm.mapSize.x!==size){
+    if(sm.mapSize.x!==size||sun.castShadow!==!!size){
       sm.map?.dispose();sm.map=null
-      sm.mapSize.set(size,size)
+      sm.mapSize.set(Math.max(1,size),Math.max(1,size))
       renderer.shadowMap.enabled=sun.castShadow=!!size
       renderer.shadowMap.needsUpdate=!!size
-      lastShadow=-Infinity;dirty=true
+      lastShadow=-Infinity;dirty=!!size
     }
-    shadowInterval=[1,.18,.12,.082][v.shadows]
-    reflections=v.reflections;stamp=-Infinity
+    shadowInterval=(hw.tier==='low'||isMobileDev)?0.75:[1,.25,.16,.09][v.shadows]
+    // Disable expensive 2nd full-scene planar water reflection pass on low-end iGPUs & mobile!
+    reflections=(hw.tier==='low'||isMobileDev)?0:v.reflections;stamp=-Infinity
     const refScale=hw.tier==='low'&&reflections>1?1:reflections
     reflected.setSize(384*(refScale||1),216*(refScale||1))
     fx.configure(v)
@@ -339,7 +340,7 @@ export async function makeView(canvas,video) {
     // The deck starts in reflection range. Schedule shadows before the
     // first city draw, including the mirror pass, so a PCF sampler never
     // sees an uninitialized fallback texture on the first frame.
-    if((dirty&&(time-lastShadow>=shadowInterval||time<=lastShadow))||last.distanceToSquared(where)>18*18){
+    if(sun.castShadow&&((dirty&&(time-lastShadow>=shadowInterval||time<=lastShadow))||last.distanceToSquared(where)>18*18)){
       lastShadow=time
       // Tighten shadow frustum near street level for 35% crisper suit & facade shadows.
       const wantSpan=where.y<26?72:96
@@ -386,6 +387,8 @@ export async function makeView(canvas,video) {
   let preparing
   function warm(lead,active,deck,preload){
     if(preparing)return preparing
+    // Skip heavy offscreen city shader/VAO pre-renders on low-end laptops & mobile so Main Menu & suit clicks NEVER freeze!
+    if(hw.tier==='low'||isMobileDev){preparing=Promise.resolve();return preparing}
     const next=()=>new Promise(done=>requestAnimationFrame(done))
     const queue=async()=>{
       await next();await next()

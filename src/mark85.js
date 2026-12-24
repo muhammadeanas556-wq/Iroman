@@ -2,6 +2,7 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { detectDeviceProfile } from './device-tier.js'
 
 export const MARK85_SUIT = 27
 export const HULKBUSTER_SUIT = 28
@@ -74,18 +75,56 @@ const THUMB_CHAIN = ['RightHandThumb1', 'RightHandThumb2', 'RightHandThumb3']
 const templates = {}
 let loading = null
 
+const _resizedTex = new WeakSet()
+function capTextureForDevice(tex, maxDim) {
+  if (!tex || _resizedTex.has(tex) || typeof document === 'undefined') return
+  const img = tex.image
+  if (!img) return
+  const iw = img.naturalWidth || img.width || 0
+  const ih = img.naturalHeight || img.height || 0
+  if (iw <= maxDim && ih <= maxDim) {
+    _resizedTex.add(tex)
+    return
+  }
+  const scale = maxDim / Math.max(iw, ih)
+  const nw = Math.max(64, Math.round(iw * scale))
+  const nh = Math.max(64, Math.round(ih * scale))
+  try {
+    const c = document.createElement('canvas')
+    c.width = nw; c.height = nh
+    const ctx = c.getContext('2d')
+    if (ctx) {
+      ctx.drawImage(img, 0, 0, nw, nh)
+      tex.image = c
+      tex.needsUpdate = true
+    }
+  } catch {}
+  _resizedTex.add(tex)
+}
+
 function polishScene(scene, key) {
+  const hw = detectDeviceProfile()
+  const maxTexDim = hw.isMobile ? 512 : hw.tier === 'low' ? 1024 : 2048
+  const texSlots = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']
   scene.traverse(o => {
     if (!o.isMesh) return
     const isDenseHandle = key === 'stormbreaker' && /base/i.test(o.name)
     // Skip directional shadow-map & self-shadow rasterization on the 120k-triangle thin wooden handle
     // while keeping full sharp Uru axe-head shadows and 100% close-up mesh detail.
-    o.castShadow = !isDenseHandle
+    o.castShadow = !isDenseHandle && !(hw.tier === 'low' || hw.isMobile)
     o.receiveShadow = !isDenseHandle
     o.frustumCulled = !o.isSkinnedMesh
     if (isDenseHandle) o.userData.mirrorSkip = true
     for (const m of [].concat(o.material)) {
       if (!m) continue
+      if (maxTexDim < 2048) {
+        for (const slot of texSlots) {
+          if (m[slot]) {
+            capTextureForDevice(m[slot], maxTexDim)
+            m[slot].anisotropy = 1
+          }
+        }
+      }
       if (!m.transparent) m.side = T.FrontSide
       if (key === 'mark85') {
         if (m.name === 'Lights' || m.name === 'Arc_Reactor') {
@@ -202,8 +241,9 @@ export function prepareMark85(urlLoader) {
       if (!raw) return null
       const map = typeof raw === 'string' ? { mark85: raw } : raw
       const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-      await Promise.all(Object.entries(map).map(async ([key, url]) => {
-        if (!url) return
+      const yieldFrame = () => new Promise(r => setTimeout(r, 32))
+      for (const [key, url] of Object.entries(map)) {
+        if (!url) continue
         try {
           const gltf = await loader.loadAsync(url)
           if (key === 'stormbreaker') simplifyStormbreakerGeometry(gltf.scene)
@@ -215,7 +255,8 @@ export function prepareMark85(urlLoader) {
         } catch (e) {
           console.warn(`Custom asset "${key}" failed to load`, e)
         }
-      }))
+        await yieldFrame()
+      }
       return templates.mark85 || null
     } catch (e) {
       console.warn('Custom suit assets failed to load', e)

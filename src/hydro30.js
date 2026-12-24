@@ -97,11 +97,16 @@ export function works(scene){
     }
     b.stage=stage
   }
-  function damage(p,r){
+  function damage(p,r,stormPct=0,hitSet=null){
     let n=0
     for(const b of blocks){
-      if(b.stage===3||!isFinite(b.limit)||b.box.distanceToPoint(p)>r+.35)continue
-      b.load+=r*r;n++
+      if(b.stage===3||!isFinite(b.limit)||b.box.distanceToPoint(p)>r+(stormPct>0?1.5:.35))continue
+      if(stormPct>0&&hitSet){
+        const k='hydro:'+b.id
+        if(hitSet.has(k))continue
+        hitSet.add(k)
+      }
+      b.load+=stormPct>0?Math.max(r*r,b.limit*stormPct):r*r;n++
       detach(b,min(3,Math.floor(b.load*3/b.limit)))
     }
     for(const bay of bays){

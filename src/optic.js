@@ -140,13 +140,15 @@ export function optics(renderer){
  function configure(v){
   const u=lens.uniforms
   const budget=getPresetBudget(v.preset)
-  u.bloomOn.value=v.bloom;u.contactOn.value=v.occlusion
-  u.aoTaps.value=budget.aoSamples||4
+  const isLowOrMob=hw.tier==='low'||hw.isMobile
+  u.bloomOn.value=isLowOrMob?false:!!v.bloom
+  u.contactOn.value=isLowOrMob?false:!!v.occlusion
+  u.aoTaps.value=isLowOrMob?0:(budget.aoSamples||4)
   u.sharpen.value=budget.sharpen
-  clouds=v.clouds;u.cloudsOn.value=clouds>0
+  clouds=isLowOrMob?0:v.clouds;u.cloudsOn.value=clouds>0
   // CRITICAL: Keep main render target as HalfFloatType ALWAYS so linear-light HDR values
   // (sun, sky, reflections) are never clamped to [0,1] before ACESFilmic tone mapping.
-  const maxAllowed=hw.tier==='low'?Math.min(2,v.aa):v.aa
+  const maxAllowed=isLowOrMob?0:v.aa
   const samples=Math.min(renderer.capabilities.maxSamples,maxAllowed)
   if(main.samples!==samples){
    main.dispose()

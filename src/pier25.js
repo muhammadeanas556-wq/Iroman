@@ -124,31 +124,36 @@ export function makePier(scene){
     }
     return best
   }
-  function damage(p,r){
-    if(bounds.distanceToPoint(p)>r)return 0
+  function damage(p,r,stormPct=0,hitSet=null){
+    if(bounds.distanceToPoint(p)>r+(stormPct>0?2:0))return 0
     guests.alarm(p,r+24)
     const touched=new Map()
     for(const f of fixtures){
-      if(absent(f)||f.box.distanceToPoint(p)>r+.15)continue
+      if(absent(f)||f.box.distanceToPoint(p)>r+(stormPct>0?1.4:.15))continue
       if(f.a){
         const axis=dir.subVectors(f.b,f.a)
         const u=T.MathUtils.clamp(q.subVectors(p,f.a).dot(axis)/axis.lengthSq(),0,1)
-        if(nearest.copy(f.a).addScaledVector(axis,u).distanceTo(p)>f.r+r+.15)continue
+        if(nearest.copy(f.a).addScaledVector(axis,u).distanceTo(p)>f.r+r+(stormPct>0?1.4:.15))continue
       }
       if(!touched.has(f.key))touched.set(f.key,[])
       touched.get(f.key).push(f)
     }
     for(const [key,hits] of touched){
+      if(stormPct>0&&hitSet){
+        const k='pier:'+key
+        if(hitSet.has(k))continue
+        hitSet.add(k)
+      }
       if(key==='wheel'){
-        if(!wheel.damage(q.copy(p).sub(hub),r))continue
+        if(!wheel.damage(q.copy(p).sub(hub),stormPct>0?Math.max(r,9.5):r))continue
         closed.add(key)
         if(wheel.state==='falling')disabled.add(key)
         continue
       }
       if(key==='market'||key==='gate'||key==='tower'){
         for(const f of hits){
-          f.load=(f.load||0)+r*r
           const mass=key==='tower'?165:key==='gate'?98:90
+          f.load=(f.load||0)+(stormPct>0?Math.max(r*r,mass*stormPct):r*r)
           const stage=f.load>=mass?3:f.load>=mass*.688?2:f.load>=mass*.322?1:0
           if(stage<=(f.phase||0))continue
           f.phase=stage
@@ -161,7 +166,7 @@ export function makePier(scene){
         continue
       }
       const strength=key==='coaster'?215:126
-      const before=wear.get(key)||0,after=before+r*r
+      const before=wear.get(key)||0,after=before+(stormPct>0?Math.max(r*r,strength*stormPct):r*r)
       wear.set(key,after)
       if(after<strength){
         const phase=x=>x>=strength*.57?2:x>=strength*.19?1:0

@@ -483,8 +483,8 @@ export function harbor(scene){
     }
     return best
   }
-  function damage(p,r,d){
-    if(r<=0||abs(p.z)>41+r||p.y>3+r||p.y<SEA-2-r)return 0
+  function damage(p,r,d,stormPct=0,hitSet=null){
+    if(r<=0||abs(p.z)>41+r||p.y>(stormPct>0?14:3)+r||p.y<SEA-2-r)return 0
     let hits=0
     for(const ship of fleet){
       if(!ship.hp||abs(p.x-ship.x)>r+13||abs(p.z-ship.z)>r+5)continue
@@ -494,14 +494,22 @@ export function harbor(scene){
         point.copy(p).applyMatrix4(part.inverse)
         for(const hit of part.hit)nearest=min(nearest,hit.distanceToPoint(point))
       }
-      if(nearest>r)continue
+      if(nearest>r+(stormPct>0?2.5:0))continue
+      if(stormPct>0&&hitSet){
+        const k='ship:'+ship.id
+        if(hitSet.has(k))continue
+        hitSet.add(k)
+      }
       hits++
       axis.copy(d||point.set(0,1,0)).normalize()
-      ship.hp=max(0,ship.hp-(r>=8?3:r>=5?2:1))
+      ship.maxHp??=3
+      const dmg=stormPct>0?ship.maxHp*stormPct:(r>=8?3:r>=5?2:1)
+      ship.hp=max(0,ship.hp-dmg)
+      if(ship.hp<=1e-4)ship.hp=0
       ship.hurt=.86
       if(ship.hp===0)ship.sunk=0
       spray.splash(clamp(p.x,ship.x-10,ship.x+10),ship.z+Math.sign(p.z-ship.z)*2.65,.86)
-      for(let j=0;j<4;j++)if(!ship.hp||j>ship.hp)sever(ship,ship.parts[j],j,axis)
+      for(let j=0;j<4;j++)if(!ship.hp||j>Math.ceil(ship.hp))sever(ship,ship.parts[j],j,axis)
     }
     return hits
   }

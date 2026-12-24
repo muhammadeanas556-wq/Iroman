@@ -170,9 +170,10 @@ export function carrier33(scene,hooks={}){
         'Meridian   /   Emergency lift':'Meridian   /   Thrust redistributed',2.45)
     }
   }
-  function damage(point,radius,dir){
-    if(wrecked||!(radius>0)||point.distanceToSquared(root.position)>(165+radius)**2)return 0
+  function damage(point,radius,dir,stormPct=0,hitSet=null){
+    if(wrecked||!(radius>0)||point.distanceToSquared(root.position)>(165+radius+6)**2)return 0
     const v=local(point)
+    const reach=stormPct>0?radius+4.5:radius
     for(const p of panels)p.dist=Infinity
     for(const b of colliders)if(b.part.hp)b.part.dist=Math.min(b.part.dist,volumeDistance(v,b))
     for(const f of fans){
@@ -180,14 +181,27 @@ export function carrier33(scene,hooks={}){
       f.dist=Math.hypot(Math.max(0,h-33),Math.max(0,v.y-1.6,-10-v.y))
     }
     let count=0,lost=false
-    for(const p of parts){
-      if(!p.hp||p.dist>=radius)continue
-      const proximity=1-p.dist/radius
-      const amount=(radius*3.4+1)*proximity*proximity
-      if(amount<.1)continue
+    for(let idx=0;idx<parts.length;idx++){
+      const p=parts[idx]
+      if(!p.hp||p.dist>=reach)continue
+      if(stormPct>0&&hitSet){
+        const k='carrier:'+idx
+        if(hitSet.has(k))continue
+        hitSet.add(k)
+      }
+      p.maxHp??=p.hp
+      let amount
+      if(stormPct>0){
+        // Apply exact existing Stormbreaker percentage (15% throw / 25% heavy slam) to Helicarrier structure!
+        amount=p.maxHp*stormPct
+      }else{
+        const proximity=1-p.dist/radius
+        amount=(radius*3.4+1)*proximity*proximity
+        if(amount<.1)continue
+      }
       p.hp=Math.max(0,p.hp-amount)
       count++
-      if(!p.hp){drop(p,dir);lost=true}
+      if(p.hp<=1e-4){p.hp=0;drop(p,dir);lost=true}
       refresh(p)
     }
     if(lost){if(!falling)sever(dir);rebalance()}

@@ -81,16 +81,24 @@ export function loadOne(k,{timeoutMs=18000,retries=1}={}){
      loader.loadAsync(u),
      new Promise((_,rej)=>setTimeout(()=>rej(new Error('Asset load timeout: '+k)),timeoutMs))
     ])
-    const castShadow=!mobile||BOSS_KEYS.has(k)
+    const castShadow=!mobile
     g.scene.traverse(o=>{
      if(o.isMesh){
       o.castShadow=castShadow
-      o.receiveShadow=!mobile||BOSS_KEYS.has(k)
+      o.receiveShadow=!mobile
       // Disable frustum culling on all monsters/titans so scaled or animated meshes NEVER blink or disappear!
       o.frustumCulled=false
       o.visible=true
       o.geometry?.computeBoundingSphere?.()
       o.userData.sharedTemplateGeo=true
+      if(mobile){
+       for(const m of [].concat(o.material||[])){
+        if(!m)continue
+        for(const slot of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap','aoMap']){
+         if(m[slot])m[slot].anisotropy=1
+        }
+       }
+      }
      }
     })
     models[k]=g
@@ -115,8 +123,10 @@ export async function loadMissionAssets(keys=CORE,opts={}){
  if(typeof document==='undefined')return models
  const mobile=isMobileOrLow()
  const onProgress=opts.onProgress
- // Include core monsters + mission-specific keys (deduplicated, already-cached skipped immediately)
- const rawList=[...new Set([...(opts.includeCore===false?[]:CORE),...(keys||[])])]
+ // Include core monsters + mission-specific keys (deduplicated, already-cached skipped immediately).
+ // On low-end/mobile devices, skip preloading all 5 heavy CORE monsters when the mission already brings its own models!
+ const coreList=opts.includeCore===false?[]:(mobile&&(keys||[]).length>=2?['demon']:(mobile?['demon','brute']:CORE))
+ const rawList=[...new Set([...coreList,...(keys||[])])]
  if(mobile)evictUnusedMissionAssets(rawList)
  const need=rawList.filter(k=>!models[k])
  const total=rawList.length

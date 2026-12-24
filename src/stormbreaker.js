@@ -173,6 +173,7 @@ export function createStormbreaker(scene, {
   const heavyTargetPos = new V()
   const heavyStrikePoint = new V()
   let heavyLockedTarget = null
+  let heavyReticleHit = null
   let heavyGroundTarget = false
   let heavySubPhase = 'slam' // 'approach' | 'jump' | 'slam'
   let heavyChargeAge = 0
@@ -341,7 +342,7 @@ export function createStormbreaker(scene, {
     }
   }
 
-  function emitImpactFX(point, normal, direction, heavy = false) {
+  function emitImpactFX(point, normal, direction, heavy = false, stormMeta = null) {
     const n = normal || UP
     const radius = heavy ? 11.5 : 8.2
     fx.wave(point, radius)
@@ -349,8 +350,16 @@ export function createStormbreaker(scene, {
     fx.flash(point, 0xf0feff, heavy ? 6.8 : 4.0, heavy ? 0.15 : 0.11)
     fx.hit(point, n, heavy ? 1.65 : 1.05)
     spawnLightningBurst(point, heavy, heavy ? 1.45 : 1.0)
-    // Break destructible world props/surfaces only (enemy unit damage is handled strictly once via applyStormbreakerAttack).
-    if (breakAt(point, heavy ? 9.5 : 6.8, direction, false, 'stormbreaker_env')) {
+    // Apply universal Stormbreaker structural damage using the exact existing configured percentage
+    // (15% for throw, 25% for heavy lightning slam), deduplicated per attackId via hitSet.
+    const meta = stormMeta || {
+      pct: heavy
+        ? (COMBAT_CONFIG.stormbreaker.heavyLightning.normalDamagePct ?? 0.25)
+        : (COMBAT_CONFIG.stormbreaker.throw.normalDamagePct ?? 0.15),
+      hitSet: activeHitSet,
+      directHit: null
+    }
+    if (breakAt(point, heavy ? 9.5 : 6.8, direction, false, 'stormbreaker_env', meta)) {
       debris?.hit(point, n, heavy ? 1.45 : 1.0, heavy)
     }
     if (sound.thunder) sound.thunder(heavy)
@@ -498,11 +507,12 @@ export function createStormbreaker(scene, {
     }
 
     heavyLockedTarget = lock
+    heavyReticleHit = (!lock && reticleHit && reticleHit.point) ? reticleHit : null
     if (lock) {
       heavyTargetPos.copy(lock.point)
       heavyStrikePoint.copy(lock.point)
     } else if (reticleHit && reticleHit.point) {
-      // Priority 3: Exact ground / building location under the player's aiming reticle (up to 240 m!)
+      // Priority 3: Exact ground / building / rooftop / ship / Helicarrier surface under reticle (up to 240 m!)
       heavyGroundTarget = true
       heavyTargetPos.copy(reticleHit.point)
       heavyStrikePoint.copy(reticleHit.point)
@@ -565,12 +575,24 @@ export function createStormbreaker(scene, {
       coneCos: cfg.frontConeCos,
       ...combatSystems()
     })
+    let strikeHit = heavyReticleHit
     if (liveLock) {
       heavyStrikePoint.copy(liveLock.point)
+      strikeHit = null
+    } else if (heavyGroundTarget && heavyReticleHit?.point) {
+      // Preserve the exact 3D building / flat / rooftop / Helicarrier impact point targeted by the player!
+      heavyStrikePoint.copy(heavyTargetPos)
     } else {
-      const groundProbe = aimTrace ? aimTrace(eyeOrigin, heavyForward, 6.2, 0.25, true) : null
-      if (groundProbe) heavyStrikePoint.copy(groundProbe.point)
-      else heavyStrikePoint.copy(pPos).addScaledVector(heavyForward, 4.8).addScaledVector(UP, 0.4)
+      const probeDir = heavyChargeDir.lengthSq() > 0.01 ? heavyChargeDir : heavyForward
+      const directProbe = aimTrace ? aimTrace(eyeOrigin, probeDir, 14, 0.35, true) : null
+      const downProbe = (!directProbe && aimTrace) ? aimTrace(eyeOrigin, tmpB.set(0, -1, 0), 14, 0.45, true) : null
+      const chosen = directProbe || downProbe
+      if (chosen) {
+        heavyStrikePoint.copy(chosen.point)
+        strikeHit = chosen
+      } else {
+        heavyStrikePoint.copy(pPos).addScaledVector(heavyForward, 4.8).addScaledVector(UP, 0.4)
+      }
     }
 
     const res = applyStormbreakerAttack({
@@ -598,7 +620,12 @@ export function createStormbreaker(scene, {
       addJaggedBolt(heavyStrikePoint, tmpB, 4, 0.75, f % 2 === 0)
     }
 
-    emitImpactFX(heavyStrikePoint, UP, heavyForward, true)
+    const heavyPct = COMBAT_CONFIG.stormbreaker.heavyLightning.normalDamagePct ?? 0.25
+    emitImpactFX(heavyStrikePoint, strikeHit?.normal || UP, heavyForward, true, {
+      pct: heavyPct,
+      hitSet: activeHitSet,
+      directHit: strikeHit
+    })
     if (res.hits > 0) {
       notify?.(res.bossHit ? 'Thunder Strike  /  Boss hit!' : 'Thunder Strike!', 1.05)
     }
@@ -687,7 +714,12 @@ export function createStormbreaker(scene, {
           })
           const hitEnemy = !!(hit.enemy || hit.unit || res.hits > 0)
           pierceCount += Math.max(1, res.hits)
-          emitImpactFX(pos, hit.normal, dir, res.bossHit || !hitEnemy)
+          const throwPct = COMBAT_CONFIG.stormbreaker.throw.normalDamagePct ?? 0.15
+          emitImpactFX(pos, hit.normal, dir, res.bossHit, {
+            pct: throwPct,
+            hitSet: activeHitSet,
+            directHit: hit
+          })
           // Return immediately after hitting a solid building/object, boss, or reaching max pierces.
           if (!hitEnemy || res.bossHit || pierceCount >= cfg.maxPierce) {
             postHitAction = 'returning'
@@ -933,6 +965,7 @@ export function createStormbreaker(scene, {
             trailCount = 0
             ribbon.visible = false
             heavyLockedTarget = null
+            heavyReticleHit = null
             heavyGroundTarget = false
             heavyCooldown = cfg.cooldown
             enterState('storing')

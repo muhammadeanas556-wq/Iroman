@@ -462,13 +462,19 @@ async function launch(){
    try{
      alarm(p,27+r)
      const envOnly=source==='stormbreaker_env'
-     const extra=envOnly?0:(source==='carrier'?0:carrier.damage(p,r,d))+
-       (source==='invasion'||!invasion.active?0:invasion.damage(p,r,d,contact))+
-       (deckFight.active?deckFight.damage(p,r,d):0)+
-       (missions.active?missions.damage(p,r,d,contact,continuous):0)
-     const objects=works30.damage(p,r)+city.damage(p,r,d)+port.damage(p,r,d)+pier.damage(p,r)
+     const stormPct=envOnly&&contact?.pct>0?contact.pct:0
+     const hitSet=envOnly&&contact?.hitSet?contact.hitSet:null
+     const directHit=envOnly?contact?.directHit||null:contact
+     // Always allow Stormbreaker to damage elevated ship-like structures (Meridian Skyport Helicarrier)
+     // and destructible mission structures (when not hitting an enemy unit already handled by applyStormbreakerAttack).
+     const extra=(source==='carrier'?0:carrier.damage(p,r,d,stormPct,hitSet))+
+       (envOnly||source==='invasion'||!invasion.active?0:invasion.damage(p,r,d,directHit))+
+       (envOnly||!deckFight.active?0:deckFight.damage(p,r,d))+
+       (missions.active&&(!envOnly||!directHit?.unit)?missions.damage(p,r,d,directHit,continuous):0)
+     const objects=works30.damage(p,r,stormPct,hitSet)+city.damage(p,r,d)+port.damage(p,r,d,stormPct,hitSet)+pier.damage(p,r,stormPct,hitSet)
      const surface=(objects>0&&r<8&&p.y>.08)?0:land.damage(p,r)
-     const n=blocks.damage(p,r,d,null,continuous)+objects+surface
+     const bldgPulse=directHit?.building?directHit:null
+     const n=blocks.damage(p,r,d,bldgPulse,continuous,stormPct,hitSet)+objects+surface
      if(n){hitCount+=n;view.shadow()}
      return n+extra
    }catch(err){
@@ -1645,9 +1651,10 @@ async function launch(){
    if(shadowCooldown>0)shadowCooldown=Math.max(0,shadowCooldown-raw)
    if(mode!=='pause'){
      time+=dt
-     if(mode==='play')works30.update(dt)
+     const lightCpu=model.video.preset==='low'||touch?.enabled
+     if(mode==='play'&&(!lightCpu||Math.hypot(pos.x-858,pos.z+1116)<650))works30.update(dt)
      const nearRides=mode==='play'&&!pier.riding&&pier.near(pos)
-     if(mode==='play'&&!nearRides)pier.update(dt,pos,+view.dusk)
+     if(mode==='play'&&!nearRides&&(!lightCpu||Math.hypot(pos.x-820,pos.z-250)<750))pier.update(dt,pos,+view.dusk)
      if(pier.riding){
        carrier.update(dt,pos,false);deckFight.update(dt,pos)
        const end=pier.seat(dt,camera)
@@ -1714,9 +1721,8 @@ async function launch(){
        crowd.alarm(pos,14);pier.alarm(pos,14);lastGust=time
      }
      simTick++
-     const lightCpu=model.video.preset==='low'||touch?.enabled
      if(!lightCpu||(simTick&1)===0)city.update(lightCpu?dt*2:dt,time,land.ground,pos,vel)
-     if(!lightCpu||(simTick&1)===1){crowd.update(lightCpu?dt*2:dt,pos,land.ground);pier.drawGuests(pos,camera)}
+     if(!lightCpu||(simTick%3)===1){crowd.update(lightCpu?dt*3:dt,pos,land.ground);if(!lightCpu||Math.hypot(pos.x-820,pos.z-250)<700)pier.drawGuests(pos,camera)}
      try{if(blocks.update(dt)&&shadowCooldown<=0){view.shadow();shadowCooldown=.085}}catch(err){console.warn('Building update recovered:',err)}
      stats.update(dt,flying,landed,port.carry)
      try{debris.update(dt,camera)}catch(err){console.warn('Debris update recovered:',err)}

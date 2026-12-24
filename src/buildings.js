@@ -1599,7 +1599,7 @@ export function createBuildings(scene,lots) {
     },7,false)
     mesh.geometry.dispose()
   }
-  const towers=lots.map(design), field=skylineMap(towers), mat=architectureMaterial(scene,field), dust=rubble(scene,traces);
+  const towers=lots.map(design), towerById=new Map(towers.map(t=>[t.id,t])), field=skylineMap(towers), mat=architectureMaterial(scene,field), dust=rubble(scene,traces);
   const salvage=createSalvage(scene,Batch,mat,rnd);
   const borough=neighborhood(scene,towers);
   const buckets=new Map(), chunks=[], changed=new Set(), falling=[],detailing=new Map();
@@ -1995,12 +1995,12 @@ export function createBuildings(scene,lots) {
     return {point:origin.clone().addScaledVector(dir,distance),normal,distance,id,building:true,moving};
   }
   let damageCost=0;
-  function damage(point,radius,dir,pulse=null,continuous=false) {
+  function damage(point,radius,dir,pulse=null,continuous=false,stormPct=0,hitSet=null) {
     if(!(radius>0))return 0;
     const begin=performance.now();
     traces.clearNear(point,radius);
     const {x,y,z}=point, r2=radius*radius;
-    const vertical=pulse?Math.min(radius,3.8):radius;
+    const vertical=(pulse&&!(stormPct>0))?Math.min(radius,3.8):radius;
     let stroke=cutVolume(point,radius,vertical,pulse,dir);
     let band=vertical;
     const within=b=>band===radius||(y>=b[1]-band&&y<=b[4]+band);
@@ -2013,8 +2013,17 @@ export function createBuildings(scene,lots) {
       return false;
     }
     let removed=0;
-    for(const t of nearby(point,radius)) {
-      if((pulse&&pulse.id!==t.id)||distance2(t.bounds,x,y,z)>r2)continue;
+    const candidates=nearby(point,radius);
+    const list=(pulse?.id!=null&&towerById.has(pulse.id)&&!candidates.includes(towerById.get(pulse.id)))
+      ?[...candidates,towerById.get(pulse.id)]:candidates;
+    for(const t of list) {
+      const isDirect=pulse?.id===t.id;
+      if((pulse&&!isDirect)||(!isDirect&&distance2(t.bounds,x,y,z)>r2))continue;
+      if(stormPct>0&&hitSet){
+        const bKey='bldg:'+t.id;
+        if(hitSet.has(bKey))continue;
+        hitSet.add(bKey);
+      }
       if(pending.has(t))startDrop(t);
       if(surfaces.has(t))finishFields(t);
       const pristine=!t.grid;
@@ -2032,8 +2041,9 @@ export function createBuildings(scene,lots) {
         // The tall launch canopy projects over the channel. Its enclosing
         // box also contains empty air under the deck and beside setbacks.
         // Do not unbatch a pristine tower or regenerate its 3D trusses for
-        // a bridge impact that has touched none of its actual surfaces.
-        if(!t.layers.some(hitProp)&&!t.shapes.some(hitProp)
+        // a bridge impact that has touched none of its actual surfaces —
+        // UNLESS it is a direct Stormbreaker impact on this building!
+        if(!isDirect&&!t.layers.some(hitProp)&&!t.shapes.some(hitProp)
           &&!t.sections.some(run=>run.b&&hitProp(run)))continue;
         fracture(t);changed.add(t);
       }
@@ -2042,7 +2052,7 @@ export function createBuildings(scene,lots) {
       for(const p of intact)if(!p.gone&&hitProp(p)) {
         const mass=({Pier:215,Vault:390,Fin:132,Mast:127,Apron:166,plant:104,crown:78,
           vent:47,cistern:82,spire:54,canopy:53,wall:48,deck:54})[p.kind]??58
-        p.stress=(p.stress||0)+radius*radius
+        p.stress=(p.stress||0)+(stormPct>0?Math.max(radius*radius,mass*stormPct):radius*radius)
         if(p.stress<mass){
           dust.scatter(point,min(4,radius),dir,5);removed++
           continue
@@ -2076,6 +2086,46 @@ export function createBuildings(scene,lots) {
           const dx=max(0,base+i*stepX-x,x-base-(i+1)*stepX);
           const dz=max(0,back+k*stepZ-z,z-back-(k+1)*stepZ);
           if(dx*dx+dy*dy+dz*dz<r2+1e-7)cut(idx);
+        }
+      }
+      if(stormPct>0){
+        // Universal Stormbreaker structural health tracking using exact configured percentage (15% / 25%).
+        t.structHp=Math.max(0,(t.structHp??1)-stormPct);
+        t.structHits=(t.structHits||0)+1;
+        // Guarantee visible bay damage on every valid Stormbreaker hit (even on upper flats, edges, or rooftops).
+        if(lost===0&&bays===0){
+          const fi=Math.max(0,Math.min(t.floors-1,floor(y/4)));
+          const ii=Math.max(0,Math.min(nx-1,floor((x-base)/stepX)));
+          const ki=Math.max(0,Math.min(nz-1,floor((z-back)/stepZ)));
+          let bestIdx=-1,bestD=Infinity;
+          for(let df=-2;df<=2;df++){
+            const f2=fi+df;if(f2<0||f2>=t.floors)continue;
+            for(let dk=-2;dk<=2;dk++){
+              const k2=ki+dk;if(k2<0||k2>=nz)continue;
+              for(let di=-2;di<=2;di++){
+                const i2=ii+di;if(i2<0||i2>=nx)continue;
+                const q=(f2*nz+k2)*nx+i2;
+                if(grid[q]){
+                  const d2=di*di+dk*dk+df*df;
+                  if(d2<bestD){bestD=d2;bestIdx=q;}
+                }
+              }
+            }
+          }
+          if(bestIdx>=0){
+            grid[bestIdx]=0;bays++;lost++;
+            stats.area+=stepX*stepZ;
+          }else{
+            removed++;
+          }
+        }
+        // When structural integrity reaches 0% (e.g. 4 heavy slams at 25% or 7 throws at 15%), shear the impact floor band!
+        if(t.structHp<=1e-4&&t.floors>=1){
+          const fi=Math.max(0,Math.min(t.floors-1,floor(y/4)));
+          for(let k=0;k<nz;k++)for(let i=0;i<nx;i++){
+            const q=(fi*nz+k)*nx+i;
+            if(grid[q]){grid[q]=0;bays++;lost++;stats.area+=stepX*stepZ;}
+          }
         }
       }
       let detached=false;
@@ -2444,6 +2494,7 @@ export function createBuildings(scene,lots) {
       t.blocks=t.layers.map(layer=>({b:layer.b,layer}));
       for(const p of t.shapes){p.gone=false;p.stress=0;p.masked=false}
       for(const run of t.sections)run.mask=null;
+      t.structHp=1;t.structHits=0;
     }
     for(const a of falling)for(const part of a.parts)remove(part.mesh);
     if(changed.size){field.mark();field.flush();borough.sync(true)}
@@ -2462,5 +2513,5 @@ export function createBuildings(scene,lots) {
     if(!face||face.id!==hit.id||face.moving||face.normal.dot(hit.normal)<.96)return false;
     return traces.scuff(face,speed);
   }
-  return {ray,damage,update,reset,dispose,scuff,stats,get backlog(){return {surfaces:surfaces.size,pending:pending.size,detail:detailing.size}},hardware:hardware.stats,get damagedArea(){return stats.area}};
+  return {ray,damage,update,reset,dispose,scuff,stats,towers,getBuildingHealth:id=>towerById.get(id)?.structHp??1,get backlog(){return {surfaces:surfaces.size,pending:pending.size,detail:detailing.size}},hardware:hardware.stats,get damagedArea(){return stats.area}};
 }
