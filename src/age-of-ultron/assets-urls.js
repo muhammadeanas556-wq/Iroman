@@ -5,6 +5,7 @@ import widowUrl from '../assets37/av-widow.glb'
 import hawkeyeUrl from '../assets37/av-hawkeye.glb'
 import lokiUrl from '../assets37/av-loki.glb'
 import furyUrl from '../assets37/av-fury.glb'
+import mjolnirUrl from '../assets37/mjolnir.glb'
 
 export default {
   thor: thorUrl,
@@ -13,5 +14,6 @@ export default {
   widow: widowUrl,
   hawkeye: hawkeyeUrl,
   loki: lokiUrl,
-  fury: furyUrl
+  fury: furyUrl,
+  mjolnir: mjolnirUrl
 }

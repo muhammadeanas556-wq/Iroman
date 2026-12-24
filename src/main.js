@@ -387,7 +387,7 @@ async function launch(){
        missions.hasAssetsFor('age_of_ultron')?(mPct=100,Promise.resolve()):missions.ensureAssets('age_of_ultron',{
          onProgress:({loaded,total,pct})=>{mPct=pct;missions.loading.update(Math.min(80,Math.round(8+pct*0.58+(avDone?16:0))),`Loading Battlefield Assets (${loaded} / ${total})`)}
        }),
-       loadAvengerAssets(['thor','cap','hulk','widow','hawkeye','loki']).then(()=>{avDone=true;report()})
+       loadAvengerAssets(['thor','cap','hulk','widow','hawkeye','loki','mjolnir']).then(()=>{avDone=true;report()})
      ])
      missions.loading.update(86,'Initializing Physics & Squad')
      await nextFrame()
@@ -824,31 +824,33 @@ async function launch(){
    }
    if(interiors?.handleKey?.(k))return
    if(avengerCtrl.active){
-     if(avengerCtrl.hero.id==='thor'){
-       if(k==='Tab'){
-         keys.add('Tab')
-         if(!window._thorTabTimer){
-           window._thorTabTimer=setTimeout(()=>{
-             window._thorTabTimer=null
-             if(avengerCtrl.active&&avengerCtrl.hero.id==='thor')avengerCtrl.triggerThorThrow('both',{origin:eye(),forward:heading})
-           },175)
-         }
-         return
-       }
-       if((k==='Digit1'||k==='Digit2')&&(keys.has('Tab')||window._thorTabTimer)){
-         if(window._thorTabTimer){clearTimeout(window._thorTabTimer);window._thorTabTimer=null}
-         avengerCtrl.triggerThorThrow(k==='Digit1'?'mjolnir':'stormbreaker',{origin:eye(),forward:heading})
-         return
-       }
-       if(k==='CapsLock'){if(avengerCtrl.triggerThorDualMelee({origin:eye(),forward:heading,pos}))return}
+     const hid=avengerCtrl.hero.id
+     const ctx={origin:eye(),forward:heading,pos,vel}
+     if(hid==='thor'){
+       if(k==='Digit1'){if(avengerCtrl.triggerSlot(1,ctx))return} // 1: Lightning Attack ONLY
+       if(k==='Digit2'){if(avengerCtrl.triggerThorThrow('mjolnir',ctx))return} // 2: Throw Mjolnir (25 HP)
+       if(k==='Digit3'){if(avengerCtrl.triggerThorThrow('stormbreaker',ctx))return} // 3: Throw Stormbreaker (25 HP)
+       if(k==='Tab'||k==='CapsLock'){if(avengerCtrl.triggerThorDualMelee(ctx))return} // TAB / CAPS: Jumping Hammer Slam (25 HP)
+     }else if(hid==='cap'){
+       if(k==='Digit1'){if(avengerCtrl.triggerSlot(0,ctx))return} // 1: Shield + Melee Combat (20 HP)
+       if(k==='Digit2'){if(avengerCtrl.triggerSlot(1,ctx))return} // 2: Vibranium Shield Throw (25 HP)
+       if(k==='Tab'||k==='CapsLock'){if(avengerCtrl.triggerThorDualMelee(ctx))return} // TAB / CAPS: Mjolnir Lightning Slam (25 HP)
+     }else if(hid==='hulk'){
+       if(k==='Digit1'){if(avengerCtrl.triggerSlot(2,ctx))return} // 1: Hulk Thunder Clap Smash
+       if(k==='Digit2'&&landed){vel.y=24;pos.y+=.12;landed=false;return} // 2: Hulk Super High Jump!
+       if(k==='CapsLock'){if(avengerCtrl.triggerSlot(1,ctx))return}
+     }else if(hid==='widow'){
+       if(k==='Digit1'){if(avengerCtrl.triggerSlot(0,ctx))return} // 1: Shoot Pistols (12 HP)
+       if(k==='Digit2'){if(avengerCtrl.triggerSlot(1,ctx))return} // 2: Widow's Bite
+       if(k==='Tab'){if(avengerCtrl.triggerWidowDualShot(ctx))return} // TAB: Dual-Gun Synchronized Shot!
+     }else if(hid==='hawkeye'){
+       if(k==='Digit1'){if(avengerCtrl.triggerSlot(0,ctx))return} // 1: Bow & Arrow Shot
+       if(k==='Digit2'){if(avengerCtrl.triggerSlot(1,ctx))return} // 2: Explosive Arrow
      }
-     if(k==='Tab'&&avengerCtrl.hero.id==='cap'){if(avengerCtrl.triggerSlot(1,{origin:eye(),forward:heading,pos}))return}
-     if(k==='CapsLock'&&avengerCtrl.hero.id==='cap'){if(avengerCtrl.triggerSlot(2,{origin:eye(),forward:heading,pos}))return}
-     if(k==='CapsLock'&&avengerCtrl.hero.id==='hulk'){if(avengerCtrl.triggerSlot(1,{origin:eye(),forward:heading,pos}))return}
-     if(k==='Digit1'||k==='KeyQ'){if(avengerCtrl.triggerSlot(2,{origin:eye(),forward:heading,pos}))return}
-     if(k==='Digit2'||k==='KeyE'){if(avengerCtrl.triggerSlot(3,{origin:eye(),forward:heading,pos}))return}
-     if(k==='Digit3'||k==='KeyX'||(k==='KeyR'&&avengerCtrl.isCustomHero)){if(avengerCtrl.triggerSlot(4,{origin:eye(),forward:heading,pos}))return}
-     if(k==='Space'&&!avengerCtrl.canFly&&landed){vel.y=avengerCtrl.hero.id==='hulk'?22:(avengerCtrl.hero.jumpPower||15);pos.y+=.08;landed=false;return}
+     if(k==='KeyQ'){if(avengerCtrl.triggerSlot(2,ctx))return}
+     if(k==='KeyE'){if(avengerCtrl.triggerSlot(3,ctx))return}
+     if(k==='KeyX'||(k==='KeyR'&&avengerCtrl.isCustomHero)){if(avengerCtrl.triggerSlot(4,ctx))return}
+     if(k==='Space'&&!avengerCtrl.canFly&&landed){vel.y=hid==='hulk'?24:(avengerCtrl.hero.jumpPower||15);pos.y+=.1;landed=false;return}
      if(k==='KeyF'&&!avengerCtrl.canFly)return
    }
    if(k==='CapsLock'){

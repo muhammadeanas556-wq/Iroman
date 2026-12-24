@@ -34,7 +34,7 @@ function polishModel(scene, key) {
   })
 }
 
-export async function loadAvengerAssets(keys = ['thor', 'cap', 'hulk', 'widow', 'hawkeye', 'loki']) {
+export async function loadAvengerAssets(keys = ['thor', 'cap', 'hulk', 'widow', 'hawkeye', 'loki', 'mjolnir']) {
   if (typeof document === 'undefined') return
   const urls = await getUrls()
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -60,6 +60,9 @@ export async function loadAvengerAssets(keys = ['thor', 'cap', 'hulk', 'widow', 
 
 export function hasAvengerModel(key) {
   return cache.has(key)
+}
+export function getMjolnirTemplate() {
+  return cache.get('mjolnir')?.scene || null
 }
 
 export function cloneAvengerModel(key) {

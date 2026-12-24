@@ -1,21 +1,29 @@
 import * as T from 'three'
 import { getStormbreakerTemplate } from './mark85.js'
+import { getMjolnirTemplate } from './age-of-ultron/assets.js'
 
 const { sin, cos, abs, min, max, PI } = Math
 const clamp = (x, a, b) => max(a, min(x, b))
+const _e = new T.Euler()
+const _q = new T.Quaternion()
 
-// Build detailed, properly scaled, hand-attached superhero weapon meshes (zero floating or sideways offset).
+// Real 3D Mjolnir from user's supplied mjolnir.zip (fallback only if GLB not loaded yet)
 export function buildMjolnirMesh() {
   const g = new T.Group(); g.name = 'Mjolnir'
-  const uru = new T.MeshStandardMaterial({ color: 0x9aa4b2, metalness: 0.9, roughness: 0.22, emissive: 0x2688cc, emissiveIntensity: 0.35 })
+  const tpl = getMjolnirTemplate?.()
+  if (tpl) {
+    const m = tpl.clone(true)
+    m.scale.setScalar(1.05)
+    m.position.set(0, -0.05, 0)
+    g.add(m)
+    return g
+  }
+  const uru = new T.MeshStandardMaterial({ color: 0x9aa4b2, metalness: 0.9, roughness: 0.22 })
   const grip = new T.MeshStandardMaterial({ color: 0x5c3b22, metalness: 0.15, roughness: 0.85 })
-  const rune = new T.MeshBasicMaterial({ color: 0x6ef0ff, toneMapped: false })
-  const handle = new T.Mesh(new T.CylinderGeometry(0.028, 0.032, 0.42, 8), grip)
-  handle.position.y = 0.18; g.add(handle)
-  const head = new T.Mesh(new T.BoxGeometry(0.19, 0.18, 0.32), uru)
-  head.position.y = 0.44; g.add(head)
-  const band = new T.Mesh(new T.BoxGeometry(0.20, 0.04, 0.33), rune)
-  band.position.y = 0.44; g.add(band)
+  const handle = new T.Mesh(new T.CylinderGeometry(0.025, 0.028, 0.38, 8), grip)
+  handle.position.y = 0.16; g.add(handle)
+  const head = new T.Mesh(new T.BoxGeometry(0.18, 0.17, 0.30), uru)
+  head.position.y = 0.42; g.add(head)
   return g
 }
 
@@ -24,20 +32,17 @@ export function buildStormbreakerMesh() {
   const tpl = getStormbreakerTemplate?.()
   if (tpl) {
     const axe = tpl.clone(true)
-    axe.scale.setScalar(0.82)
-    axe.position.set(0, 0.32, 0)
+    axe.scale.setScalar(0.76)
+    axe.position.set(0, 0.28, 0)
     g.add(axe)
     return g
   }
-  const uru = new T.MeshStandardMaterial({ color: 0xa2b0c2, metalness: 0.92, roughness: 0.2, emissive: 0x38b6ff, emissiveIntensity: 0.45 })
+  const uru = new T.MeshStandardMaterial({ color: 0xa2b0c2, metalness: 0.92, roughness: 0.2 })
   const wood = new T.MeshStandardMaterial({ color: 0x5a3e28, metalness: 0.1, roughness: 0.9 })
-  const edge = new T.MeshBasicMaterial({ color: 0x7ef6ff, toneMapped: false })
-  const haft = new T.Mesh(new T.CylinderGeometry(0.03, 0.038, 1.05, 8), wood)
-  haft.position.y = 0.42; g.add(haft)
-  const head = new T.Mesh(new T.BoxGeometry(0.14, 0.36, 0.44), uru)
-  head.position.y = 0.86; g.add(head)
-  const blade = new T.Mesh(new T.BoxGeometry(0.04, 0.42, 0.18), edge)
-  blade.position.set(0, 0.86, 0.24); g.add(blade)
+  const haft = new T.Mesh(new T.CylinderGeometry(0.028, 0.035, 0.95, 8), wood)
+  haft.position.y = 0.38; g.add(haft)
+  const head = new T.Mesh(new T.BoxGeometry(0.14, 0.34, 0.42), uru)
+  head.position.y = 0.80; g.add(head)
   return g
 }
 
@@ -46,13 +51,13 @@ export function buildCapShieldMesh() {
   const red = new T.MeshStandardMaterial({ color: 0xb81822, metalness: 0.82, roughness: 0.24 })
   const silver = new T.MeshStandardMaterial({ color: 0xdce4ee, metalness: 0.92, roughness: 0.18 })
   const blue = new T.MeshStandardMaterial({ color: 0x16449c, metalness: 0.82, roughness: 0.24 })
-  const outer = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.05, 22), red)
+  const outer = new T.Mesh(new T.CylinderGeometry(0.38, 0.38, 0.045, 22), red)
   outer.rotation.x = PI / 2; g.add(outer)
-  const mid = new T.Mesh(new T.CylinderGeometry(0.31, 0.31, 0.058, 22), silver)
+  const mid = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.052, 22), silver)
   mid.rotation.x = PI / 2; g.add(mid)
-  const inner = new T.Mesh(new T.CylinderGeometry(0.20, 0.20, 0.066, 20), blue)
+  const inner = new T.Mesh(new T.CylinderGeometry(0.18, 0.18, 0.06, 20), blue)
   inner.rotation.x = PI / 2; g.add(inner)
-  const star = new T.Mesh(new T.CylinderGeometry(0.09, 0.09, 0.072, 5), silver)
+  const star = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 0.066, 5), silver)
   star.rotation.x = PI / 2; g.add(star)
   return g
 }
@@ -61,13 +66,13 @@ export function buildWidowPistolMesh() {
   const g = new T.Group(); g.name = 'WidowPistol'
   const gun = new T.MeshStandardMaterial({ color: 0x22262e, metalness: 0.85, roughness: 0.3 })
   const glow = new T.MeshBasicMaterial({ color: 0x4ae8ff, toneMapped: false })
-  const slide = new T.Mesh(new T.BoxGeometry(0.055, 0.075, 0.30), gun)
-  slide.position.set(0, 0.05, 0.12); g.add(slide)
-  const grip = new T.Mesh(new T.BoxGeometry(0.05, 0.14, 0.075), gun)
-  grip.position.set(0, -0.04, 0.0); grip.rotation.x = 0.25; g.add(grip)
-  const muzzle = new T.Group(); muzzle.name = 'Muzzle'; muzzle.position.set(0, 0.06, 0.30); g.add(muzzle)
-  const sight = new T.Mesh(new T.BoxGeometry(0.025, 0.02, 0.06), glow)
-  sight.position.set(0, 0.095, 0.22); g.add(sight)
+  const slide = new T.Mesh(new T.BoxGeometry(0.05, 0.068, 0.28), gun)
+  slide.position.set(0, 0.04, 0.12); g.add(slide)
+  const grip = new T.Mesh(new T.BoxGeometry(0.045, 0.13, 0.07), gun)
+  grip.position.set(0, -0.04, 0); grip.rotation.x = 0.25; g.add(grip)
+  const muzzle = new T.Group(); muzzle.name = 'Muzzle'; muzzle.position.set(0, 0.05, 0.28); g.add(muzzle)
+  const sight = new T.Mesh(new T.BoxGeometry(0.022, 0.018, 0.055), glow)
+  sight.position.set(0, 0.085, 0.20); g.add(sight)
   g.userData.muzzle = muzzle
   return g
 }
@@ -77,15 +82,15 @@ export function buildHawkeyeBowMesh() {
   const bowM = new T.MeshStandardMaterial({ color: 0x2b2434, metalness: 0.72, roughness: 0.32 })
   const strM = new T.MeshBasicMaterial({ color: 0xd4c2ff })
   const tipM = new T.MeshBasicMaterial({ color: 0xff8c38, toneMapped: false })
-  const arc = new T.Mesh(new T.TorusGeometry(0.62, 0.025, 8, 22, PI * 0.88), bowM)
+  const arc = new T.Mesh(new T.TorusGeometry(0.56, 0.022, 8, 22, PI * 0.88), bowM)
   arc.rotation.y = PI / 2; arc.rotation.z = -PI * 0.44; g.add(arc)
-  const string = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 1.12, 6), strM)
-  string.position.set(0, 0, -0.14); g.add(string)
+  const string = new T.Mesh(new T.CylinderGeometry(0.005, 0.005, 1.02, 6), strM)
+  string.position.set(0, 0, -0.13); g.add(string)
   const arrow = new T.Group(); arrow.name = 'NockedArrow'
-  const shaft = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.92, 6).rotateX(PI / 2), bowM)
-  shaft.position.z = 0.32; arrow.add(shaft)
-  const tip = new T.Mesh(new T.ConeGeometry(0.032, 0.12, 6).rotateX(PI / 2), tipM)
-  tip.position.z = 0.80; arrow.add(tip)
+  const shaft = new T.Mesh(new T.CylinderGeometry(0.011, 0.011, 0.86, 6).rotateX(PI / 2), bowM)
+  shaft.position.z = 0.28; arrow.add(shaft)
+  const tip = new T.Mesh(new T.ConeGeometry(0.028, 0.11, 6).rotateX(PI / 2), tipM)
+  tip.position.z = 0.74; arrow.add(tip)
   g.add(arrow)
   g.userData.arrow = arrow
   g.userData.string = string
@@ -105,57 +110,80 @@ export function buildLokiScepterMesh() {
   return g
 }
 
-// Unified Procedural Character Animator & Articulated Weapon Rig:
-// Works for BOTH player-controlled Avengers, AI Avengers, Loki, Doctor Doom, and static monsters!
-// Drives dynamic full-body locomotion (idle breathing, walk/run stride + torso twist + banking,
-// jump/fall/fly poses, melee/smash/throw/shoot/bow attacks, hit stagger, knockback, and death collapse)
-// PLUS articulated left/right hand weapon mounts that swing, aim, recoil, draw, and hide when thrown!
+// Unified 18-Bone Mixamo Skeletal & Hand-Weapon Character Animator!
+// - When `modelScene` has Mixamo bones (Thor, Cap, Hulk, Widow, Hawkeye), drives REAL arm/leg/knee/elbow/hip/spine
+//   rotations AND attaches every weapon directly inside the actual LeftHand / RightHand bone!
+// - When `modelScene` has no limb bones (Loki, Doctor Doom), drives smooth procedural body + weapon animation!
 export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
-  const role = opts.role || 'generic' // 'thor'|'cap'|'hulk'|'widow'|'hawkeye'|'loki'|'doom'|'monster'
-  const forwardSign = opts.forwardSign ?? 1 // +1 for AI/NPCs (+Z forward), -1 for player hero (-Z forward)
-  const height = opts.height || (role === 'hulk' ? 2.55 : role === 'doom' ? 4.2 : role === 'loki' ? 3.6 : 1.9)
+  const role = opts.role || 'generic'
+  const forwardSign = opts.forwardSign ?? 1
+  const height = opts.height || (role === 'hulk' ? 2.55 : role === 'doom' ? 4.2 : role === 'loki' ? 4.1 : 1.92)
   const scaleRef = height / 1.9
 
-  // Create articulated hand/weapon mounts anchored at anatomically accurate shoulder/hand offsets
+  // Collect Mixamo bones if present on modelScene
+  const bones = {}, rest = {}
+  if (modelScene) {
+    modelScene.traverse(o => {
+      if (!o.isBone) return
+      const short = o.name.replace(/^mixamorig:?/, '')
+      if (!bones[short]) {
+        bones[short] = o
+        rest[short] = o.quaternion.clone()
+      }
+    })
+  }
+  const hasRig = !!(bones.Hips && bones.LeftArm && bones.RightArm && bones.LeftUpLeg && bones.RightUpLeg)
+
+  // Weapon mounts: parent directly to REAL LeftHand / RightHand bones when rigged (ZERO floating beside body!)
   const rightMount = new T.Group(); rightMount.name = 'RightWeaponMount'
   const leftMount = new T.Group(); leftMount.name = 'LeftWeaponMount'
   const rBase = new T.Vector3(0.42 * scaleRef * forwardSign, 1.12 * scaleRef, 0.24 * scaleRef * forwardSign)
   const lBase = new T.Vector3(-0.42 * scaleRef * forwardSign, 1.12 * scaleRef, 0.24 * scaleRef * forwardSign)
-  rightMount.position.copy(rBase)
-  leftMount.position.copy(lBase)
-  if (forwardSign < 0) {
-    rightMount.rotation.y = PI
-    leftMount.rotation.y = PI
+
+  if (hasRig) {
+    bones.RightHand.add(rightMount)
+    bones.LeftHand.add(leftMount)
+    rightMount.position.set(0, -0.04, 0.04)
+    leftMount.position.set(0, -0.04, 0.04)
+  } else {
+    rightMount.position.copy(rBase)
+    leftMount.position.copy(lBase)
+    if (forwardSign < 0) { rightMount.rotation.y = PI; leftMount.rotation.y = PI }
+    rootGroup.add(rightMount, leftMount)
   }
-  rootGroup.add(rightMount, leftMount)
 
   const weapons = {}
   if (role === 'thor') {
     weapons.stormbreaker = buildStormbreakerMesh()
     weapons.mjolnir = buildMjolnirMesh()
+    // Right hand holds Stormbreaker angled cleanly forward; Left hand holds real Mjolnir!
+    weapons.stormbreaker.rotation.set(PI * 0.44, 0, 0)
+    weapons.mjolnir.rotation.set(PI * 0.46, 0, 0)
     rightMount.add(weapons.stormbreaker)
     leftMount.add(weapons.mjolnir)
   } else if (role === 'cap') {
     weapons.mjolnir = buildMjolnirMesh()
     weapons.shield = buildCapShieldMesh()
+    // Right hand holds real Mjolnir; Left forearm/hand holds Vibranium Shield snugly!
+    weapons.mjolnir.rotation.set(PI * 0.46, 0, 0)
     rightMount.add(weapons.mjolnir)
-    leftMount.add(weapons.shield)
-    weapons.shield.position.set(-0.08 * scaleRef, 0.04 * scaleRef, 0.16 * scaleRef)
-    weapons.shield.rotation.y = 0.45
+    if (hasRig && bones.LeftForeArm) {
+      bones.LeftForeArm.add(weapons.shield)
+      weapons.shield.position.set(0.08, -0.10, 0.10)
+      weapons.shield.rotation.set(0, PI * 0.42, 0)
+    } else {
+      leftMount.add(weapons.shield)
+      weapons.shield.position.set(-0.08 * scaleRef, 0.04 * scaleRef, 0.16 * scaleRef)
+    }
   } else if (role === 'widow') {
     weapons.gunR = buildWidowPistolMesh()
     weapons.gunL = buildWidowPistolMesh()
     rightMount.add(weapons.gunR)
     leftMount.add(weapons.gunL)
-    rBase.set(0.30 * scaleRef * forwardSign, 1.18 * scaleRef, 0.34 * scaleRef * forwardSign)
-    lBase.set(-0.30 * scaleRef * forwardSign, 1.18 * scaleRef, 0.34 * scaleRef * forwardSign)
-    rightMount.position.copy(rBase)
-    leftMount.position.copy(lBase)
   } else if (role === 'hawkeye') {
     weapons.bow = buildHawkeyeBowMesh()
     leftMount.add(weapons.bow)
-    lBase.set(-0.22 * scaleRef * forwardSign, 1.24 * scaleRef, 0.42 * scaleRef * forwardSign)
-    leftMount.position.copy(lBase)
+    weapons.bow.position.set(0, 0.02, 0.08)
   } else if (role === 'loki') {
     weapons.scepter = buildLokiScepterMesh()
     rightMount.add(weapons.scepter)
@@ -167,11 +195,18 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
 
   let time = 0
   let stridePhase = Math.random() * 6.28
-  let action = null // { type, t, dur, hand }
+  let action = null
   let hurtT = 0
   let knockT = 0
   let dieT = 0
   let prevYaw = 0
+
+  function setBoneEuler(name, rx, ry, rz) {
+    const b = bones[name], r0 = rest[name]
+    if (!b || !r0) return
+    _q.setFromEuler(_e.set(rx, ry, rz, 'XYZ'))
+    b.quaternion.copy(r0).multiply(_q)
+  }
 
   function trigger(type, dur = 0.48, hand = 'both') {
     action = { type, t: 0, dur, hand }
@@ -203,14 +238,12 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
     if (hurtT > 0) hurtT = max(0, hurtT - dt)
     if (knockT > 0) knockT = max(0, knockT - dt)
 
-    // Death collapse animation
     if (!alive) {
       dieT = min(1, dieT + dt * 2.2)
       const f = dieT * dieT
       if (modelScene) {
         modelScene.rotation.x = -1.42 * f * forwardSign
         modelScene.position.y = baseModelY + 0.14 * f
-        modelScene.rotation.z = 0.18 * f
       }
       rightMount.visible = false
       leftMount.visible = false
@@ -220,141 +253,194 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
     rightMount.visible = true
     leftMount.visible = true
 
-    // Locomotion base transforms
-    let posY = baseModelY
-    let posZ = 0
-    let rotX = 0
-    let rotY = baseModelRotY
-    let rotZ = clamp(-yawVel * 0.055, -0.22, 0.22)
-    let scaleY = baseScale.y
-
-    if (flying) {
-      posY += sin(time * 3.4) * 0.14
-      rotX = clamp(speed * 0.018, 0.12, 0.62) * forwardSign
-      rotZ += clamp(-yawVel * 0.12, -0.38, 0.38)
-    } else if (airborne) {
-      // Dynamic jump / fall pose
-      const vy = state.vy || 0
-      rotX = (vy > 0 ? -0.18 : 0.24) * forwardSign
-      scaleY = baseScale.y * (vy > 0 ? 1.05 : 0.96)
-    } else if (speed > 0.25) {
-      const runFactor = clamp(speed / 9, 0.3, 1.6)
-      stridePhase += dt * (5.2 + speed * 0.95)
-      const s = sin(stridePhase)
-      const bounce = abs(s) * 0.14 * scaleRef * min(1.3, runFactor)
-      posY += bounce
-      rotX = clamp(speed * 0.025, 0.04, 0.26) * forwardSign
-      rotY += s * 0.11 * min(1.2, runFactor)
-      rotZ += cos(stridePhase) * 0.075 * min(1.2, runFactor)
-    } else {
-      // Natural idle breathing & alert stance
-      const breath = sin(time * 2.4)
-      scaleY = baseScale.y * (1 + breath * 0.016)
-      rotZ += sin(time * 1.1) * 0.022
+    if (speed > 0.25 && !flying && !airborne) {
+      stridePhase += dt * (5.6 + speed * 0.95)
     }
 
-    // Default weapon mount positions (athletic bob + stride swing)
-    const swing = speed > 0.25 && !flying ? sin(stridePhase) * 0.24 : sin(time * 2.4) * 0.03
-    rightMount.position.copy(rBase)
-    leftMount.position.copy(lBase)
-    rightMount.rotation.set(swing, forwardSign < 0 ? PI : 0, 0)
-    leftMount.rotation.set(-swing, forwardSign < 0 ? PI : 0, 0)
+    // ==================== REAL 18-BONE MIXAMO SKELETAL ANIMATION ====================
+    if (hasRig) {
+      // Base bone angles (remember model faces +Z: +X = Left, -X = Right; rotating Arm around Z relaxes A-pose downward!)
+      // LeftArm (+X): negative Z rotation lowers arm to side! RightArm (-X): positive Z rotation lowers arm to side!
+      let hipsRx = 0, hipsRy = 0, hipsRz = clamp(-yawVel * 0.05, -0.2, 0.2)
+      let spineRx = 0, spineRy = 0
+      let lArmX = 0.06, lArmY = 0, lArmZ = -0.52, lForeX = -0.22
+      let rArmX = 0.06, rArmY = 0, rArmZ =  0.52, rForeX = -0.22
+      let lUpX = 0, lLegX = 0, rUpX = 0, rLegX = 0
+      let posY = baseModelY
 
-    // Combat Action Animations (melee, heavy smash, dual slam, throw, shoot, bow draw, cast)
+      if (flying) {
+        // Superhero horizontal flight pose (arms swept cleanly back, legs straight, head up!)
+        const fLean = clamp(speed * 0.025, 0.25, 1.12)
+        hipsRx = fLean
+        hipsRz = clamp(-yawVel * 0.14, -0.45, 0.45)
+        posY += sin(time * 3.4) * 0.12
+        lArmX = 0.35; lArmZ = -0.42; lForeX = -0.15
+        rArmX = 0.35; rArmZ =  0.42; rForeX = -0.15
+        lUpX = 0.10; lLegX = 0.12; rUpX = 0.16; rLegX = 0.18
+      } else if (airborne) {
+        // High Super-Jump / Falling pose
+        const vy = state.vy || 0
+        hipsRx = vy > 0 ? -0.12 : 0.18
+        lArmX = -1.25; lArmZ = -0.22; lForeX = -0.45
+        rArmX = -1.25; rArmZ =  0.22; rForeX = -0.45
+        lUpX = -0.55; lLegX = 0.85; rUpX = -0.22; rLegX = 0.45
+      } else if (speed > 0.25) {
+        // Full athletic Walk / Run skeletal cycle!
+        const runK = clamp(speed / 10, 0.35, 1.35)
+        const s = sin(stridePhase)
+        const c = cos(stridePhase)
+        posY += abs(s) * 0.09 * scaleRef * min(1.2, runK)
+        hipsRx = clamp(speed * 0.018, 0.04, 0.24)
+        hipsRy = s * 0.10 * runK
+        spineRy = -s * 0.14 * runK
+        // Legs: opposite-phase thigh swing + knee bend on swing-forward!
+        lUpX = -s * 0.68 * runK
+        rUpX =  s * 0.68 * runK
+        lLegX = max(0, -c * 0.85 * runK) + 0.10
+        rLegX = max(0,  c * 0.85 * runK) + 0.10
+        // Arms: natural opposite swing to legs + bent elbows!
+        lArmX =  s * 0.58 * runK
+        rArmX = -s * 0.58 * runK
+        lForeX = -0.35 - max(0, -s * 0.45 * runK)
+        rForeX = -0.35 - max(0,  s * 0.45 * runK)
+      } else {
+        // Natural standing idle breathing (arms relaxed at sides, ZERO A-pose!)
+        const br = sin(time * 2.4)
+        spineRx = br * 0.028
+        lArmZ = -0.54 + br * 0.025
+        rArmZ =  0.54 - br * 0.025
+        lForeX = -0.26; rForeX = -0.26
+      }
+
+      // Apply Combat Action Overrides directly to the Mixamo Skeleton!
+      if (action) {
+        action.t += dt
+        const p = clamp(action.t / max(0.05, action.dur), 0, 1)
+        const t = action.type
+
+        if (t === 'clap') {
+          // Hulk Thunder Clap: sweep both arms wide out (0..0.42), then CLAP together forcefully in front (0.42..0.75)!
+          if (p < 0.42) {
+            const k = p / 0.42
+            spineRx = -0.22 * k
+            lArmX = -1.25 * k; lArmZ = -0.52 + 0.95 * k; lForeX = -0.2
+            rArmX = -1.25 * k; rArmZ =  0.52 - 0.95 * k; rForeX = -0.2
+          } else {
+            const k = min(1, (p - 0.42) / 0.25)
+            const rec = p > 0.72 ? (p - 0.72) / 0.28 : 0
+            const cl = k * (1 - rec)
+            spineRx = 0.28 * cl
+            lArmX = -1.35 * cl; lArmY = -0.82 * cl; lArmZ = -0.15; lForeX = -0.35 * cl
+            rArmX = -1.35 * cl; rArmY =  0.82 * cl; rArmZ =  0.15; rForeX = -0.35 * cl
+          }
+        } else if (t === 'smash' || t === 'dual_slam' || t === 'jump_slam') {
+          // Overhead two-handed / hammer slam!
+          if (p < 0.42) {
+            const k = p / 0.42
+            hipsRx = -0.24 * k
+            lArmX = -2.45 * k; lArmZ = -0.18; lForeX = -0.45 * k
+            rArmX = -2.45 * k; rArmZ =  0.18; rForeX = -0.45 * k
+          } else if (p < 0.75) {
+            const k = (p - 0.42) / 0.33
+            hipsRx = -0.24 * (1 - k) + 0.52 * k
+            lArmX = -2.45 * (1 - k) - 0.35 * k; lArmZ = -0.18; lForeX = -0.25
+            rArmX = -2.45 * (1 - k) - 0.35 * k; rArmZ =  0.18; rForeX = -0.25
+          } else {
+            const k = 1 - (p - 0.75) / 0.25
+            hipsRx = 0.52 * k
+            lArmX = -0.35 * k; rArmX = -0.35 * k
+          }
+        } else if (t === 'melee' || t === 'punch') {
+          const thr = sin(p * PI)
+          if (action.hand === 'left') {
+            spineRy = -0.52 * thr; lArmX = -1.45 * thr; lArmZ = -0.12; lForeX = -0.18 * thr
+          } else {
+            spineRy =  0.52 * thr; rArmX = -1.45 * thr; rArmZ =  0.12; rForeX = -0.18 * thr
+          }
+        } else if (t === 'throw') {
+          const wind = p < 0.35 ? p / 0.35 : 0
+          const rel = p >= 0.35 ? sin(((p - 0.35) / 0.65) * PI) : 0
+          if (action.hand === 'left') {
+            spineRy = 0.45 * wind - 0.65 * rel
+            lArmX = -2.1 * wind - 1.35 * rel; lArmZ = -0.15; lForeX = -0.5 * wind
+          } else {
+            spineRy = -0.45 * wind + 0.65 * rel
+            rArmX = -2.1 * wind - 1.35 * rel; rArmZ =  0.15; rForeX = -0.5 * wind
+          }
+        } else if (t === 'shoot' || t === 'dual_shoot') {
+          // Black Widow aiming forward + recoil!
+          const kick = sin(p * PI)
+          const useL = t === 'dual_shoot' || action.hand === 'left'
+          const useR = t === 'dual_shoot' || action.hand === 'right'
+          if (useL) { lArmX = -1.48 - 0.22 * kick; lArmZ = -0.10; lForeX = -0.12 }
+          if (useR) { rArmX = -1.48 - 0.22 * kick; rArmZ =  0.10; rForeX = -0.12 }
+        } else if (t === 'bow') {
+          // Hawkeye Left Arm extends bow forward, Right Arm draws bowstring back to cheek!
+          const draw = p < 0.58 ? p / 0.58 : max(0, 1 - (p - 0.58) / 0.25)
+          spineRy = -0.45
+          lArmX = -1.45; lArmY = 0.25; lArmZ = -0.12; lForeX = -0.08
+          rArmX = -1.25; rArmY = -0.35 * draw; rArmZ = 0.22; rForeX = -1.55 * draw
+          if (weapons.bow?.userData?.arrow) {
+            weapons.bow.userData.arrow.visible = p < 0.68
+            weapons.bow.userData.arrow.position.z = -0.30 * draw
+          }
+        } else if (t === 'cast') {
+          const s = sin(p * PI)
+          rArmX = -1.65 * s; rArmZ = 0.14; rForeX = -0.2 * s
+          if (action.hand === 'both') { lArmX = -1.65 * s; lArmZ = -0.14; lForeX = -0.2 * s }
+        }
+
+        if (p >= 1) action = null
+      }
+
+      if (hurtT > 0) spineRx -= 0.24 * (hurtT / 0.24)
+      if (knockT > 0) hipsRx -= 0.35 * (knockT / 0.38)
+
+      setBoneEuler('Hips', hipsRx, hipsRy, hipsRz)
+      setBoneEuler('Spine', spineRx * 0.5, spineRy * 0.5, 0)
+      setBoneEuler('Spine1', spineRx * 0.5, spineRy * 0.5, 0)
+      setBoneEuler('Spine2', 0, spineRy * 0.3, 0)
+      setBoneEuler('Head', -hipsRx * 0.55, -spineRy * 0.4, 0)
+      setBoneEuler('LeftArm', lArmX, lArmY, lArmZ)
+      setBoneEuler('LeftForeArm', lForeX, 0, 0)
+      setBoneEuler('RightArm', rArmX, rArmY, rArmZ)
+      setBoneEuler('RightForeArm', rForeX, 0, 0)
+      setBoneEuler('LeftUpLeg', lUpX, 0, 0)
+      setBoneEuler('LeftLeg', lLegX, 0, 0)
+      setBoneEuler('RightUpLeg', rUpX, 0, 0)
+      setBoneEuler('RightLeg', rLegX, 0, 0)
+
+      modelScene.position.y = posY
+      modelScene.rotation.set(0, baseModelRotY, 0)
+      return
+    }
+
+    // ==================== FALLBACK FOR UNRIGGED BOSSES (LOKI, DOOM) ====================
+    let posY = baseModelY, posZ = 0, rotX = 0, rotY = baseModelRotY, rotZ = clamp(-yawVel * 0.055, -0.22, 0.22), scaleY = baseScale.y
+    if (flying) {
+      posY += sin(time * 3.4) * 0.14; rotX = clamp(speed * 0.018, 0.12, 0.5) * forwardSign
+    } else if (speed > 0.25) {
+      const s = sin(stridePhase)
+      posY += abs(s) * 0.14 * scaleRef; rotX = 0.14 * forwardSign; rotY += s * 0.12; rotZ += cos(stridePhase) * 0.07
+    } else {
+      scaleY = baseScale.y * (1 + sin(time * 2.4) * 0.016)
+    }
     if (action) {
       action.t += dt
       const p = clamp(action.t / max(0.05, action.dur), 0, 1)
-      const t = action.type
-
-      if (t === 'smash' || t === 'dual_slam') {
-        // Phase 1 (0..0.42): crouch + raise both arms/weapons overhead -> Phase 2 (0.42..0.72): explosive downward slam -> Phase 3: recover
-        if (p < 0.42) {
-          const k = p / 0.42
-          rotX += -0.34 * k * forwardSign
-          posY -= 0.12 * k * scaleRef
-          rightMount.position.y = rBase.y + 0.72 * k * scaleRef
-          leftMount.position.y = lBase.y + 0.72 * k * scaleRef
-          rightMount.rotation.x = -1.65 * k
-          leftMount.rotation.x = -1.65 * k
-        } else if (p < 0.74) {
-          const k = (p - 0.42) / 0.32
-          rotX += (0.58 * k - 0.22 * (1 - k)) * forwardSign
-          posZ += 0.42 * k * scaleRef * forwardSign
-          rightMount.position.y = rBase.y + (0.72 * (1 - k) - 0.35 * k) * scaleRef
-          leftMount.position.y = lBase.y + (0.72 * (1 - k) - 0.35 * k) * scaleRef
-          rightMount.position.z = rBase.z + 0.45 * k * scaleRef * forwardSign
-          leftMount.position.z = lBase.z + 0.45 * k * scaleRef * forwardSign
-          rightMount.rotation.x = -1.65 * (1 - k) + 1.45 * k
-          leftMount.rotation.x = -1.65 * (1 - k) + 1.45 * k
-        } else {
-          const k = (p - 0.74) / 0.26
-          rotX += 0.36 * (1 - k) * forwardSign
-          rightMount.rotation.x = 1.45 * (1 - k)
-          leftMount.rotation.x = 1.45 * (1 - k)
-        }
-      } else if (t === 'melee' || t === 'punch') {
-        const side = action.hand === 'left' ? -1 : 1
-        const thrust = sin(p * PI)
-        rotY += -0.45 * side * thrust
-        rotX += 0.26 * thrust * forwardSign
-        posZ += 0.38 * thrust * scaleRef * forwardSign
-        const m = side > 0 ? rightMount : leftMount
-        m.position.z += 0.55 * thrust * scaleRef * forwardSign
-        m.position.y += 0.15 * thrust * scaleRef
-        m.rotation.x = 1.25 * thrust
-      } else if (t === 'throw') {
-        const wind = p < 0.35 ? p / 0.35 : 0
-        const release = p >= 0.35 ? sin(((p - 0.35) / 0.65) * PI) : 0
-        rotY += (0.42 * wind - 0.52 * release) * (action.hand === 'left' ? -1 : 1)
-        rotX += (-0.18 * wind + 0.28 * release) * forwardSign
-        const m = action.hand === 'left' ? leftMount : rightMount
-        m.position.z += (-0.28 * wind + 0.52 * release) * scaleRef * forwardSign
-        m.rotation.x = -1.1 * wind + 1.35 * release
-      } else if (t === 'shoot') {
-        // Black Widow dual pistol aim & alternating recoil
-        const kick = sin(p * PI)
-        rotX += -0.06 * kick * forwardSign
-        rightMount.position.z += (0.28 - 0.14 * kick) * scaleRef * forwardSign
-        leftMount.position.z += (0.28 - 0.10 * kick) * scaleRef * forwardSign
-        rightMount.position.y += 0.16 * scaleRef
-        leftMount.position.y += 0.16 * scaleRef
-        rightMount.rotation.x = -0.28 * kick
-        leftMount.rotation.x = -0.18 * kick
-      } else if (t === 'bow') {
-        // Hawkeye bow raise + arrow draw + release
-        const draw = p < 0.55 ? p / 0.55 : max(0, 1 - (p - 0.55) / 0.25)
-        rotY += 0.35 * (1 - p * 0.4)
-        leftMount.position.z += 0.28 * scaleRef * forwardSign
-        leftMount.position.y += 0.12 * scaleRef
-        if (weapons.bow?.userData?.arrow) {
-          weapons.bow.userData.arrow.visible = p < 0.65
-          weapons.bow.userData.arrow.position.z = -0.32 * draw
-        }
-      } else if (t === 'cast') {
-        const surge = sin(p * PI)
-        rotX += -0.18 * surge * forwardSign
-        rightMount.position.y += 0.42 * surge * scaleRef
-        rightMount.position.z += 0.34 * surge * scaleRef * forwardSign
-        rightMount.rotation.x = -0.65 * surge
-      }
-
+      const surge = sin(p * PI)
+      rotX += -0.18 * surge * forwardSign
+      rightMount.position.set(rBase.x, rBase.y + 0.42 * surge * scaleRef, rBase.z + 0.34 * surge * scaleRef * forwardSign)
       if (p >= 1) action = null
+    } else {
+      rightMount.position.copy(rBase); leftMount.position.copy(lBase)
     }
-
-    // Damage flinch & knockback tilt
     if (hurtT > 0) rotX -= 0.22 * (hurtT / 0.24) * forwardSign
-    if (knockT > 0) {
-      rotX -= 0.38 * (knockT / 0.38) * forwardSign
-      rotZ += 0.22 * (knockT / 0.38)
-    }
-
     if (modelScene) {
-      modelScene.position.y = posY
-      modelScene.position.z = posZ
-      modelScene.rotation.set(rotX, rotY, rotZ)
-      modelScene.scale.set(baseScale.x, scaleY, baseScale.z)
+      modelScene.position.y = posY; modelScene.position.z = posZ
+      modelScene.rotation.set(rotX, rotY, rotZ); modelScene.scale.set(baseScale.x, scaleY, baseScale.z)
     }
   }
 
-  return { update, trigger, hit, setWeaponVisible, getMuzzleWorld, weapons, rightMount, leftMount }
+  return { update, trigger, hit, setWeaponVisible, getMuzzleWorld, weapons, rightMount, leftMount, bones, hasRig }
 }

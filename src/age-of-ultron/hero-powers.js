@@ -207,14 +207,14 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
 
     if ((mode === 'mjolnir' || mode === 'both') && !alreadyOut('mjolnir')) {
       const startL = origin.clone().addScaledVector(rightV, -0.55).addScaledVector(forward, 0.8)
-      launchSpecialProjectile({ kind: 'mjolnir', weaponKey: 'mjolnir', origin: startL, dir, speed: 128, dmg: 15, color: 0x6ceeff, boomerang: true, blastRadius: 5.2, maxRange: 220, maxTime: 2.0 })
-      charAnim?.trigger('throw', 0.42, 'left')
+      launchSpecialProjectile({ kind: 'mjolnir', weaponKey: 'mjolnir', origin: startL, dir, speed: 128, dmg: 25, color: 0x6ceeff, boomerang: true, blastRadius: 5.5, maxRange: 220, maxTime: 2.0 })
+      charAnim?.trigger('throw', 0.44, 'left')
       launched = true
     }
     if ((mode === 'stormbreaker' || mode === 'both') && !alreadyOut('stormbreaker')) {
       const startR = origin.clone().addScaledVector(rightV, 0.55).addScaledVector(forward, 0.8)
-      launchSpecialProjectile({ kind: 'stormbreaker', weaponKey: 'stormbreaker', origin: startR, dir, speed: 136, dmg: 15, color: 0x8ef8ff, boomerang: true, blastRadius: 6.0, maxRange: 240, maxTime: 2.1 })
-      charAnim?.trigger('throw', 0.42, 'right')
+      launchSpecialProjectile({ kind: 'stormbreaker', weaponKey: 'stormbreaker', origin: startR, dir, speed: 136, dmg: 25, color: 0x8ef8ff, boomerang: true, blastRadius: 6.2, maxRange: 240, maxTime: 2.1 })
+      charAnim?.trigger('throw', 0.44, 'right')
       launched = true
     }
     if (launched) {
@@ -224,30 +224,55 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     return launched
   }
 
-  // Dedicated Thor CAPS LOCK Dual-Weapon Heavy Melee Smash!
-  function triggerThorDualMelee({ origin, forward, pos }) {
-    if (!active || heroDef.id !== 'thor' || !missionWorld) return false
+  // Dedicated Thor & Cap Jump-Charge Hammer Lightning Slam (matches Iron Man's CAPS LOCK jump slam!)
+  function triggerThorDualMelee({ origin, forward, pos, vel }) {
+    if (!active || (heroDef.id !== 'thor' && heroDef.id !== 'cap') || !missionWorld) return false
     if (cds[3] > 0) return false
-    cds[3] = 1.2
-    charAnim?.trigger('dual_slam', 0.62, 'both')
-    const aim = findAimTarget(origin, forward, 28, 0.35)
+    cds[3] = 1.15
+    charAnim?.trigger('jump_slam', 0.68, 'both')
+    const aim = findAimTarget(origin, forward, 85, 0.3)
     const flatFwd = new V(forward.x, 0, forward.z).normalize()
     if (aim?.unit) {
       const to = aim.unit.pos.clone().sub(pos); to.y = 0
       const d = to.length()
-      if (d > 3.2) pos.addScaledVector(to.normalize(), min(d - 2.6, 12))
+      if (d > 3.0) pos.addScaledVector(to.normalize(), min(d - 2.4, 28))
     } else {
-      pos.addScaledVector(flatFwd, 5.5)
+      pos.addScaledVector(flatFwd, 12)
     }
+    if (vel) vel.y = max(vel.y, 11)
     const impactPt = pos.clone().addScaledVector(flatFwd, 2.2)
-    fx.wave(impactPt, 14); fx.flash(impactPt, 0x7ef6ff, 12.0, 0.32)
-    spawnBeam(impactPt.clone().add(new V(0, 38, 0)), impactPt, 0x9ef8ff, 0.34, 4.4)
-    missionWorld?.destruction?.applyCharacterImpact?.('thor_lightning', impactPt, UP, 9.0)
+    fx.wave(impactPt, 14); fx.flash(impactPt, 0x7ef6ff, 12.0, 0.34)
+    spawnBeam(impactPt.clone().add(new V(0, 40, 0)), impactPt, 0x9ef8ff, 0.36, 4.6)
+    missionWorld?.destruction?.applyCharacterImpact?.('thor_lightning', impactPt, UP, 9.5)
     for (const u of enemiesInRange(impactPt, 13)) {
       const kdir = u.pos.clone().sub(impactPt); kdir.y = 0.25; kdir.normalize()
-      hurt(u, 25, u.pos, kdir, 14)
+      hurt(u, 25, u.pos, kdir, 15)
     }
-    sound.thunder?.(true); kick(0.24, 0.55); notify('THOR DUAL-WEAPON THUNDER SMASH!', 1.0)
+    sound.thunder?.(true); kick(0.24, 0.55)
+    notify(heroDef.id === 'cap' ? 'CAPTAIN AMERICA MJOLNIR LIGHTNING SLAM!' : 'THOR JUMPING HAMMER SLAM!', 1.0)
+    return true
+  }
+
+  // Dedicated Black Widow TAB Dual-Gun Synchronized Rapid Barrage!
+  function triggerWidowDualShot({ origin, forward }) {
+    if (!active || heroDef.id !== 'widow' || !missionWorld) return false
+    if (cds[0] > 0) return false
+    cds[0] = 0.22
+    const aim = findAimTarget(origin, forward, 160, 0.5)
+    const targetPt = aim ? aim.point : origin.clone().addScaledVector(forward, 50)
+    const dir = targetPt.clone().sub(origin).normalize()
+    charAnim?.trigger('dual_shoot', 0.24, 'both')
+    const mL = charAnim ? charAnim.getMuzzleWorld('left') : origin.clone()
+    const mR = charAnim ? charAnim.getMuzzleWorld('right') : origin.clone()
+    spawnBeam(mL, targetPt, 0xffd26a, 0.12, 0.65)
+    spawnBeam(mR, targetPt, 0xffd26a, 0.12, 0.65)
+    fx.flash(mL, 0xffc84a, 1.5, 0.06); fx.flash(mR, 0xffc84a, 1.5, 0.06)
+    fx.flash(targetPt, 0xff6b7c, 2.8, 0.1)
+    if (aim?.unit) {
+      hurt(aim.unit, 12, targetPt, dir, 3)
+      hurt(aim.unit, 12, targetPt, dir, 3)
+    }
+    sound.shot(false, 0, 24); kick(0.06, 0.12)
     return true
   }
 
@@ -429,13 +454,14 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
         return true
       }
       if (slotIndex === 2) {
-        cds[2] = 4.2
-        charAnim?.trigger('smash', 0.58, 'both')
-        const conePt = pos.clone().addScaledVector(forward, 7.5)
-        fx.wave(conePt, 15); fx.flash(conePt, 0x4eff6e, 8.5, 0.24)
-        missionWorld?.destruction?.applyCharacterImpact?.('hulk_smash', conePt, dir, 9.5)
-        for (const u of enemiesInRange(conePt, 14)) hurt(u, 35, u.pos, dir, 20)
-        sound.impact(true); kick(0.22, 0.48); notify('HULK THUNDER CLAP!', 1.0)
+        // Key 1: Hulk Thunder Clap (claps both hands together for massive long-range shockwave & destruction!)
+        cds[2] = 3.2
+        charAnim?.trigger('clap', 0.65, 'both')
+        const conePt = pos.clone().addScaledVector(forward, 9.5)
+        fx.wave(conePt, 20); fx.flash(conePt, 0x4eff6e, 11.0, 0.28)
+        missionWorld?.destruction?.applyCharacterImpact?.('hulk_smash', conePt, dir, 12.5)
+        for (const u of enemiesInRange(conePt, 20)) hurt(u, 25, u.pos, dir, 22)
+        sound.impact(true); kick(0.26, 0.55); notify('HULK THUNDER CLAP!', 1.0)
         return true
       }
       if (slotIndex === 3) {
@@ -720,6 +746,7 @@ export function createAvengerController({ scene, hero, fx, sound, aimTrace, brea
     triggerSlot,
     triggerThorThrow,
     triggerThorDualMelee,
+    triggerWidowDualShot,
     update,
     get active() { return active },
     get hero() { return heroDef },
