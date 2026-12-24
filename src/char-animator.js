@@ -196,9 +196,9 @@ export function createCharacterAnimator(rootGroup, modelScene, opts = {}) {
   } else if (role === 'cap') {
     weapons.mjolnir = buildMjolnirMesh()
     weapons.shield = buildCapShieldMesh()
-    // Right hand firmly grips real Mjolnir; Left forearm straps Vibranium Shield on OUTER face (zero torso clipping!)
-    weapons.mjolnir.position.set(0, -0.04, 0.03)
-    weapons.mjolnir.rotation.set(PI * 0.34, 0, 0)
+    // Right hand firmly grips real Mjolnir handle (zero mid-hand clipping); Left forearm straps Vibranium Shield!
+    weapons.mjolnir.position.set(0, -0.02, 0.02)
+    weapons.mjolnir.rotation.set(PI * 0.30, 0, 0)
     rightMount.add(weapons.mjolnir)
     if (hasRig && bones.LeftForeArm) {
       bones.LeftForeArm.add(weapons.shield)

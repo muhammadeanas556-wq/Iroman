@@ -353,12 +353,26 @@ function engage(u,w,dt,dist,face){
  }
  const style=K.style
  if(style==='charger'){
-  const sp=dist>10?K.rush:K.run
+  // Sword / Charger Archetype: gap-close dash burst (5..16m) + melee slash arc + recovery!
+  const sp=dist>7?K.rush:K.run
   if(dist>K.reach*.9)toward(sp);else{u.yaw=turn(u.yaw,face,dt*8);locomote(u,0)}
-  if(dist<=K.reach&&u.cool<=0)beginAttack(u,w,'Attack',K.windup)
+  if(u.cool<=0){
+   if(dist<=K.reach)beginAttack(u,w,'Attack',K.windup)
+   else if(dist>=6&&dist<=16&&u.seen){
+    // Sword gap-close dash lunge!
+    const tx=P.x-sin(face)*1.8,tz=P.z-cos(face)*1.8
+    const ty=w.groundAt?w.groundAt(tx,tz):w.floor
+    u.act='leap';u.leapData={from:u.pos.clone(),to:new V(tx,ty,tz),t:0,dur:.42}
+    u.play('Attack',.08,1.3,true);w.hooks.fx?.flash(u.pos.clone().add(new V(0,1.6,0)),0x78c8ff,3.5,.14)
+   }
+  }
  }else if(style==='bruiser'){
+  // Large Green Monster / Bruiser Archetype: heavy punch/slam combos + ground shockwave!
   if(dist>K.reach*.85)toward(K.run);else{u.yaw=turn(u.yaw,face,dt*3);locomote(u,0)}
-  if(dist<=K.reach&&u.cool<=0)beginAttack(u,w,'Attack',K.windup)
+  if(dist<=K.reach&&u.cool<=0){
+   u.atkCombo=(u.atkCombo+1)%2
+   beginAttack(u,w,u.atkCombo===0?'Attack':'Roar',K.windup,true)
+  }
  }else if(style==='leaper'){
   if(dist>K.reach*.9)toward(K.run);else{u.yaw=turn(u.yaw,face,dt*8);locomote(u,0)}
   if(u.cool<=0){
@@ -371,15 +385,23 @@ function engage(u,w,dt,dist,face){
    }
   }
  }else if(style==='spitter'){
+  // Venom / Symbiote Archetype: tendril ranged barrage + sudden close-range lunge!
   const [lo,hi]=K.range
   if(dist<lo*.55){
-   const h=face+PI;u.yaw=turn(u.yaw,h,dt*7);drive(u,w,u.yaw,K.run*1.05,dt);locomote(u,K.run)
-   if(dist<K.reach&&u.cool<=0)beginAttack(u,w,'Attack',K.windup,true)
+   if(dist>=4&&dist<=10&&u.cool<=0&&u.seen){
+    const tx=P.x-sin(face)*1.5,tz=P.z-cos(face)*1.5
+    const ty=w.groundAt?w.groundAt(tx,tz):w.floor
+    u.act='leap';u.leapData={from:u.pos.clone(),to:new V(tx,ty,tz),t:0,dur:.48}
+    u.play('Attack',.08,1.2,true)
+   }else{
+    const h=face+PI;u.yaw=turn(u.yaw,h,dt*7);drive(u,w,u.yaw,K.run*1.05,dt);locomote(u,K.run)
+    if(dist<K.reach&&u.cool<=0)beginAttack(u,w,'Attack',K.windup,true)
+   }
   }else if(dist>hi)toward(K.run)
   else{
    u.strafeT-=dt;if(u.strafeT<=0){u.strafe=-u.strafe;u.strafeT=rnd(1.2,2.6)}
    u.yaw=turn(u.yaw,face,dt*6);drive(u,w,face+u.strafe*1.4,K.walk*1.3,dt);locomote(u,K.walk*1.3)
-   if(u.cool<=0&&u.seen)beginAttack(u,w,'Attack',K.windup)
+   if(u.cool<=0&&u.seen)beginAttack(u,w,'Attack',K.windup,false)
   }
  }else if(style==='thrower'){
   const [lo,hi]=K.range

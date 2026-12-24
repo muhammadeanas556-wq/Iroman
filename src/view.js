@@ -33,7 +33,20 @@ async function decodeProbe([width,height,hdr,encoded]){
 }
 const V=T.Vector3
 export async function makeView(canvas,video) {
-  const renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false})
+  const isMobileDev=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||'')||(navigator.maxTouchPoints>1&&innerWidth<1024)
+  const renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:isMobileDev?'default':'high-performance',alpha:false})
+  if(isMobileDev)renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35))
+  // Graceful iOS/Android WebGL context loss & restoration (prevents black screen / tab crash!)
+  let contextLost=false
+  canvas.addEventListener('webglcontextlost',e=>{
+    e.preventDefault();contextLost=true
+    console.warn('[AEGIS Mobile] WebGL context lost — pausing render until restored')
+  },false)
+  canvas.addEventListener('webglcontextrestored',()=>{
+    contextLost=false
+    renderer.shadowMap.needsUpdate=true
+    console.info('[AEGIS Mobile] WebGL context restored cleanly')
+  },false)
   const fx=optics(renderer)
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.07,4200)
   renderer.toneMapping=T.ACESFilmicToneMapping
@@ -76,7 +89,7 @@ export async function makeView(canvas,video) {
   const lightDir=new V(-.44,.96,.58).normalize()
   const sun=new T.DirectionalLight(0xffe3bd,3.65)
   sun.castShadow=true
-  sun.shadow.mapSize.set(3072,3072)
+  sun.shadow.mapSize.set(isMobileDev?1024:3072,isMobileDev?1024:3072)
   Object.assign(sun.shadow.camera,{left:-96,right:96,top:96,bottom:-96,near:1,far:630})
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.bias=-.00018;sun.shadow.normalBias=.055
@@ -311,6 +324,7 @@ export async function makeView(canvas,video) {
   if(video)configure(video)
   resize();addEventListener('resize',resize)
   function render(time,where,speed=0,turn=0,velocity){
+    if(contextLost)return
     const updateShelter=dirty
     if(weather.update(time))dirty=true
     weather.hide()

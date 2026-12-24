@@ -235,46 +235,62 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
       const tgt = mate.target
 
       if (!tgt) {
-        // Patrol independently around this Avenger's assigned city combat zone (never clumping on the player!)
-        mate.status = 'PATROLLING ' + (mate.homeZone?.name || 'CITY').toUpperCase()
-        const angle = time * 0.45 + mate.seed
-        const zx = mate.homeZone?.x ?? 0
-        const zz = mate.homeZone?.z ?? 250
-        const gx = zx + cos(angle) * 26
-        const gz = zz + sin(angle) * 26
-        const gy = groundAt(gx, gz) + (mate.def.canFly ? 12 + sin(time + mate.seed) * 3 : 0)
+        // Follow/flank tactical formation around player when sector is clear (never hover aimlessly!)
+        mate.status = 'FLANKING FORMATION'
+        const angle = mate.seed * 1.15
+        const formR = mate.def.canFly ? 14 : 9
+        const gx = (playerPos?.x ?? mate.homeZone?.x ?? 0) + cos(angle) * formR
+        const gz = (playerPos?.z ?? mate.homeZone?.z ?? 250) + sin(angle) * formR
+        const gy = groundAt(gx, gz) + (mate.def.canFly ? 8 + sin(time * 1.4 + mate.seed) * 1.6 : 0)
         const to = new V(gx - mate.pos.x, gy - mate.pos.y, gz - mate.pos.z)
         const dist = to.length()
-        if (dist > 0.5) {
-          to.multiplyScalar(min(dist, mate.def.runSpeed * dt) / dist)
+        if (dist > 1.2) {
+          const wantSpd = min(dist * 2.2, mate.def.runSpeed)
+          mate.curSpeed = (mate.curSpeed || 0) + (wantSpd - (mate.curSpeed || 0)) * min(1, dt * 6)
+          to.multiplyScalar(min(dist, mate.curSpeed * dt) / dist)
           mate.pos.add(to)
-          mate.yaw = atan2(to.x, to.z)
+          const wantYaw = atan2(to.x, to.z)
+          const dYaw = atan2(sin(wantYaw - mate.yaw), cos(wantYaw - mate.yaw))
+          mate.yaw += max(-dt * 5.5, min(dt * 5.5, dYaw))
+        } else {
+          mate.curSpeed = (mate.curSpeed || 0) * max(0, 1 - dt * 8)
         }
       } else {
         const dx = tgt.pos.x - mate.pos.x
         const dz = tgt.pos.z - mate.pos.z
         const horizDist = hypot(dx, dz)
         const idealRange = mate.id === 'hulk' ? 4.2 : mate.id === 'cap' ? 7.5 : mate.id === 'widow' ? 16 : mate.id === 'hawkeye' ? 28 : 22
-        const moveSpd = mate.def.canFly ? 22 : mate.def.sprintSpeed * 0.78
+        const moveSpd = mate.def.canFly ? 22 : mate.def.sprintSpeed * 0.82
+
+        // Teammate-to-teammate separation so squad never clumps or jitters!
+        let sepX = 0, sepZ = 0
+        for (const other of teammates) {
+          if (other === mate) continue
+          const sx = mate.pos.x - other.pos.x, sz = mate.pos.z - other.pos.z
+          const sd = hypot(sx, sz)
+          if (sd > 0.01 && sd < 3.2) { sepX += (sx / sd) * (3.2 - sd) * 2.2; sepZ += (sz / sd) * (3.2 - sd) * 2.2 }
+        }
 
         if (horizDist > idealRange) {
-          const step = min(horizDist - idealRange * 0.7, moveSpd * dt)
-          mate.pos.x += (dx / max(0.01, horizDist)) * step
-          mate.pos.z += (dz / max(0.01, horizDist)) * step
+          mate.curSpeed = (mate.curSpeed || 0) + (moveSpd - (mate.curSpeed || 0)) * min(1, dt * 6.5)
+          const step = min(horizDist - idealRange * 0.7, mate.curSpeed * dt)
+          mate.pos.x += (dx / max(0.01, horizDist)) * step + sepX * dt
+          mate.pos.z += (dz / max(0.01, horizDist)) * step + sepZ * dt
         } else if (horizDist < idealRange * 0.45 && mate.id !== 'hulk') {
-          // Strafe & keep spacing
           const sx = -dz / max(0.01, horizDist), sz = dx / max(0.01, horizDist)
           const sign = sin(time * 0.8 + mate.seed) >= 0 ? 1 : -1
-          mate.pos.x += sx * sign * 5.5 * dt
-          mate.pos.z += sz * sign * 5.5 * dt
+          mate.pos.x += (sx * sign * 5.5 + sepX) * dt
+          mate.pos.z += (sz * sign * 5.5 + sepZ) * dt
+        } else {
+          mate.curSpeed = (mate.curSpeed || 0) * max(0, 1 - dt * 8)
+          mate.pos.x += sepX * dt; mate.pos.z += sepZ * dt
         }
 
         const gFloor = groundAt(mate.pos.x, mate.pos.z)
         if (mate.def.canFly) {
-          const wantY = max(gFloor + 5, tgt.pos.y + 3 + sin(time * 2.1 + mate.seed) * 2.5)
+          const wantY = max(gFloor + 5, tgt.pos.y + 3 + sin(time * 2.1 + mate.seed) * 2.2)
           mate.pos.y += (wantY - mate.pos.y) * min(1, dt * 3.5)
         } else {
-          // Hulk leaps dynamically toward distant enemies!
           if (mate.id === 'hulk' && horizDist > 12 && mate.leapT <= 0) mate.leapT = 0.7
           if (mate.leapT > 0) {
             mate.leapT = max(0, mate.leapT - dt)
@@ -284,7 +300,10 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
           }
         }
 
-        mate.yaw = atan2(dx, dz)
+        // Smooth angular turn-in-place (zero yaw jitter!)
+        const wantYaw = atan2(dx, dz)
+        const dYaw = atan2(sin(wantYaw - mate.yaw), cos(wantYaw - mate.yaw))
+        mate.yaw += max(-dt * 7.5, min(dt * 7.5, dYaw))
 
         const attackReach = mate.id === 'hulk' ? 7.5 : mate.id === 'cap' ? 22 : mate.id === 'widow' ? 32 : 52
         if (horizDist <= attackReach) {
@@ -310,6 +329,7 @@ export function createAIAvengers(w, selectedHeroId, { getIronManClone, cityGroun
         mate.anim.update(dt, {
           alive: true,
           speed: spd,
+          sprint: spd > mate.def.runSpeed * 1.15 ? 1 : 0,
           flying: mate.def.canFly,
           airborne: mate.leapT > 0,
           vy: mate.leapT > 0.35 ? 6 : -6,

@@ -832,10 +832,9 @@ async function launch(){
        if(k==='Digit3'){if(avengerCtrl.triggerThorThrow('stormbreaker',ctx))return} // 3: Throw Stormbreaker (25 HP)
        if(k==='Tab'||k==='CapsLock'){if(avengerCtrl.triggerThorDualMelee(ctx))return} // TAB / CAPS: Jumping Hammer Slam (25 HP)
      }else if(hid==='cap'){
-       if(k==='Digit1'){if(avengerCtrl.triggerSlot(0,ctx))return} // 1: Shield + Melee Combat (20 HP)
-       if(k==='Digit2'){if(avengerCtrl.triggerSlot(1,ctx))return} // 2: Vibranium Shield Ricochet Throw (25 HP)
-    if(k==='Digit3'){if(avengerCtrl.triggerThorThrow('mjolnir',ctx))return} // 3: Shared Mjolnir Throw & Recall (25 HP)
-       if(k==='Tab'||k==='CapsLock'){if(avengerCtrl.triggerThorDualMelee(ctx))return} // TAB / CAPS: Mjolnir Lightning Slam (25 HP)
+       if(k==='Digit1'){if(avengerCtrl.triggerSlot(1,ctx))return} // 1: Throw Vibranium Shield toward enemy & return (25 HP)
+       if(k==='Digit2'){if(avengerCtrl.triggerThorThrow('mjolnir',ctx))return} // 2: Mjolnir Throw / Release (25 HP, matches Iron Man TAB)
+       if(k==='Tab'||k==='CapsLock'){if(avengerCtrl.triggerThorDualMelee(ctx))return} // TAB: Mjolnir Dash/Strike Engage (25 HP, matches Iron Man CAPS)
      }else if(hid==='hulk'){
        if(k==='Digit1'){if(avengerCtrl.triggerSlot(2,ctx))return} // 1: Hulk Thunder Clap Smash
        if(k==='Digit2'&&landed){avengerCtrl.animator?.trigger('jump_prep',0.16,'both');vel.y=26;vel.addScaledVector(direction(yaw,0),14);pos.y+=.14;landed=false;shake=Math.max(shake,.14);return} // 2: Hulk Heavy Super Leap!
@@ -845,8 +844,8 @@ async function launch(){
        if(k==='Digit2'){if(avengerCtrl.triggerSlot(1,ctx))return} // 2: Widow's Bite
        if(k==='Tab'){if(avengerCtrl.triggerWidowDualShot(ctx))return} // TAB: Dual-Gun Synchronized Shot!
      }else if(hid==='hawkeye'){
-       if(k==='Digit1'){if(avengerCtrl.triggerSlot(0,ctx))return} // 1: Bow & Arrow Shot
-       if(k==='Digit2'){if(avengerCtrl.triggerSlot(1,ctx))return} // 2: Explosive Arrow
+       if(k==='Digit1'){if(avengerCtrl.triggerSlot(1,ctx))return} // 1: Explosive Arrow (AOE blast!)
+       if(k==='Digit2'){if(avengerCtrl.triggerSlot(2,ctx))return} // 2: Electric Arrow (chain shock!)
      }
      if(k==='KeyQ'){if(avengerCtrl.triggerSlot(2,ctx))return}
      if(k==='KeyE'){if(avengerCtrl.triggerSlot(3,ctx))return}
@@ -1712,6 +1711,16 @@ async function launch(){
    if(!stepping)requestAnimationFrame(frame)
  }
  addEventListener('resize',()=>{if(mode==='pause')view.render(time,pos)})
+// Mobile Stability Guards (iOS Safari & Android Chrome): prevent edge-swipe auto-back, pull-to-refresh, and uncaught crashes!
+const __telemetry={fps:60,errors:0,lastErr:null,mobile:/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||'')}
+window.__AEGIS_TELEMETRY=__telemetry
+addEventListener('touchstart',e=>{
+  if(mode!=='play'||!e.touches?.length)return
+  const x=e.touches[0].clientX
+  if(x<22||x>innerWidth-22)e.preventDefault()
+},{passive:false})
+addEventListener('error',e=>{__telemetry.errors++;__telemetry.lastErr=e.message;console.warn('[AEGIS Guard] Recovered runtime error:',e.message)})
+addEventListener('unhandledrejection',e=>{__telemetry.errors++;__telemetry.lastErr=String(e.reason);console.warn('[AEGIS Guard] Recovered rejection:',e.reason);e.preventDefault()})
  if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping)requestAnimationFrame(frame)
