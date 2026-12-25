@@ -58,7 +58,6 @@ async function launch(){
  const [view]=await Promise.all([makeView(canvas,model.video),prepare19(),prepareMark85(()=>import('./mark85-url.js').then(m=>m.default))])
  const {scene,camera}=view
  const city=createCity(scene),blocks=createBuildings(scene,city.lots),hero=createHero(scene)
- const districts=createFreeFlightDistricts(scene)
  view.weather.city(city,blocks)
  const port=harbor(scene)
  const works30=works(scene)
@@ -78,6 +77,7 @@ async function launch(){
  // Direct keyboard/gamepad actions retain the normal init path.
  by('menu').addEventListener('pointerdown',()=>sound.init(),{once:true,passive:true})
  const debris=aftermath(scene,land,blocks,sound,city)
+ const districts=createFreeFlightDistricts(scene,{fx,sound,debris})
  const crowd=createCrowd(scene,city),aero=maneuvers(scene,sound),bay=hangar(scene,hero,roster)
  function alarm(p,r){pier.alarm(p,r);return crowd.alarm(p,r)}
  scene.userData.alarm=alarm
@@ -475,7 +475,7 @@ async function launch(){
        (envOnly||source==='invasion'||!invasion.active?0:invasion.damage(p,r,d,directHit))+
        (envOnly||!deckFight.active?0:deckFight.damage(p,r,d))+
        (missions.active&&(!envOnly||!directHit?.unit)?missions.damage(p,r,d,directHit,continuous):0)
-     const objects=works30.damage(p,r,stormPct,hitSet)+city.damage(p,r,d)+port.damage(p,r,d,stormPct,hitSet)+pier.damage(p,r,stormPct,hitSet)
+     const objects=works30.damage(p,r,stormPct,hitSet)+city.damage(p,r,d)+port.damage(p,r,d,stormPct,hitSet)+pier.damage(p,r,stormPct,hitSet)+districts.damage(p,r,d,stormPct,hitSet)
      const surface=(objects>0&&r<8&&p.y>.08)?0:land.damage(p,r)
      const bldgPulse=directHit?.building?directHit:null
      const n=blocks.damage(p,r,d,bldgPulse,continuous,stormPct,hitSet)+objects+surface
@@ -502,7 +502,7 @@ async function launch(){
    if(invasion.active)invasion.reset()
    encounterVisible=false;document.body.classList.remove('encounter33')
    stats.flush()
-   projectiles.clear();stormbreaker?.reset?.();mark50Nano?.reset?.();ironmanCharge?.reset?.();targetLock?.clear?.();actions.reset();gear.clear(true);clearMotion()
+   projectiles.clear();stormbreaker?.reset?.();mark50Nano?.reset?.();ironmanCharge?.reset?.();targetLock?.clear?.();districts?.reset?.();actions.reset();gear.clear(true);clearMotion()
    power=1;lockedOut=false;shotDelay=shockCD=ruptureCD=0;rupture=null
    if(jump){
      if(missions.active){
@@ -1211,7 +1211,7 @@ async function launch(){
    if(pos.y<=floor+.025){
      if(vel.y< -14&&missionFloor===null&&city.ground(pos.x,pos.z)===0){shake=.09;sound.impact()}
      pos.y=floor+.021;vel.y=Math.max(0,vel.y)
-     if(missionFloor===null&&land.ground.isWater(pos.x,pos.z)){pos.y=Math.max(pos.y,floor+.2);flying=true}
+     if(missionFloor===null&&land.ground.isWater(pos.x,pos.z)&&!districts.isLand(pos.x,pos.z)){pos.y=Math.max(pos.y,floor+.2);flying=true}
      else if(climb<=0||rolling||preload>0){flying=false;landed=true}
    }
    if(pos.y>CEILING){pos.y=CEILING;vel.y=Math.min(0,vel.y)}
@@ -1657,7 +1657,7 @@ async function launch(){
    if(mode!=='pause'){
      time+=dt
      const lightCpu=model.video.preset==='low'||touch?.enabled
-     if(mode==='play')districts.update(pos,!missions?.active&&!invasion?.active)
+     if(mode==='play')districts.update(dt,pos,!missions?.active&&!invasion?.active)
      if(mode==='play'&&(!lightCpu||Math.hypot(pos.x-858,pos.z+1116)<650))works30.update(dt)
      const nearRides=mode==='play'&&!pier.riding&&pier.near(pos)
      if(mode==='play'&&!nearRides&&(!lightCpu||Math.hypot(pos.x-820,pos.z-250)<750))pier.update(dt,pos,+view.dusk)
