@@ -94,7 +94,7 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
     partGroups[key] = g
   }
 
-  const isMultiPartRigid = meshes.length >= 20 && !meshes.some(m => m.isSkinnedMesh)
+  const isMultiPartRigid = meshes.length >= 12 && !meshes.some(m => m.isSkinnedMesh)
   const vA = new T.Vector3(), vB = new T.Vector3(), vC = new T.Vector3(), vMid = new T.Vector3()
   const localMat = new T.Matrix4()
 
@@ -140,6 +140,21 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
       const skinIdx = src.isSkinnedMesh ? g.attributes.skinIndex : null
       const bones = src.isSkinnedMesh ? src.skeleton?.bones : null
 
+      // For SkinnedMesh (e.g. Mark 85, Mark 46, Stormbreaker), bake exact posed vertex positions
+      // via src.applyBoneTransform() so non-skinned assembly pieces match the statue's exact scale & height!
+      let bakedPosAttr = pos
+      if (src.isSkinnedMesh && typeof src.applyBoneTransform === 'function') {
+        const baked = new Float32Array(pos.count * 3)
+        for (let vi = 0; vi < pos.count; vi++) {
+          vA.fromBufferAttribute(pos, vi)
+          src.applyBoneTransform(vi, vA)
+          baked[vi * 3] = vA.x
+          baked[vi * 3 + 1] = vA.y
+          baked[vi * 3 + 2] = vA.z
+        }
+        bakedPosAttr = new T.Float32BufferAttribute(baked, 3)
+      }
+
       // Bucket triangles into anatomical stages
       const buckets = {}
       for (const k of PART_KEYS) buckets[k] = []
@@ -149,9 +164,9 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
         const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1
         const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2
 
-        vA.fromBufferAttribute(pos, i0).applyMatrix4(localMat)
-        vB.fromBufferAttribute(pos, i1).applyMatrix4(localMat)
-        vC.fromBufferAttribute(pos, i2).applyMatrix4(localMat)
+        vA.fromBufferAttribute(bakedPosAttr, i0).applyMatrix4(localMat)
+        vB.fromBufferAttribute(bakedPosAttr, i1).applyMatrix4(localMat)
+        vC.fromBufferAttribute(bakedPosAttr, i2).applyMatrix4(localMat)
         vMid.copy(vA).add(vB).add(vC).multiplyScalar(1 / 3)
 
         let key = null
@@ -173,10 +188,10 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
         const list = buckets[key]
         if (!list.length) continue
         const subGeo = new T.BufferGeometry()
-        // Share original GPU vertex buffers (position, normal, uv) — zero vertex duplication!
+        // Share original GPU vertex buffers (normal, uv) and use baked posed positions for skinned suits!
         for (const [attrName, attr] of Object.entries(g.attributes)) {
           if (attrName === 'skinIndex' || attrName === 'skinWeight') continue
-          subGeo.setAttribute(attrName, attr)
+          subGeo.setAttribute(attrName, attrName === 'position' ? bakedPosAttr : attr)
         }
         subGeo.setIndex(list)
         const subMesh = new T.Mesh(subGeo, mat)
@@ -220,10 +235,10 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
   group.add(lockRing)
 
   const tmpOrigin = new T.Vector3()
-  function apply(progress, { originOffset = null, reverse = false } = {}) {
+  function apply(progress, { originOffset = null, reverse = false, stayEquipped = false } = {}) {
     const p = T.MathUtils.clamp(progress, 0, 1)
     const dirP = reverse ? (1 - p) : p
-    group.visible = p > 0.001 && p < 0.999
+    group.visible = stayEquipped ? (dirP > 0.001) : (p > 0.001 && p < 0.999)
 
     for (const pm of partMeta) {
       const u = T.MathUtils.clamp((dirP - pm.t0) / (pm.t1 - pm.t0), 0, 1)
@@ -244,9 +259,9 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
       pm.group.scale.setScalar(sc)
     }
 
-    // Arc reactor ignition flash at end of assembly
-    const flash = T.MathUtils.smoothstep(dirP, 0.84, 1.0)
-    lockRing.material.opacity = flash * (1 - Math.abs(p - 0.92) * 5)
+    // Arc reactor ignition flash at end of assembly (fades cleanly to 0 when settled)
+    const flash = dirP >= 0.995 ? 0 : T.MathUtils.smoothstep(dirP, 0.84, 1.0)
+    lockRing.material.opacity = flash * Math.max(0, 1 - Math.abs(p - 0.92) * 5)
     lockRing.scale.setScalar(0.7 + flash * 2.2)
   }
 

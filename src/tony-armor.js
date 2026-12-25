@@ -58,7 +58,21 @@ export function createTonyArmorSystem(hero, hooks = {}) {
 
   function getOrBuildSuitRig(slot) {
     if (assemblyCache.has(slot)) return assemblyCache.get(slot)
-    const src = slot >= 27 ? hero.mark85?.statue?.(slot) : null
+    let src = slot >= 27 ? hero.mark85?.statue?.(slot) : null
+    if (!src && slot === 0) {
+      // Build reusable real-geometry assembly rig from procedural Titan suit (excluding ion plumes)
+      src = new T.Group()
+      hero.root.updateMatrixWorld(true)
+      const inv = hero.root.matrixWorld.clone().invert()
+      pivot.traverse(o => {
+        if (!o.isMesh || o.material?.transparent || o.material?.isShaderMaterial) return
+        const cloneM = new T.Mesh(o.geometry, o.material)
+        cloneM.matrixAutoUpdate = false
+        cloneM.matrix.copy(inv).multiply(o.matrixWorld)
+        cloneM.matrixWorldNeedsUpdate = true
+        src.add(cloneM)
+      })
+    }
     if (!src) return null
     const glowHex = finishes[slot]?.[7] ?? 0x7ef4ff
     const rig = buildSuitAssemblyRig(src, { glowColor: glowHex })
@@ -71,9 +85,14 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     if (tonyRoot) return true
     const tpl = getTonyTemplate()
     if (!tpl) return false
-    tonyRoot = clone(tpl)
+    const tonyInner = clone(tpl)
+    // tony-stark.glb faces +Z natively; rotate PI around Y inside tonyRoot so Tony faces -Z forward
+    // matching hero.root AND all assembling Iron Man suits outside the Hangar (zero backwards armor)!
+    tonyInner.rotation.y = Math.PI
+    tonyRoot = new T.Group()
     tonyRoot.name = 'TonyStarkPlayer'
     tonyRoot.visible = false
+    tonyRoot.add(tonyInner)
     root.add(tonyRoot)
     tonyRoot.updateMatrixWorld(true)
 
@@ -82,20 +101,28 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     const rootWorldInv = new T.Quaternion()
     tonyRoot.getWorldQuaternion(rootWorldInv).invert()
 
-    const qArmFixL = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.62)
-    const qArmFixR = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.62)
+    const qArmFixL = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.62)
+    const qArmFixR = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.62)
 
-    tonyRoot.traverse(o => {
+    tonyInner.traverse(o => {
       if (o.isMesh && /WristHoloScreen/i.test(o.name)) {
         wristHoloMat = o.material
       }
-      if (o.isBone && !tonyBones[o.name]) {
-        tonyBones[o.name] = o
-        const wq = new T.Quaternion()
-        o.getWorldQuaternion(wq).premultiply(rootWorldInv)
-        if (o.name === 'LeftArm' || o.name === 'LeftForeArm' || o.name === 'LeftHand') wq.premultiply(qArmFixL)
-        else if (o.name === 'RightArm' || o.name === 'RightForeArm' || o.name === 'RightHand') wq.premultiply(qArmFixR)
-        tonyRest[o.name] = { localQ: o.quaternion.clone(), worldQ: wq }
+      if (o.isBone) {
+        // After rotating tonyInner PI around Y, swap Left/Right bone keys so Left = -X and Right = +X in hero space!
+        const key = o.name.startsWith('Left')
+          ? 'Right' + o.name.slice(4)
+          : o.name.startsWith('Right')
+            ? 'Left' + o.name.slice(5)
+            : o.name
+        if (!tonyBones[key]) {
+          tonyBones[key] = o
+          const wq = new T.Quaternion()
+          o.getWorldQuaternion(wq).premultiply(rootWorldInv)
+          if (key === 'LeftArm' || key === 'LeftForeArm' || key === 'LeftHand') wq.premultiply(qArmFixL)
+          else if (key === 'RightArm' || key === 'RightForeArm' || key === 'RightHand') wq.premultiply(qArmFixR)
+          tonyRest[key] = { localQ: o.quaternion.clone(), worldQ: wq }
+        }
       }
     })
     if (tonyBones.Hips) {
@@ -156,7 +183,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     if (state === 'armored') {
       state = 'removing'
       animT = 0
-      animDur = 1.25
+      animDur = 1.50
       if (tonyRoot) tonyRoot.visible = true
       setIronManSuitVisible(false)
       hooks.sound?.click?.()
@@ -164,7 +191,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     } else {
       state = 'equipping'
       animT = 0
-      animDur = 1.35
+      animDur = 1.65
       if (tonyRoot) tonyRoot.visible = true
       setIronManSuitVisible(false)
       hooks.sound?.click?.()
@@ -215,12 +242,17 @@ export function createTonyArmorSystem(hero, hooks = {}) {
 
     for (const limb of limbs) {
       const side = limb.s > 0 ? 'Right' : 'Left'
-      driveBone(side + 'Arm', rigDelta(limb.arm, qTmp))
-      driveBone(side + 'ForeArm', rigDelta(limb.elbow, qTmp))
-      driveBone(side + 'Hand', rigDelta(limb.wrist, qTmp))
-      driveBone(side + 'UpLeg', rigDelta(limb.thigh, qTmp))
-      driveBone(side + 'Leg', rigDelta(limb.knee, qTmp))
-      driveBone(side + 'Foot', rigDelta(limb.boot, qTmp))
+      const armD = qTmp2.copy(qPivotHip).slerp(rigDelta(limb.arm, qTmp), 0.35)
+      driveBone(side + 'Arm', armD)
+      if (tonyBones[side + 'ForeArm'] && tonyRest[side + 'ForeArm']) {
+        tonyBones[side + 'ForeArm'].quaternion.copy(tonyRest[side + 'ForeArm'].localQ)
+      }
+      if (tonyBones[side + 'Hand'] && tonyRest[side + 'Hand']) {
+        tonyBones[side + 'Hand'].quaternion.copy(tonyRest[side + 'Hand'].localQ)
+      }
+      driveBone(side + 'UpLeg', qTmp2.copy(qPivotHip).slerp(rigDelta(limb.thigh, qTmp), 0.5))
+      driveBone(side + 'Leg', qTmp2.copy(qPivotHip).slerp(rigDelta(limb.knee, qTmp), 0.5))
+      driveBone(side + 'Foot', qTmp2.copy(qPivotHip).slerp(rigDelta(limb.boot, qTmp), 0.4))
     }
     tonyRoot.updateMatrixWorld(true)
   }
@@ -250,21 +282,49 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     if (tonyRoot) tonyRoot.visible = true
     setIronManSuitVisible(false)
 
-    // Wrist holographic control device surges brightly during activation
-    const wristPulse = Math.sin(Math.min(1, rawP * 2.5) * Math.PI)
+    // Phase 1 (0..0.26): Tony raises left wrist watch & taps it with right hand while wrist holo surges
+    const tapAmt = rawP < 0.26 ? Math.sin((rawP / 0.26) * Math.PI) : 0
     if (wristRing) {
-      wristRing.material.opacity = 0.85 * wristPulse
-      wristRing.scale.setScalar(1 + 0.75 * wristPulse)
+      wristRing.material.opacity = 0.88 * tapAmt
+      wristRing.scale.setScalar(1 + 0.75 * tapAmt)
       wristRing.rotation.z = time * 6
     }
-    if (wristHoloMat) wristHoloMat.emissiveIntensity = 1.8 + 4.0 * wristPulse
+    if (wristHoloMat) wristHoloMat.emissiveIntensity = 1.8 + 4.2 * tapAmt
 
-    // Drive REAL GLB armor components (boots/legs -> waist/chest/back -> shoulders/arms -> helmet)
+    // Phase 2 (0.26..1.00): Drive REAL GLB armor components (boots/legs -> waist/chest/back -> shoulders/arms -> helmet)
     if (activeRig) {
-      activeRig.apply(rawP, { reverse: state === 'removing' })
+      if (rawP >= 0.26) {
+        const armP = Math.min(1, (rawP - 0.26) / 0.74)
+        activeRig.apply(armP, { reverse: state === 'removing' })
+      } else if (state === 'removing') {
+        activeRig.apply(0, { reverse: true, stayEquipped: true })
+      } else {
+        activeRig.group.visible = false
+      }
     }
 
     syncTonySkeleton()
+    // Overlay realistic wrist-tap arm gesture during Phase 1
+    if (tapAmt > 0.001 && tonyBones && tonyRest) {
+      const e = new T.Euler()
+      if (tonyBones.LeftArm) {
+        qTmp.setFromEuler(e.set(0.85 * tapAmt, 0.45 * tapAmt, -0.45 * tapAmt, 'YXZ'))
+        tonyBones.LeftArm.quaternion.multiply(qTmp)
+      }
+      if (tonyBones.LeftForeArm) {
+        qTmp.setFromEuler(e.set(0.95 * tapAmt, 0.35 * tapAmt, 0.35 * tapAmt, 'YXZ'))
+        tonyBones.LeftForeArm.quaternion.multiply(qTmp)
+      }
+      if (tonyBones.RightArm) {
+        qTmp.setFromEuler(e.set(0.92 * tapAmt, -0.55 * tapAmt, 0.48 * tapAmt, 'YXZ'))
+        tonyBones.RightArm.quaternion.multiply(qTmp)
+      }
+      if (tonyBones.RightForeArm) {
+        qTmp.setFromEuler(e.set(1.05 * tapAmt, -0.35 * tapAmt, -0.38 * tapAmt, 'YXZ'))
+        tonyBones.RightForeArm.quaternion.multiply(qTmp)
+      }
+      tonyRoot.updateMatrixWorld(true)
+    }
 
     if (rawP >= 1) {
       if (activeRig) activeRig.group.visible = false
@@ -278,7 +338,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
         state = 'unarmored'
         if (tonyRoot) tonyRoot.visible = true
         setIronManSuitVisible(false)
-        hooks.notify?.('ARMOR REMOVED  /  PRESS [K] TO EQUIP', 2.2)
+        hooks.notify?.('ARMOR REMOVED  /  PRESS [BACKSPACE] TO EQUIP', 2.2)
       }
     }
   }

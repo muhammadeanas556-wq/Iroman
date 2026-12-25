@@ -375,7 +375,7 @@ export function hangar(world,hero,suits){
   tonyHolder.position.set(0,.15,0)
   tonyHolder.rotation.y=0 // faces -Z toward the semicircular suit pods (camera behind Tony!)
   labRoom.add(tonyHolder)
-  let tonyAvatar=null
+  let tonyAvatar=null,tonyBones=null,tonyRest=null,tonyWristMat=null,tonyWristRing=null
   function ensureTonyCenter(){
     if(tonyAvatar)return
     const tpl=getTonyTemplate()
@@ -385,22 +385,65 @@ export function hangar(world,hero,suits){
     // Gentle natural A-pose arm drop (0.62 rad — arms hang cleanly clear of jacket, zero crossing!)
     const qL=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),0.62)
     const qR=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-0.62)
+    tonyBones={};tonyRest={}
     tonyAvatar.traverse(o=>{
-      if(o.isBone&&o.name==='LeftArm')o.quaternion.multiply(qL)
-      if(o.isBone&&o.name==='RightArm')o.quaternion.multiply(qR)
+      if(o.isMesh&&/WristHoloScreen/i.test(o.name))tonyWristMat=o.material
+      if(o.isBone){
+        if(o.name==='LeftArm')o.quaternion.multiply(qL)
+        if(o.name==='RightArm')o.quaternion.multiply(qR)
+        tonyBones[o.name]=o
+        tonyRest[o.name]=o.quaternion.clone()
+      }
     })
+    const wp=tonyBones.LeftForeArm||tonyBones.LeftHand
+    if(wp){
+      tonyWristRing=new T.Mesh(
+        new T.TorusGeometry(.068,.007,8,24).rotateX(PI/2),
+        new T.MeshBasicMaterial({color:0x5aefff,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
+      )
+      tonyWristRing.position.set(-.18,.04,0)
+      wp.add(tonyWristRing)
+    }
     tonyHolder.add(tonyAvatar)
     tonyAvatar.updateMatrixWorld(true)
   }
 
-  // Reusable Real-GLB Suit-Up Animation around central Tony Stark (ZERO placeholder cubes!)
+  // Reusable Real-GLB Suit-Up & Removal Animation around central Tony Stark (ZERO placeholder cubes!)
   const equipFx=new T.Group()
   equipFx.name='HangarEquipFX'
   equipFx.position.set(0,.15,0)
   labRoom.add(equipFx)
   const assemblyCache=new Map()
   let activeAssembly=null,activeOriginOffset=new T.Vector3()
-  let equipAnim=0,equipActive=false,equipOnDone=null
+  let equipAnim=0,equipDur=1.65,equipOnDone=null
+  let hangarArmorState='unarmored' // 'unarmored' | 'equipping' | 'equipped' | 'removing'
+  let equippedPodIdx=-1
+  const qTapA=new T.Quaternion(),qTapB=new T.Quaternion(),eTap=new T.Euler()
+
+  function applyTonyWristTap(tapAmount){
+    if(!tonyBones||!tonyRest)return
+    for(const k of ['LeftArm','LeftForeArm','RightArm','RightForeArm']){
+      if(tonyBones[k]&&tonyRest[k])tonyBones[k].quaternion.copy(tonyRest[k])
+    }
+    if(tapAmount<=0.001)return
+    // Left arm raises wrist watch in front of chest; right arm reaches across to tap/click the watch
+    if(tonyBones.LeftArm&&tonyRest.LeftArm){
+      qTapA.setFromEuler(eTap.set(0.85*tapAmount,0.45*tapAmount,-0.45*tapAmount,'YXZ'))
+      tonyBones.LeftArm.quaternion.copy(tonyRest.LeftArm).multiply(qTapA)
+    }
+    if(tonyBones.LeftForeArm&&tonyRest.LeftForeArm){
+      qTapA.setFromEuler(eTap.set(0.95*tapAmount,0.35*tapAmount,0.35*tapAmount,'YXZ'))
+      tonyBones.LeftForeArm.quaternion.copy(tonyRest.LeftForeArm).multiply(qTapA)
+    }
+    if(tonyBones.RightArm&&tonyRest.RightArm){
+      qTapB.setFromEuler(eTap.set(0.92*tapAmount,-0.55*tapAmount,0.48*tapAmount,'YXZ'))
+      tonyBones.RightArm.quaternion.copy(tonyRest.RightArm).multiply(qTapB)
+    }
+    if(tonyBones.RightForeArm&&tonyRest.RightForeArm){
+      qTapB.setFromEuler(eTap.set(1.05*tapAmount,-0.35*tapAmount,-0.38*tapAmount,'YXZ'))
+      tonyBones.RightForeArm.quaternion.copy(tonyRest.RightForeArm).multiply(qTapB)
+    }
+  }
 
   function getOrBuildAssembly(podIdx){
     const slot=suits[podIdx]?.slot
@@ -408,25 +451,60 @@ export function hangar(world,hero,suits){
     const src=slot>=27?hero.mark85?.statue?.(slot):stands[podIdx]?.pilot
     if(!src)return null
     const rig=buildSuitAssemblyRig(src,{glowColor:suits[podIdx]?.color??0x7ef4ff})
-    if(slot===28)rig.group.scale.setScalar(.92)
+    if(slot===28)rig.group.scale.setScalar(.86)
     equipFx.add(rig.group)
     assemblyCache.set(slot,rig)
     return rig
   }
 
+  function restoreEquippedPod(){
+    if(equippedPodIdx>=0&&stands[equippedPodIdx]){
+      stands[equippedPodIdx].pilot.visible=true
+    }
+    if(activeAssembly)activeAssembly.group.visible=false
+    if(tonyAvatar)tonyAvatar.visible=true
+    equippedPodIdx=-1
+    hangarArmorState='unarmored'
+  }
+
   function triggerHangarEquip(podIdx,onDone=null){
     if(!cases.visible||!stands[podIdx]){onDone?.();return}
+    // If this exact suit is already equipped on Tony and EQUIP SUIT was clicked, finish cleanly
+    if(hangarArmorState==='equipped'&&equippedPodIdx===podIdx&&onDone){
+      onDone();return
+    }
+    if(equippedPodIdx>=0&&stands[equippedPodIdx]){
+      stands[equippedPodIdx].pilot.visible=true
+    }
     if(activeAssembly)activeAssembly.group.visible=false
     const rig=getOrBuildAssembly(podIdx)
     if(!rig||!rig.parts.length){onDone?.();return}
     activeAssembly=rig
+    equippedPodIdx=podIdx
     const podPos=stands[podIdx].stand.position
-    activeOriginOffset.set(podPos.x,0,podPos.z)
+    activeOriginOffset.set(podPos.x,podPos.y-(labRoom.position.y+.15),podPos.z)
     centerLight.color.setHex(suits[podIdx]?.color??0x6ef2ff)
     equipAnim=0
-    equipActive=true
+    equipDur=1.65
+    hangarArmorState='equipping'
     equipOnDone=onDone
-    activeAssembly.apply(0.01,{originOffset:activeOriginOffset})
+    if(tonyAvatar)tonyAvatar.visible=true
+    activeAssembly.group.visible=false
+  }
+
+  function toggleHangarArmor(){
+    if(!cases.visible)return false
+    if(hangarArmorState==='equipping'||hangarArmorState==='removing')return false
+    if(hangarArmorState==='equipped'&&activeAssembly&&equippedPodIdx>=0){
+      hangarArmorState='removing'
+      equipAnim=0
+      equipDur=1.50
+      equipOnDone=null
+      if(tonyAvatar)tonyAvatar.visible=true
+      return true
+    }
+    triggerHangarEquip(chosen,null)
+    return true
   }
   // Cradles use the same metal, cutouts, contact shadows and light wash.
   // Batch by finish and update transforms only during rack travel or resize.
@@ -490,7 +568,7 @@ export function hangar(world,hero,suits){
       if(idx!==undefined){
         const built=hero.mark85?.statue?.(idx)
         if(built){
-          if(idx===28)built.scale.setScalar(.92)
+          if(idx===28)built.scale.setScalar(.86)
           s.pilot.add(built)
           delete s.pilot.userData.lazySuit
         }
@@ -515,11 +593,12 @@ export function hangar(world,hero,suits){
 
     const narrowPad=!portrait&&ratio<1.65?(1.65-ratio)*2.4:0
     const widePad=!portrait&&ratio>1.85?(ratio-1.85)*.85:0
-    const yEye=portrait?2.25:1.72,zEye=portrait?7.6:(6.10+narrowPad+widePad)
-    const depression=portrait?.10:.075,shift=portrait?.08:.025
+    const portraitPad=portrait?Math.max(0,(0.58-ratio)*10.5):0
+    const yEye=portrait?2.85:1.72,zEye=portrait?(8.35+portraitPad):(6.10+narrowPad+widePad)
+    const depression=portrait?.06:.075,shift=portrait?.02:.025
     const isHb=suits[chosen]?.slot===28
     const z=lerp((mobile?8.72:4.65)+(isHb?.95:0),(mobile?2.42:1.55)+(isHb?.65:0),zoom)
-    camera.fov=lerp(34,portrait?56:(ratio>1.85?50:48),overview)
+    camera.fov=lerp(34,portrait?52:(ratio>1.85?50:48),overview)
     camera.position.set(0,lerp(1.13+(isHb?.12:0)+.534*zoom,yEye,overview),lerp(z,zEye,overview))
     camera.rotation.set(-lerp(.002,depression,overview),0,0,'YXZ')
     const cx=mobile?0:-.12*(1-overview)
@@ -536,46 +615,120 @@ export function hangar(world,hero,suits){
     if(hero?.root)hero.root.visible=overview<.25
     if(!cases.visible)return
 
-    // Animate Tony Stark subtle idle breathing/look & active Hangar suit-up sequence
+    // Animate Tony Stark subtle idle breathing/look & Hangar wrist-tap + stay-equipped suit-up/removal sequence
     labRoom.position.y=deckY
+    const idleY=.008*Math.sin(t*2.1)
+    const idleRot=.08*Math.sin(t*.65)
     if(tonyAvatar){
-      tonyAvatar.position.y=.008*Math.sin(t*2.1)
-      tonyAvatar.rotation.y=.08*Math.sin(t*.65)
+      tonyAvatar.position.y=idleY
+      tonyAvatar.rotation.y=idleRot
     }
-    if(equipActive&&activeAssembly){
+    if(hangarArmorState==='equipped'&&activeAssembly){
+      // Equipped suit STAYS ON Tony Stark and follows his subtle breathing/idle movement!
+      activeAssembly.group.visible=true
+      activeAssembly.group.position.y=idleY
+      activeAssembly.group.rotation.y=idleRot+PI
+      if(tonyAvatar)tonyAvatar.visible=false
+      applyTonyWristTap(0)
+      if(tonyWristRing)tonyWristRing.material.opacity=0
+    }else if((hangarArmorState==='equipping'||hangarArmorState==='removing')&&activeAssembly){
       equipAnim+=dt
-      const p=Math.min(1,equipAnim/1.45)
-      activeAssembly.apply(p,{originOffset:activeOriginOffset})
-      centerLight.intensity=3.4+4.5*Math.sin(p*PI)
-      if(p>=1){
-        equipActive=false
-        activeAssembly.group.visible=false
-        centerLight.intensity=3.4
-        const cb=equipOnDone;equipOnDone=null;cb?.()
+      const rawP=Math.min(1,equipAnim/equipDur)
+      const isRemoving=hangarArmorState==='removing'
+      // Phase 1 (0..0.26): Tony raises wrist watch & taps it with right hand + holo flash
+      const tapPhase=rawP<0.26?Math.sin((rawP/0.26)*PI):0
+      applyTonyWristTap(tapPhase)
+      if(tonyWristRing){
+        tonyWristRing.material.opacity=0.88*tapPhase
+        tonyWristRing.scale.setScalar(1+0.7*tapPhase)
+        tonyWristRing.rotation.z=t*7
       }
+      if(tonyWristMat)tonyWristMat.emissiveIntensity=1.6+4.2*tapPhase
+
+      // Phase 2 (0.26..1.00): Mechanical armor components fly from/to the selected display pod
+      if(rawP>=0.26){
+        const armP=Math.min(1,(rawP-0.26)/0.74)
+        if(!isRemoving&&equippedPodIdx>=0&&stands[equippedPodIdx]){
+          stands[equippedPodIdx].pilot.visible=false
+        }
+        activeAssembly.group.position.y=idleY
+        activeAssembly.group.rotation.y=idleRot+PI
+        activeAssembly.apply(armP,{originOffset:activeOriginOffset,reverse:isRemoving,stayEquipped:true})
+        centerLight.intensity=3.4+4.5*Math.sin(armP*PI)
+        // Once chest+helmet have enclosed Tony during equip, hide inner jacket so nothing clips
+        if(!isRemoving&&tonyAvatar)tonyAvatar.visible=armP<0.78
+      }else if(isRemoving){
+        // Keep armor on Tony during the brief wrist-tap before pieces detach
+        activeAssembly.group.visible=true
+        activeAssembly.group.position.y=idleY
+        activeAssembly.group.rotation.y=idleRot+PI
+      }
+
+      if(rawP>=1){
+        applyTonyWristTap(0)
+        if(tonyWristRing)tonyWristRing.material.opacity=0
+        centerLight.intensity=3.4
+        if(isRemoving){
+          restoreEquippedPod()
+        }else{
+          hangarArmorState='equipped'
+          activeAssembly.apply(1,{originOffset:activeOriginOffset,reverse:false,stayEquipped:true})
+          if(tonyAvatar)tonyAvatar.visible=false
+          const cb=equipOnDone;equipOnDone=null;cb?.()
+        }
+      }
+    }else{
+      applyTonyWristTap(0)
+      if(tonyWristRing)tonyWristRing.material.opacity=0.2+0.12*Math.sin(t*3.5)
     }
 
     if(!layout)return
 
-    // Circular Hall of Armor Semicircle surrounding central Tony Stark!
-    const radius=portrait?5.15:4.75
-    const arcSpan=portrait?PI*.78:PI*.80
-    const podScale=portrait?.88:.94
+    // Responsive Hall of Armor Layout:
+    // - Desktop / Laptop / Mobile Landscape: Classic single-row circular semicircle around Tony Stark
+    // - Mobile Portrait (narrow vertical screen): 2-tier curved Stark Armory Gallery (4 upper + 3 lower)
+    //   so ALL 7 suits + nameplates + central Tony Stark fit 100% inside the viewport with zero clipping!
+    const radius=4.75
+    const arcSpan=PI*.80
     post.count=0
     for(let i=0;i<n;i++){
       const column=stands[i]
-      const frac=n>1?(i/(n-1)-.5):0
-      const ang=frac*arcSpan // -arcSpan/2 (left) .. +arcSpan/2 (right) in front of Tony (-Z)
-      const x=Math.sin(ang)*radius
-      const zPos=-Math.cos(ang)*radius
-      const turn=-ang // Face radially inward toward Tony Stark at (0,0,0)!
+      let x,yPos,zPos,turn,podScale
+      if(portrait&&n>4){
+        const topCount=Math.ceil(n/2) // 4 upper slim suits (Titan, Mark 85, Mark 46, Stormbreaker)
+        const botCount=n-topCount     // 3 lower heavy suits (Mark 1, War Machine, Hulkbuster)
+        if(i<topCount){
+          const col=i-(topCount-1)/2
+          x=col*1.32
+          zPos=-4.55+Math.abs(col)*.22
+          yPos=deckY+4.05
+          turn=-col*.14
+          podScale=.78
+        }else{
+          const col=(i-topCount)-(botCount-1)/2
+          x=col*1.82
+          zPos=-4.15+Math.abs(col)*.28
+          yPos=deckY+1.55
+          turn=-col*.18
+          podScale=.80
+        }
+      }else{
+        const frac=n>1?(i/(n-1)-.5):0
+        const ang=frac*arcSpan // -arcSpan/2 (left) .. +arcSpan/2 (right) in front of Tony (-Z)
+        x=Math.sin(ang)*radius
+        zPos=-Math.cos(ang)*radius
+        yPos=deckY+.08
+        turn=-ang // Face radially inward toward Tony Stark at (0,0,0)!
+        podScale=.94
+      }
 
-      column.stand.position.set(x,deckY+.08,zPos)
+      column.stand.position.set(x,yPos,zPos)
       column.stand.scale.setScalar(podScale)
       column.rack.rotation.y=turn
       column.pilot.rotation.y=turn+PI // Suit faces inward toward Tony Stark (chests & Arc Reactors visible!)
       column.badge.paint(i===chosen,w<760)
-      column.badge.scale.set(1.06,1.06,1)
+      const bScale=portrait?.96:1.06
+      column.badge.scale.set(bScale,bScale,1)
       column.badge.rotation.set(-.26,turn,0,'YXZ')
       column.badge.position.set(Math.sin(turn)*.98,.09,Math.cos(turn)*.98)
 
@@ -626,9 +779,11 @@ export function hangar(world,hero,suits){
     }
     return winner
   }
-  return {scene:hall,update,select,pick,screen,triggerHangarEquip,
+  return {scene:hall,update,select,pick,screen,triggerHangarEquip,toggleHangarArmor,
     get visibleCount(){return cases.visible?n:1},
     get hasTonyCenter(){return !!tonyAvatar},
-    get equipActive(){return equipActive},
+    get equipActive(){return hangarArmorState==='equipping'||hangarArmorState==='removing'},
+    get hangarArmorState(){return hangarArmorState},
+    get equippedPodIdx(){return equippedPodIdx},
     overview(value){expanded=!!value},get isOverview(){return expanded}}
 }

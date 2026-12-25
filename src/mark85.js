@@ -26,7 +26,7 @@ const SUIT_CFG = {
   [HULKBUSTER_SUIT]: {
     tpl: 'hulkbuster',
     name: 'Hulkbuster',
-    armAngle: 0,
+    armAngle: 0.24,
     handYaw: 0,
     relaxStatue: 0,
     stormbreaker: false
@@ -67,7 +67,7 @@ const SUIT_CFG = {
   [MARK1_SUIT]: {
     tpl: 'mark1',
     name: 'Mark 1',
-    armAngle: 0,
+    armAngle: 0.30,
     handYaw: 0,
     relaxStatue: 0,
     stormbreaker: false
@@ -75,9 +75,9 @@ const SUIT_CFG = {
   [WARMACHINE_SUIT]: {
     tpl: 'warmachine',
     name: 'War Machine',
-    armAngle: 0,
+    armAngle: 0.42,
     handYaw: 0,
-    relaxStatue: 0,
+    relaxStatue: 0.16,
     stormbreaker: false
   }
 }
@@ -302,6 +302,149 @@ function getLoader() {
   return sharedLoader
 }
 
+// Per-suit measured anatomical specifications for rigid-part 18-bone articulation
+// (Mark 1, War Machine, Hulkbuster). Preserves 100% original geometry/materials with ZERO skinning spikes!
+const RIGID_SUIT_SPECS = {
+  mark1: {
+    hipsY: 0.96, spineY: 1.12, spine1Y: 1.28, spine2Y: 1.44, neckY: 1.60, headY: 1.68,
+    shoulderX: 0.29, shoulderY: 1.50, elbowX: 0.44, elbowY: 1.26, handX: 0.54, handY: 1.02,
+    hipX: 0.17, kneeY: 0.50, ankleY: 0.16,
+    armCutX: 0.28, headCutY: 1.62, headCutX: 0.18,
+    soleOff: [0, -0.14, -0.04], palmOff: [0, -0.06, -0.06],
+    legDamp: 0.85, armDamp: 0.92
+  },
+  warmachine: {
+    hipsY: 0.98, spineY: 1.14, spine1Y: 1.30, spine2Y: 1.46, neckY: 1.60, headY: 1.68,
+    shoulderX: 0.23, shoulderY: 1.50, elbowX: 0.40, elbowY: 1.26, handX: 0.54, handY: 1.00,
+    hipX: 0.12, kneeY: 0.50, ankleY: 0.15,
+    armCutX: 0.22, headCutY: 1.62, headCutX: 0.16,
+    soleOff: [0, -0.14, -0.04], palmOff: [0, -0.05, -0.05],
+    legDamp: 0.92, armDamp: 0.96
+  },
+  hulkbuster: {
+    hipsY: 1.10, spineY: 1.30, spine1Y: 1.50, spine2Y: 1.70, neckY: 1.88, headY: 1.98,
+    shoulderX: 0.50, shoulderY: 1.72, elbowX: 0.68, elbowY: 1.40, handX: 0.78, handY: 1.04,
+    hipX: 0.42, kneeY: 0.58, ankleY: 0.20,
+    armCutX: 0.46, headCutY: 1.88, headCutX: 0.26,
+    soleOff: [0, -0.18, -0.06], palmOff: [0, -0.08, -0.08],
+    legDamp: 0.72, armDamp: 0.82
+  }
+}
+
+function articulateRigidSuit(srcScene, key) {
+  const sp = RIGID_SUIT_SPECS[key]
+  if (!sp) return srcScene
+  srcScene.updateMatrixWorld(true)
+
+  const rigRoot = new T.Group()
+  rigRoot.name = key + 'ArticulatedRoot'
+
+  const mkBone = (name, wx, wy, wz, parent, parentWorld) => {
+    const b = new T.Bone()
+    b.name = name
+    b.position.set(wx - parentWorld[0], wy - parentWorld[1], wz - parentWorld[2])
+    parent.add(b)
+    return { bone: b, world: [wx, wy, wz] }
+  }
+
+  const Hips = mkBone('Hips', 0, sp.hipsY, 0, rigRoot, [0, 0, 0])
+  const Spine = mkBone('Spine', 0, sp.spineY, 0, Hips.bone, Hips.world)
+  const Spine1 = mkBone('Spine1', 0, sp.spine1Y, 0, Spine.bone, Spine.world)
+  const Spine2 = mkBone('Spine2', 0, sp.spine2Y, 0, Spine1.bone, Spine1.world)
+  const Neck = mkBone('Neck', 0, sp.neckY, 0, Spine2.bone, Spine2.world)
+  const Head = mkBone('Head', 0, sp.headY, 0, Neck.bone, Neck.world)
+
+  const LeftArm = mkBone('LeftArm', -sp.shoulderX, sp.shoulderY, 0, Spine2.bone, Spine2.world)
+  const LeftForeArm = mkBone('LeftForeArm', -sp.elbowX, sp.elbowY, 0, LeftArm.bone, LeftArm.world)
+  const LeftHand = mkBone('LeftHand', -sp.handX, sp.handY, 0, LeftForeArm.bone, LeftForeArm.world)
+
+  const RightArm = mkBone('RightArm', sp.shoulderX, sp.shoulderY, 0, Spine2.bone, Spine2.world)
+  const RightForeArm = mkBone('RightForeArm', sp.elbowX, sp.elbowY, 0, RightArm.bone, RightArm.world)
+  const RightHand = mkBone('RightHand', sp.handX, sp.handY, 0, RightForeArm.bone, RightForeArm.world)
+
+  const LeftUpLeg = mkBone('LeftUpLeg', -sp.hipX, sp.hipsY - 0.04, 0, Hips.bone, Hips.world)
+  const LeftLeg = mkBone('LeftLeg', -sp.hipX, sp.kneeY, 0, LeftUpLeg.bone, LeftUpLeg.world)
+  const LeftFoot = mkBone('LeftFoot', -sp.hipX, sp.ankleY, 0, LeftLeg.bone, LeftLeg.world)
+
+  const RightUpLeg = mkBone('RightUpLeg', sp.hipX, sp.hipsY - 0.04, 0, Hips.bone, Hips.world)
+  const RightLeg = mkBone('RightLeg', sp.hipX, sp.kneeY, 0, RightUpLeg.bone, RightUpLeg.world)
+  const RightFoot = mkBone('RightFoot', sp.hipX, sp.ankleY, 0, RightLeg.bone, RightLeg.world)
+
+  const boneMap = {
+    Hips, Spine, Spine1, Spine2, Neck, Head,
+    LeftArm, LeftForeArm, LeftHand,
+    RightArm, RightForeArm, RightHand,
+    LeftUpLeg, LeftLeg, LeftFoot,
+    RightUpLeg, RightLeg, RightFoot
+  }
+
+  const classifyTri = (x, y) => {
+    const ax = Math.abs(x)
+    const side = x >= 0 ? 'Right' : 'Left'
+    if (y >= sp.headCutY && ax < sp.headCutX) return 'Head'
+    if (y >= sp.neckY && ax < sp.headCutX) return 'Neck'
+    if (y >= sp.hipsY - 0.16 && ax >= sp.armCutX) {
+      if (y > sp.elbowY + 0.03) return side + 'Arm'
+      if (y > sp.handY + 0.04) return side + 'ForeArm'
+      return side + 'Hand'
+    }
+    if (y >= sp.spine2Y - 0.06) return 'Spine2'
+    if (y >= sp.spine1Y - 0.06) return 'Spine1'
+    if (y >= sp.spineY - 0.06) return 'Spine'
+    if (y >= sp.hipsY - 0.10) return 'Hips'
+    if (y >= sp.kneeY) return side + 'UpLeg'
+    if (y >= sp.ankleY) return side + 'Leg'
+    return side + 'Foot'
+  }
+
+  const vA = new T.Vector3(), vB = new T.Vector3(), vC = new T.Vector3()
+  const meshes = []
+  srcScene.traverse(o => { if (o.isMesh && o.geometry?.attributes?.position) meshes.push(o) })
+
+  for (const src of meshes) {
+    const g = src.geometry
+    const pos = g.attributes.position
+    const idx = g.index
+    const triTotal = Math.floor((idx ? idx.count : pos.count) / 3)
+    if (triTotal <= 0) continue
+
+    const mWorld = src.matrixWorld
+    const buckets = {}
+    for (let t = 0; t < triTotal; t++) {
+      const i0 = idx ? idx.getX(t * 3) : t * 3
+      const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1
+      const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2
+      vA.fromBufferAttribute(pos, i0).applyMatrix4(mWorld)
+      vB.fromBufferAttribute(pos, i1).applyMatrix4(mWorld)
+      vC.fromBufferAttribute(pos, i2).applyMatrix4(mWorld)
+      const mx = (vA.x + vB.x + vC.x) / 3
+      const my = (vA.y + vB.y + vC.y) / 3
+      const bKey = classifyTri(mx, my)
+      ;(buckets[bKey] ||= []).push(i0, i1, i2)
+    }
+
+    for (const [bKey, list] of Object.entries(buckets)) {
+      const entry = boneMap[bKey]
+      if (!entry || !list.length) continue
+      const subGeo = new T.BufferGeometry()
+      for (const [attrName, attr] of Object.entries(g.attributes)) {
+        subGeo.setAttribute(attrName, attr)
+      }
+      subGeo.setIndex(list)
+      const subMesh = new T.Mesh(subGeo, src.material)
+      subMesh.castShadow = src.castShadow
+      subMesh.receiveShadow = src.receiveShadow
+      subMesh.frustumCulled = false
+      // Position sub-mesh in bone-local coordinates so rest pose is 100% identical to original GLB!
+      subMesh.position.set(-entry.world[0], -entry.world[1], -entry.world[2])
+      entry.bone.add(subMesh)
+    }
+  }
+
+  rigRoot.updateMatrixWorld(true)
+  return rigRoot
+}
+
 export function loadSuitAsset(key) {
   if (templates[key]) return Promise.resolve(templates[key])
   if (inflightLoads.has(key)) return inflightLoads.get(key)
@@ -315,29 +458,9 @@ export function loadSuitAsset(key) {
       if (key === 'stormbreaker') {
         gltf.scene.traverse(o => { if (o.isMesh) o.castShadow = false })
       }
-      if (key === 'hulkbuster') {
-        // Original hulkbuster.glb faces +Z natively (opposite to -Z hero forward axis).
-        // Wrap in a normalized -Z-forward root and swap Left/Right bone names to match hero rig!
-        const wrapper = new T.Group()
-        wrapper.name = 'HulkbusterNormRoot'
-        gltf.scene.rotation.y = Math.PI
-        gltf.scene.traverse(o => {
-          if (!o.name) return
-          if (o.name.startsWith('Left')) o.name = '__R__' + o.name.slice(4)
-          else if (o.name.startsWith('Right')) o.name = '__L__' + o.name.slice(5)
-        })
-        gltf.scene.traverse(o => {
-          if (!o.name) return
-          if (o.name.startsWith('__R__')) o.name = 'Right' + o.name.slice(5)
-          else if (o.name.startsWith('__L__')) o.name = 'Left' + o.name.slice(5)
-        })
-        wrapper.add(gltf.scene)
-        wrapper.updateMatrixWorld(true)
-        templates[key] = wrapper
-        return wrapper
-      }
-      templates[key] = gltf.scene
-      return gltf.scene
+      const finalScene = RIGID_SUIT_SPECS[key] ? articulateRigidSuit(gltf.scene, key) : gltf.scene
+      templates[key] = finalScene
+      return finalScene
     } catch (e) {
       console.warn(`Custom asset "${key}" failed to load`, e)
       return null
@@ -389,15 +512,15 @@ function buildBackStormbreaker(spineBone, suitRoot, sceneRef) {
   const mount = new T.Group()
   mount.name = 'BackStormbreaker'
 
-  // Anchor at Mark 85's back/waist centerline (+Z is the pilot's back).
-  const anchorW = suitRoot.localToWorld(new T.Vector3(0.015, 1.155, 0.156))
+  // Anchor at Mark 85's lower back-waist centerline (+Z is the pilot's back) so Stormbreaker sits cleanly at the waist
+  // and never protrudes in front of the armor when viewed from the front!
+  const anchorW = suitRoot.localToWorld(new T.Vector3(0.02, 0.99, 0.145))
   mount.position.copy(spineBone.worldToLocal(anchorW))
 
-  // Diagonal over-back orientation: Uru axe head upper-right behind right shoulder,
-  // Groot handle angled down-left across the back/waist, sloped +4.8 deg to match back armor taper.
-  const qRoll = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.44)
-  const qPitch = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.085)
-  const qYaw = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 0.06)
+  // Angled across the lower back-waist belt: Uru axe head tucked behind right hip/waist, handle angled across lower back.
+  const qRoll = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -1.18)
+  const qPitch = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.08)
+  const qYaw = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 0.04)
   const qDesiredRoot = new T.Quaternion().copy(qPitch).multiply(qRoll).multiply(qYaw)
 
   const rootWorldInv = suitRoot.getWorldQuaternion(new T.Quaternion()).invert()
@@ -405,7 +528,7 @@ function buildBackStormbreaker(spineBone, suitRoot, sceneRef) {
   mount.quaternion.copy(spineWorldQ).invert().multiply(qDesiredRoot)
 
   const ws = spineBone.getWorldScale(new T.Vector3())
-  const targetScale = 0.76
+  const targetScale = 0.68
   mount.scale.set(
     targetScale / (Math.abs(ws.x) || 1),
     targetScale / (Math.abs(ws.y) || 1),
@@ -758,7 +881,8 @@ export function attachMark85(rig) {
   }
 
   function alignCustomThrusters(entry) {
-    if (activeSuit !== HULKBUSTER_SUIT || !entry?.bones) {
+    const sp = entry?.cfg ? RIGID_SUIT_SPECS[entry.cfg.tpl] : null
+    if (!sp || !entry?.bones) {
       resetThrusterOffsets()
       return
     }
@@ -769,18 +893,17 @@ export function attachMark85(rig) {
       const footB = bones[side + 'Foot']
       const handB = bones[side + 'Hand']
       if (footB && limb.boot && limb.sole) {
-        // Place boot thruster flame directly under Hulkbuster's wide hydraulic sole and slightly forward
-        // in footB's local frame so it stays locked to the boot sole during both hover and horizontal flight!
-        // (hulkbuster.glb's inner scene is rotated PI around Y, so local +Z is forward toward the toes)
-        vTmp.set(0, -0.14, 0.06)
+        // Lock boot thruster flame directly to this suit's actual moving Foot bone sole
+        vTmp.set(sp.soleOff[0], sp.soleOff[1], sp.soleOff[2])
         footB.localToWorld(vTmp)
         limb.boot.updateMatrixWorld(true)
         limb.boot.worldToLocal(vTmp)
         limb.sole.position.copy(vTmp)
       }
       if (handB && limb.wrist && limb.palm) {
-        // Align palm stabilizer / repulsor nozzle directly to Hulkbuster's actual hand bone
-        handB.getWorldPosition(vTmp)
+        // Lock palm thruster & repulsor/flamethrower/machine-gun firing origin directly to this suit's actual moving Hand bone
+        vTmp.set(sp.palmOff[0], sp.palmOff[1], sp.palmOff[2])
+        handB.localToWorld(vTmp)
         limb.wrist.updateMatrixWorld(true)
         limb.wrist.worldToLocal(vTmp)
         limb.palm.position.copy(vTmp)
@@ -1106,6 +1229,7 @@ export function attachMark85(rig) {
     }
 
     markRoot.updateMatrixWorld(true)
+    alignCustomThrusters(entry)
       return
     }
     if (activeSuit === HULKBUSTER_SUIT && (state?.showcase || state?.statue)) {
@@ -1191,20 +1315,24 @@ export function attachMark85(rig) {
         }
       }
 
-      const isHbLive = activeSuit === HULKBUSTER_SUIT
-      if (isHbLive) {
-        // Hulkbuster's heavy rigid armor plates tear if driven with slim Titan's extreme limb angles.
-        // Damp arm/leg deltas relative to Hips so walking, hovering, and supersonic flight stay smooth with zero hip-skirt flaring!
-        const armD = qTmp2.copy(qPivotHip).slerp(baseArm, 0.35)
-        const foreD = qTmp.copy(armD).slerp(baseFore, 0.25)
-        const thighD = qPoseA.copy(qPivotHip).slerp(rigDelta(limb.thigh, qPoseB), 0.20)
-        const legD = qPoseB.copy(thighD).slerp(rigDelta(limb.knee, qDelta), 0.18)
+      const sp = RIGID_SUIT_SPECS[entry.cfg.tpl]
+      if (sp) {
+        // Articulated rigid-part suits (Mark 1, War Machine, Hulkbuster):
+        // Full arm raising when firing/aiming + natural calibrated walking/running/flight limb motion!
+        const armK = state?.aim || state?.firing ? 1.0 : sp.armDamp
+        const legK = sp.legDamp
+        const armD = qTmp2.copy(qPivotHip).slerp(baseArm, armK)
+        const foreD = qTmp.copy(armD).slerp(baseFore, armK)
+        const handD = qPoseA.copy(foreD).slerp(baseHand, armK)
+        const thighD = qPoseB.copy(qPivotHip).slerp(rigDelta(limb.thigh, qDelta), legK)
+        const legD = qDelta.copy(thighD).slerp(rigDelta(limb.knee, qTmp), legK)
+        const footD = qTmp.copy(legD).slerp(rigDelta(limb.boot, qTmp2), legK)
         driveBone(bones, rest, side + 'Arm', armD)
         driveBone(bones, rest, side + 'ForeArm', foreD)
-        driveBone(bones, rest, side + 'Hand', foreD)
+        driveBone(bones, rest, side + 'Hand', handD)
         driveBone(bones, rest, side + 'UpLeg', thighD)
         driveBone(bones, rest, side + 'Leg', legD)
-        driveBone(bones, rest, side + 'Foot', legD)
+        driveBone(bones, rest, side + 'Foot', footD)
       } else {
         driveBone(bones, rest, side + 'Arm', baseArm)
         driveBone(bones, rest, side + 'ForeArm', baseFore)

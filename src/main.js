@@ -857,6 +857,9 @@ async function launch(){
    if(mode==='home'&&k==='KeyY'){suitUp();return}
    if(mode==='home'&&(k==='KeyG'||k==='Escape'&&bay.isOverview)){overview(!bay.isOverview);return}
    if(mode==='home'&&bay.isOverview){
+     if(k==='Backspace'&&!e.repeat&&!document.activeElement?.matches('input,textarea,[contenteditable]')){
+       e.preventDefault();bay.toggleHangarArmor();sound.click();return
+     }
      if(/^Digit[1-9]$/.test(k)){if(Number(k.slice(-1))<=PLAYABLE.length)setSuit(Number(k.slice(-1))-1);return}
      if(k==='ArrowLeft'||k==='ArrowRight'){
        e.preventDefault();setSuit(PLAYABLE.indexOf(suit)+(k==='ArrowRight'?1:-1));return
@@ -947,7 +950,8 @@ async function launch(){
      }
      return
    }
-   if(k==='KeyK'&&!e.repeat&&!avengerCtrl.isCustomHero){
+   if((k==='Backspace'||k==='KeyK')&&!e.repeat&&!avengerCtrl.isCustomHero&&!document.activeElement?.matches('input,textarea,[contenteditable]')){
+     if(k==='Backspace')e.preventDefault()
      tonyArmor?.toggleArmor?.()
      return
    }
