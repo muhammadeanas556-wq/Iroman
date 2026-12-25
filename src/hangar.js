@@ -4,6 +4,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js'
 import {getTonyTemplate, loadSuitAsset} from './mark85.js'
+import {buildSuitAssemblyRig} from './suit-assembly.js'
 
 const PI=Math.PI, TAU=2*PI, {clamp,lerp,smoothstep}=T.MathUtils
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
@@ -391,40 +392,40 @@ export function hangar(world,hero,suits){
     tonyAvatar.updateMatrixWorld(true)
   }
 
-  // Cinematic Hangar Suit-Up flying armor pieces (launch from clicked pod onto Tony Stark!)
+  // Reusable Real-GLB Suit-Up Animation around central Tony Stark (ZERO placeholder cubes!)
   const equipFx=new T.Group()
   equipFx.name='HangarEquipFX'
-  equipFx.visible=false
+  equipFx.position.set(0,.15,0)
   labRoom.add(equipFx)
-  const eqShellMat=new T.MeshStandardMaterial({color:0xa60f16,metalness:.86,roughness:.24})
-  const eqGoldMat=new T.MeshStandardMaterial({color:0xd8a83e,metalness:.88,roughness:.22})
-  const eqPieces=[
-    {sz:[.34,.34,.22],tgt:[0,1.32,-.06],t0:.05,t1:.45,gold:false},
-    {sz:[.32,.36,.16],tgt:[0,1.34,.10],t0:.08,t1:.48,gold:false},
-    {sz:[.14,.34,.14],tgt:[-.30,1.22,0],t0:.18,t1:.62,gold:true},
-    {sz:[.14,.34,.14],tgt:[.30,1.22,0],t0:.18,t1:.62,gold:true},
-    {sz:[.17,.44,.18],tgt:[-.12,.68,0],t0:.30,t1:.74,gold:false},
-    {sz:[.17,.44,.18],tgt:[.12,.68,0],t0:.30,t1:.74,gold:false},
-    {sz:[.24,.28,.26],tgt:[0,1.69,-.01],t0:.52,t1:.92,gold:true}
-  ].map(sp=>{
-    const m=new T.Mesh(new T.BoxGeometry(...sp.sz),sp.gold?eqGoldMat:eqShellMat)
-    equipFx.add(m)
-    return {...sp,mesh:m,start:new T.Vector3(),target:new T.Vector3(...sp.tgt)}
-  })
-  let equipAnim=0,equipActive=false
-  function triggerHangarEquip(podIdx){
-    if(!cases.visible||!stands[podIdx])return
+  const assemblyCache=new Map()
+  let activeAssembly=null,activeOriginOffset=new T.Vector3()
+  let equipAnim=0,equipActive=false,equipOnDone=null
+
+  function getOrBuildAssembly(podIdx){
+    const slot=suits[podIdx]?.slot
+    if(assemblyCache.has(slot))return assemblyCache.get(slot)
+    const src=slot>=27?hero.mark85?.statue?.(slot):stands[podIdx]?.pilot
+    if(!src)return null
+    const rig=buildSuitAssemblyRig(src,{glowColor:suits[podIdx]?.color??0x7ef4ff})
+    if(slot===28)rig.group.scale.setScalar(.62)
+    equipFx.add(rig.group)
+    assemblyCache.set(slot,rig)
+    return rig
+  }
+
+  function triggerHangarEquip(podIdx,onDone=null){
+    if(!cases.visible||!stands[podIdx]){onDone?.();return}
+    if(activeAssembly)activeAssembly.group.visible=false
+    const rig=getOrBuildAssembly(podIdx)
+    if(!rig||!rig.parts.length){onDone?.();return}
+    activeAssembly=rig
     const podPos=stands[podIdx].stand.position
-    const col=suits[podIdx]?.color??0x6ef2ff
-    eqShellMat.color.setHex(suits[podIdx]?.slot===33?0x666460:suits[podIdx]?.slot===34?0x3b3f48:0xa60f16)
-    eqGoldMat.color.setHex(suits[podIdx]?.slot===34?0xd62420:0xd8a83e)
-    centerLight.color.setHex(col)
-    for(const p of eqPieces){
-      p.start.set(podPos.x,p.target.y+.25,podPos.z)
-    }
+    activeOriginOffset.set(podPos.x,0,podPos.z)
+    centerLight.color.setHex(suits[podIdx]?.color??0x6ef2ff)
     equipAnim=0
     equipActive=true
-    equipFx.visible=true
+    equipOnDone=onDone
+    activeAssembly.apply(0.01,{originOffset:activeOriginOffset})
   }
   // Cradles use the same metal, cutouts, contact shadows and light wash.
   // Batch by finish and update transforms only during rack travel or resize.
@@ -538,19 +539,17 @@ export function hangar(world,hero,suits){
       tonyAvatar.position.y=.008*Math.sin(t*2.1)
       tonyAvatar.rotation.y=.08*Math.sin(t*.65)
     }
-    if(equipActive){
+    if(equipActive&&activeAssembly){
       equipAnim+=dt
-      const p=Math.min(1,equipAnim/1.05)
-      for(const ep of eqPieces){
-        const lp=clamp((p-ep.t0)/(ep.t1-ep.t0),0,1)
-        const ease=1-Math.pow(1-lp,3)
-        ep.mesh.visible=lp>0.01&&p<0.98
-        ep.mesh.position.lerpVectors(ep.start,ep.target,ease)
-        ep.mesh.position.y+=.14
-        ep.mesh.rotation.y=(1-ease)*1.4
-      }
+      const p=Math.min(1,equipAnim/1.45)
+      activeAssembly.apply(p,{originOffset:activeOriginOffset})
       centerLight.intensity=3.4+4.5*Math.sin(p*PI)
-      if(p>=1){equipActive=false;equipFx.visible=false;centerLight.intensity=3.4}
+      if(p>=1){
+        equipActive=false
+        activeAssembly.group.visible=false
+        centerLight.intensity=3.4
+        const cb=equipOnDone;equipOnDone=null;cb?.()
+      }
     }
 
     if(!layout)return

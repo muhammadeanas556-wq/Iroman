@@ -757,7 +757,10 @@ async function launch(){
  by('lightMode').onclick=()=>{setLighting(lighting==null?true:lighting?false:null);sound.click()}
  function confirmSuit(){
    if(mode!=='home'||!bay.isOverview)return
-   overview(false);sound.click();by('start').focus({preventScroll:true})
+   sound.click()
+   bay.triggerHangarEquip(PLAYABLE.indexOf(suit),()=>{
+     overview(false);by('start').focus({preventScroll:true})
+   })
  }
  by('equipArmor').onclick=confirmSuit
  function changeWeather(){
