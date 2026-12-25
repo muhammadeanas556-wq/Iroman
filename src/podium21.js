@@ -248,6 +248,11 @@ export function makePodium(hall,suits,fixture,metal,shadow){
     under.intensity=1.05+travel*3.17
     rim.color.copy(warm).lerp(tint,.58*overview)
     rim.intensity=5.4+travel*6.2
+    const showSingle=overview<.25
+    crown.visible=showSingle
+    gate.visible=showSingle
+    mast.visible=showSingle&&overview>.02
+    sill.visible=showSingle&&overview>.02
     if(hero.root.parent===hall){
       hero.root.position.y=.028+rise
       hero.root.rotation.y+=direction*(-.63*travel+.18*snap)

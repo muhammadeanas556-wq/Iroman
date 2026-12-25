@@ -39,10 +39,14 @@ try {
       return !!(m && m.statue(27) && m.statue(33) && m.statue(34) && m.statue(28))
     }, null, { timeout: 45000 })
 
-    // Open Circular Hall of Armor Hangar (G key)
+    // Open Circular Hall of Armor Hangar (G key) and wait for Tony Stark + all 7 real custom suits to finish streaming
     await page.keyboard.press('KeyG')
+    await page.waitForFunction(() => {
+      window.pilot.step(1 / 30)
+      return window.pilot.bay.isOverview && window.pilot.bay.hasTonyCenter
+    }, null, { timeout: 30000 })
     await page.evaluate(() => {
-      for (let i = 0; i < 40; i++) window.pilot.step(1 / 30)
+      for (let i = 0; i < 30; i++) window.pilot.step(1 / 30)
     })
     const hangarInfo = await page.evaluate(() => ({
       isOverview: window.pilot.bay.isOverview,

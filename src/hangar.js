@@ -3,7 +3,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js'
-import {getTonyTemplate} from './mark85.js'
+import {getTonyTemplate, loadSuitAsset} from './mark85.js'
 
 const PI=Math.PI, TAU=2*PI, {clamp,lerp,smoothstep}=T.MathUtils
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
@@ -14,8 +14,8 @@ function statues(hero,suits){
   const cache=new Map()
   const result=suits.map((kit,pos)=>{
     const i=kit.slot
-    if(i>=27&&hero.mark85?.loaded){
-      // Defer cloning heavy skinned custom GLB statues until Hangar Overview is opened.
+    if(i>=27){
+      // Always reserve a lazy slot for custom GLB suits so they NEVER fall back to procedural Titan mannequins!
       const lazy=new T.Group()
       lazy.name=kit.title
       lazy.userData.lazySuit=i
@@ -367,25 +367,25 @@ export function hangar(world,hero,suits){
   centerLight.position.set(0,1.2,0)
   labRoom.add(centerLight)
 
-  // Central Tony Stark character standing upright on the circular platform facing the suit arc
+  // Central Tony Stark character standing upright cleanly ON TOP of the circular platform
   const tonyHolder=new T.Group()
   tonyHolder.name='HangarTonyCenter'
-  tonyHolder.position.set(0,.36,0)
+  tonyHolder.position.set(0,.15,0)
   tonyHolder.rotation.y=0 // faces -Z toward the semicircular suit pods (camera behind Tony!)
   labRoom.add(tonyHolder)
   let tonyAvatar=null
   function ensureTonyCenter(){
     if(tonyAvatar)return
     const tpl=getTonyTemplate()
-    if(!tpl)return
+    if(!tpl){loadSuitAsset('tony');return}
     tonyAvatar=cloneSkinned(tpl)
     tonyAvatar.name='TonyStarkHangarCenter'
-    // Relax T-pose arms naturally down at his sides
-    const qL=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-0.95)
-    const qR=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),0.95)
+    // Relax T-pose arms smoothly down at his sides
+    const qL=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),0.88)
+    const qR=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-0.88)
     tonyAvatar.traverse(o=>{
-      if(o.isBone&&o.name==='LeftArm')o.quaternion.premultiply(qL)
-      if(o.isBone&&o.name==='RightArm')o.quaternion.premultiply(qR)
+      if(o.isBone&&o.name==='LeftArm')o.quaternion.multiply(qL)
+      if(o.isBone&&o.name==='RightArm')o.quaternion.multiply(qR)
     })
     tonyHolder.add(tonyAvatar)
     tonyAvatar.updateMatrixWorld(true)
@@ -525,9 +525,10 @@ export function hangar(world,hero,suits){
     const deckY=lerp(-.348,-.348,overview)
     rail.position.y=deckY+.348
     station.update(dt,overview,zoom,ratio,portrait,deckY,under,rim,hero)
+    // Hide the single-suit showcase podium ring & hero during circular Hall of Armor overview so Tony stands cleanly on the glowing circular platform!
+    if(station.root)station.root.visible=overview<.25
     sparks.rotation.y=.026*t;sparks.position.y=.117*Math.sin(t*.51)
     cases.visible=overview>.018
-    // Hide the single-suit showcase hero during circular Hall of Armor overview so Tony Stark stands cleanly at center
     if(hero?.root)hero.root.visible=overview<.25
     if(!cases.visible)return
 
