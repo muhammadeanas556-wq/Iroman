@@ -91,32 +91,33 @@ function plaque(i,name,color,plate){
   const g=canvas.getContext('2d',{alpha:false})
   g.scale(.625,.625)
   const map=new T.CanvasTexture(canvas)
-  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-  const mesh=new T.Mesh(plate,new T.MeshBasicMaterial({map,fog:false}))
+  map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
+  const mesh=new T.Mesh(plate,new T.MeshBasicMaterial({map,fog:false,side:T.DoubleSide}))
   let selected,condensed
   const line=new T.Color(color).getStyle()
   mesh.name='Bay '+String(i+1).padStart(2,'0')
   mesh.paint=(on,compact)=>{
     if(on===selected&&compact===condensed)return
     selected=on;condensed=compact
-    g.fillStyle=on?'#ffc560':'#06101b';g.fillRect(0,0,512,104)
-    g.fillStyle=line;g.fillRect(0,0,8,104)
+    g.fillStyle=on?'#ffc560':'#071426';g.fillRect(0,0,512,104)
+    g.strokeStyle=on?'#ffe7a8':'#4ea8e8';g.lineWidth=4;g.strokeRect(2,2,508,100)
+    g.fillStyle=line;g.fillRect(0,0,10,104)
     if(!compact){
-      g.fillStyle=on?'#5c3612':'#afc3d1';g.font='600 51px monospace';g.fillText(String(i+1).padStart(2,'0'),35,71)
-      g.fillStyle=on?'#bf7822':'#4b6379';g.fillRect(125,22,3,61)
+      g.fillStyle=on?'#5c3612':'#9fd6f5';g.font='700 48px monospace';g.fillText(String(i+1).padStart(2,'0'),30,70)
+      g.fillStyle=on?'#bf7822':'#4b7396';g.fillRect(118,20,3,64)
     }
-    g.fillStyle=on?'#29170c':'#f0f8ff'
+    g.fillStyle=on?'#1e1005':'#f4faff'
     if(compact){
-      g.font='bold 74px Arial';g.textAlign='center'
-      g.fillText(name.toUpperCase(),259,80,463)
+      g.font='bold 70px Arial';g.textAlign='center'
+      g.fillText(name.toUpperCase(),260,76,466)
       g.textAlign='left'
     }else{
-      g.font='bold 55px Arial'
-      g.fillText(name.toUpperCase(),153,71,338)
+      g.font='bold 52px Arial'
+      g.fillText(name.toUpperCase(),142,70,350)
     }
     map.needsUpdate=true
   }
-  mesh.position.set(0,-.153,.951)
+  mesh.position.set(0,.06,.98)
   return mesh
 }
 // A rough, panelled deck. Reflections only refresh when the camera or platforms
@@ -407,7 +408,7 @@ export function hangar(world,hero,suits){
     const src=slot>=27?hero.mark85?.statue?.(slot):stands[podIdx]?.pilot
     if(!src)return null
     const rig=buildSuitAssemblyRig(src,{glowColor:suits[podIdx]?.color??0x7ef4ff})
-    if(slot===28)rig.group.scale.setScalar(.62)
+    if(slot===28)rig.group.scale.setScalar(.92)
     equipFx.add(rig.group)
     assemblyCache.set(slot,rig)
     return rig
@@ -489,7 +490,7 @@ export function hangar(world,hero,suits){
       if(idx!==undefined){
         const built=hero.mark85?.statue?.(idx)
         if(built){
-          if(idx===28)built.scale.setScalar(.62)
+          if(idx===28)built.scale.setScalar(.92)
           s.pilot.add(built)
           delete s.pilot.userData.lazySuit
         }
@@ -512,12 +513,14 @@ export function hangar(world,hero,suits){
     key.intensity=3.88-1.14*zoom+.16*overview
     edge.intensity=7.3-1.85*zoom+.42*overview
 
-    const yEye=portrait?2.35:1.92,zEye=portrait?6.6:4.45
-    const depression=portrait?.12:.10,shift=portrait?.14:.04
+    const narrowPad=!portrait&&ratio<1.65?(1.65-ratio)*2.4:0
+    const widePad=!portrait&&ratio>1.85?(ratio-1.85)*.85:0
+    const yEye=portrait?2.25:1.72,zEye=portrait?7.6:(6.10+narrowPad+widePad)
+    const depression=portrait?.10:.075,shift=portrait?.08:.025
     const isHb=suits[chosen]?.slot===28
-    const z=lerp((mobile?8.72:4.46)+(isHb?2.25:0),(mobile?2.42:1.425)+(isHb?1.15:0),zoom)
-    camera.fov=lerp(34,portrait?54:46,overview)
-    camera.position.set(0,lerp(1.13+(isHb?.52:0)+.534*zoom,yEye,overview),lerp(z,zEye,overview))
+    const z=lerp((mobile?8.72:4.65)+(isHb?.95:0),(mobile?2.42:1.55)+(isHb?.65:0),zoom)
+    camera.fov=lerp(34,portrait?56:(ratio>1.85?50:48),overview)
+    camera.position.set(0,lerp(1.13+(isHb?.12:0)+.534*zoom,yEye,overview),lerp(z,zEye,overview))
     camera.rotation.set(-lerp(.002,depression,overview),0,0,'YXZ')
     const cx=mobile?0:-.12*(1-overview)
     const cy=lerp(mobile?.185:.045-.097*zoom,shift,overview)
@@ -555,9 +558,9 @@ export function hangar(world,hero,suits){
     if(!layout)return
 
     // Circular Hall of Armor Semicircle surrounding central Tony Stark!
-    const radius=portrait?5.2:4.65
-    const arcSpan=portrait?PI*.82:PI*.86
-    const podScale=portrait?.92:.98
+    const radius=portrait?5.15:4.75
+    const arcSpan=portrait?PI*.78:PI*.80
+    const podScale=portrait?.88:.94
     post.count=0
     for(let i=0;i<n;i++){
       const column=stands[i]
@@ -571,10 +574,10 @@ export function hangar(world,hero,suits){
       column.stand.scale.setScalar(podScale)
       column.rack.rotation.y=turn
       column.pilot.rotation.y=turn+PI // Suit faces inward toward Tony Stark (chests & Arc Reactors visible!)
-      column.badge.paint(i===chosen,w<880)
-      column.badge.scale.set(1.15,1.15,1)
-      column.badge.rotation.set(0,turn,0)
-      column.badge.position.set(Math.sin(turn)*.72,-.04,Math.cos(turn)*.72)
+      column.badge.paint(i===chosen,w<760)
+      column.badge.scale.set(1.06,1.06,1)
+      column.badge.rotation.set(-.26,turn,0,'YXZ')
+      column.badge.position.set(Math.sin(turn)*.98,.09,Math.cos(turn)*.98)
 
       column.stand.updateMatrix()
       column.rack.updateMatrix()

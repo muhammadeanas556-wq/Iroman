@@ -1714,7 +1714,8 @@ export function createHero(scene) {
   }
   function update(dt,state){
     if(suit<0||state.suit!=null)setSuit(state.suit??0);
-    titan?.lod(state);
+    const custom=isCustomSuit(suit);
+    if(!custom)titan?.lod(state);
     const q=state.cover||0;
     armor.studio.value=state.showcase&&suit===0?1:0;
     armor.shade.value=q*(.84+.16*Math.cos(root.position.z*1.396));
@@ -1737,14 +1738,14 @@ export function createHero(scene) {
       scoop.position.x=s*(.11+.007*deploy);
       hatch.position.set(s*(.055-.055*slide),.484+.017*(1-slide),.165+.083*lift);
       hatch.rotation.set(-.18*(1-slide),s*.25*(1-slide),s*(1-slide)*.21)
-      hatch.visible=latch>.02;
+      hatch.visible=!custom&&latch>.02;
     }
     wardrobe.pose(state,dt);
     motion.exhaust(state,suit);
     if(suit===20)for(const fire of auxiliary)fire(state);
-    assembly.update(state.assembly);
+    if(!custom)assembly.update(state.assembly);
     root.updateMatrixWorld(true);
-    if(isCustomSuit(suit))mark85.sync(state);
+    if(custom)mark85.sync(state);
   }
   update(0,{suit:0});
   const jetTaps=new Set();

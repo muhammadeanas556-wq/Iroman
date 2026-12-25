@@ -129,9 +129,9 @@ function polishScene(scene, key) {
   scene.traverse(o => {
     if (!o.isMesh) return
     const isDenseHandle = key === 'stormbreaker' && /base/i.test(o.name)
-    // Skip directional shadow-map & self-shadow rasterization on the 120k-triangle thin wooden handle
-    // while keeping full sharp Uru axe-head shadows and 100% close-up mesh detail.
-    o.castShadow = !isDenseHandle && !(hw.tier === 'low' || hw.isMobile)
+    // Skip directional shadow-map rasterization on ultra-high-poly meshes (127k-tri Hulkbuster & 120k-tri Stormbreaker handle)
+    // to cut GPU vertex skinning cost in half while keeping full mesh detail and grounded contact shadows.
+    o.castShadow = !isDenseHandle && key !== 'hulkbuster' && !(hw.tier === 'low' || hw.isMobile)
     o.receiveShadow = !isDenseHandle
     o.frustumCulled = !o.isSkinnedMesh
     if (isDenseHandle) o.userData.mirrorSkip = true
@@ -187,13 +187,14 @@ function polishScene(scene, key) {
           m.userData.dynamicGlow = 'warmachine'
         }
       } else if (key === 'hulkbuster') {
-        if (/ArcGlow|glow|reactor/i.test(m.name)) {
-          m.emissive = new T.Color(0x7ef4ff)
-          m.emissiveIntensity = 3.5
+        if ('envMapIntensity' in m) m.envMapIntensity = 1.55
+        if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.78)
+        if (typeof m.roughness === 'number') m.roughness = Math.max(0.24, Math.min(m.roughness, 0.36))
+        if (m.emissiveMap || /ArcGlow|glow|reactor/i.test(m.name || '')) {
+          m.emissive = new T.Color(0x9cf6ff)
+          m.emissiveIntensity = 3.2
           m.toneMapped = false
           m.userData.dynamicGlow = 'hulkbuster'
-        } else {
-          if ('envMapIntensity' in m) m.envMapIntensity = 1.48
         }
       } else if (key === 'tony') {
         if (/WristHolo/i.test(m.name)) {
@@ -313,6 +314,27 @@ export function loadSuitAsset(key) {
       polishScene(gltf.scene, key)
       if (key === 'stormbreaker') {
         gltf.scene.traverse(o => { if (o.isMesh) o.castShadow = false })
+      }
+      if (key === 'hulkbuster') {
+        // Original hulkbuster.glb faces +Z natively (opposite to -Z hero forward axis).
+        // Wrap in a normalized -Z-forward root and swap Left/Right bone names to match hero rig!
+        const wrapper = new T.Group()
+        wrapper.name = 'HulkbusterNormRoot'
+        gltf.scene.rotation.y = Math.PI
+        gltf.scene.traverse(o => {
+          if (!o.name) return
+          if (o.name.startsWith('Left')) o.name = '__R__' + o.name.slice(4)
+          else if (o.name.startsWith('Right')) o.name = '__L__' + o.name.slice(5)
+        })
+        gltf.scene.traverse(o => {
+          if (!o.name) return
+          if (o.name.startsWith('__R__')) o.name = 'Right' + o.name.slice(5)
+          else if (o.name.startsWith('__L__')) o.name = 'Left' + o.name.slice(5)
+        })
+        wrapper.add(gltf.scene)
+        wrapper.updateMatrixWorld(true)
+        templates[key] = wrapper
+        return wrapper
       }
       templates[key] = gltf.scene
       return gltf.scene
@@ -728,6 +750,44 @@ export function attachMark85(rig) {
     }
   }
 
+  function resetThrusterOffsets() {
+    for (const limb of limbs) {
+      limb.sole.position.set(0, -0.14, 0)
+      limb.palm.position.set(0, -0.058, -0.048)
+    }
+  }
+
+  function alignCustomThrusters(entry) {
+    if (activeSuit !== HULKBUSTER_SUIT || !entry?.bones) {
+      resetThrusterOffsets()
+      return
+    }
+    const { bones, markRoot } = entry
+    markRoot.updateMatrixWorld(true)
+    for (const limb of limbs) {
+      const side = limb.s > 0 ? 'Right' : 'Left'
+      const footB = bones[side + 'Foot']
+      const handB = bones[side + 'Hand']
+      if (footB && limb.boot && limb.sole) {
+        // Place boot thruster flame directly under Hulkbuster's wide hydraulic sole and slightly forward
+        // in footB's local frame so it stays locked to the boot sole during both hover and horizontal flight!
+        // (hulkbuster.glb's inner scene is rotated PI around Y, so local +Z is forward toward the toes)
+        vTmp.set(0, -0.14, 0.06)
+        footB.localToWorld(vTmp)
+        limb.boot.updateMatrixWorld(true)
+        limb.boot.worldToLocal(vTmp)
+        limb.sole.position.copy(vTmp)
+      }
+      if (handB && limb.wrist && limb.palm) {
+        // Align palm stabilizer / repulsor nozzle directly to Hulkbuster's actual hand bone
+        handB.getWorldPosition(vTmp)
+        limb.wrist.updateMatrixWorld(true)
+        limb.wrist.worldToLocal(vTmp)
+        limb.palm.position.copy(vTmp)
+      }
+    }
+  }
+
   function setActive(suitOrBool) {
     const idx = typeof suitOrBool === 'number' ? suitOrBool : (suitOrBool ? MARK85_SUIT : -1)
     activeSuit = isCustomSuit(idx) ? idx : -1
@@ -735,15 +795,17 @@ export function attachMark85(rig) {
       entry.markRoot.visible = (k === activeSuit)
     }
     if (activeSuit >= 0) {
+      // ALWAYS hide procedural Iron Man (Titan) armor immediately whenever any custom suit is selected
+      // so Iron Man NEVER appears underneath or behind Hulkbuster during transitions or streaming!
+      hideDefaultArmor(true)
       const entry = mountIfReady(activeSuit)
       if (entry) {
         entry.markRoot.visible = true
         syncStormVisibility(entry)
-        hideDefaultArmor(true)
-      } else {
-        hideDefaultArmor(false)
+        alignCustomThrusters(entry)
       }
     } else {
+      resetThrusterOffsets()
       hideDefaultArmor(false)
     }
   }
@@ -1046,6 +1108,25 @@ export function attachMark85(rig) {
     markRoot.updateMatrixWorld(true)
       return
     }
+    if (activeSuit === HULKBUSTER_SUIT && (state?.showcase || state?.statue)) {
+      // Showcase pedestal: preserve original hulkbuster.glb's exact sculpted proportions & silhouette
+      // with subtle breathing so bulky hydraulic plates never clip or flare!
+      for (const name of Object.keys(bones)) {
+        if (rest[name]?.localQ) bones[name].quaternion.copy(rest[name].localQ)
+      }
+      if (bones.Hips && hipsRestRoot) {
+        bones.Hips.position.copy(hipsRestRoot)
+      }
+      if (entry.glowMats?.length) {
+        const t = state?.time || 0
+        for (const gm of entry.glowMats) {
+          gm.emissiveIntensity = 3.2 + 0.3 * Math.sin(t * 7)
+        }
+      }
+      markRoot.updateMatrixWorld(true)
+      alignCustomThrusters(entry)
+      return
+    }
     if (bones.Hips && hipsRestRoot) {
       vTmp.set(
         hipsRestRoot.x + pivot.position.x,
@@ -1110,12 +1191,28 @@ export function attachMark85(rig) {
         }
       }
 
-      driveBone(bones, rest, side + 'Arm', baseArm)
-      driveBone(bones, rest, side + 'ForeArm', baseFore)
-      driveBone(bones, rest, side + 'Hand', baseHand)
-      driveBone(bones, rest, side + 'UpLeg', rigDelta(limb.thigh, qTmp))
-      driveBone(bones, rest, side + 'Leg', rigDelta(limb.knee, qTmp))
-      driveBone(bones, rest, side + 'Foot', rigDelta(limb.boot, qTmp))
+      const isHbLive = activeSuit === HULKBUSTER_SUIT
+      if (isHbLive) {
+        // Hulkbuster's heavy rigid armor plates tear if driven with slim Titan's extreme limb angles.
+        // Damp arm/leg deltas relative to Hips so walking, hovering, and supersonic flight stay smooth with zero hip-skirt flaring!
+        const armD = qTmp2.copy(qPivotHip).slerp(baseArm, 0.35)
+        const foreD = qTmp.copy(armD).slerp(baseFore, 0.25)
+        const thighD = qPoseA.copy(qPivotHip).slerp(rigDelta(limb.thigh, qPoseB), 0.20)
+        const legD = qPoseB.copy(thighD).slerp(rigDelta(limb.knee, qDelta), 0.18)
+        driveBone(bones, rest, side + 'Arm', armD)
+        driveBone(bones, rest, side + 'ForeArm', foreD)
+        driveBone(bones, rest, side + 'Hand', foreD)
+        driveBone(bones, rest, side + 'UpLeg', thighD)
+        driveBone(bones, rest, side + 'Leg', legD)
+        driveBone(bones, rest, side + 'Foot', legD)
+      } else {
+        driveBone(bones, rest, side + 'Arm', baseArm)
+        driveBone(bones, rest, side + 'ForeArm', baseFore)
+        driveBone(bones, rest, side + 'Hand', baseHand)
+        driveBone(bones, rest, side + 'UpLeg', rigDelta(limb.thigh, qTmp))
+        driveBone(bones, rest, side + 'Leg', rigDelta(limb.knee, qTmp))
+        driveBone(bones, rest, side + 'Foot', rigDelta(limb.boot, qTmp))
+      }
     }
 
     // 5. Close right-hand fingers firmly around Stormbreaker's handle when held (dirty-checked for zero idle CPU overhead!).
@@ -1170,6 +1267,7 @@ export function attachMark85(rig) {
     }
 
     markRoot.updateMatrixWorld(true)
+    alignCustomThrusters(entry)
   }
 
   // Hangar bay showcase statue for each custom GLB suit (28..32).

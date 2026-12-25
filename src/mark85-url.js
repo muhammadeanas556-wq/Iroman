@@ -6,7 +6,7 @@ import mark7 from './assets37/mark46.glb'
 import stormbreaker from './assets37/stormbreaker.glb'
 import mark1 from './assets37/mark1.glb'
 import warmachine from './assets37/warmachine.glb'
-import hulkbuster from './assets37/hulkbuster44.glb'
+import hulkbuster from './assets37/hulkbuster.glb'
 import tony from './assets37/tony-stark.glb'
 
 export default { mark85, mark7, stormbreaker, mark1, warmachine, hulkbuster, tony }
