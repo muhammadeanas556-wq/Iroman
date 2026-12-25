@@ -144,7 +144,7 @@ function polishScene(scene, key) {
           m[slot].needsUpdate = true
         }
       }
-      if (!m.transparent) m.side = T.FrontSide
+      if (!m.transparent) m.side = key === 'warmachine' ? T.DoubleSide : T.FrontSide
       if (key === 'mark85') {
         if (m.name === 'Lights' || m.name === 'Arc_Reactor') {
           m.emissive = new T.Color(0x9af4ff)

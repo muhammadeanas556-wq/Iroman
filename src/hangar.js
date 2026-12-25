@@ -380,9 +380,9 @@ export function hangar(world,hero,suits){
     if(!tpl){loadSuitAsset('tony');return}
     tonyAvatar=cloneSkinned(tpl)
     tonyAvatar.name='TonyStarkHangarCenter'
-    // Relax T-pose arms smoothly down at his sides
-    const qL=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),0.88)
-    const qR=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-0.88)
+    // Gentle natural A-pose arm drop (0.62 rad — arms hang cleanly clear of jacket, zero crossing!)
+    const qL=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),0.62)
+    const qR=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-0.62)
     tonyAvatar.traverse(o=>{
       if(o.isBone&&o.name==='LeftArm')o.quaternion.multiply(qL)
       if(o.isBone&&o.name==='RightArm')o.quaternion.multiply(qR)
