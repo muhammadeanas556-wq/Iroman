@@ -391,13 +391,13 @@ export function hangar(world,hero,suits){
     if(tonyWbMounted||!tonyBones)return
     const wbTpl=getWristbandTemplate()
     if(!wbTpl){loadSuitAsset('wristband');return}
-    const wp=tonyBones.LeftForeArm||tonyBones.LeftHand
+    const wp=tonyBones.LeftHand||tonyBones.LeftForeArm
     if(!wp)return
     const wb=wbTpl.clone(true)
     wb.name='HangarSuppliedWristband'
-    wb.position.set(-.16,-.01,0)
+    wb.position.set(0,0,0)
     wb.rotation.set(0,0,PI/2)
-    wb.scale.setScalar(1.05)
+    wb.scale.setScalar(.95)
     wb.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();tonyWristMat=o.material}})
     wp.add(wb)
     tonyWbMounted=true
@@ -421,13 +421,14 @@ export function hangar(world,hero,suits){
         tonyRest[o.name]=o.quaternion.clone()
       }
     })
-    const wp=tonyBones.LeftForeArm||tonyBones.LeftHand
+    const wp=tonyBones.LeftHand||tonyBones.LeftForeArm
     if(wp){
       tonyWristRing=new T.Mesh(
-        new T.TorusGeometry(.068,.007,8,24).rotateX(PI/2),
+        new T.TorusGeometry(.056,.006,8,24).rotateX(PI/2),
         new T.MeshBasicMaterial({color:0x5aefff,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
       )
-      tonyWristRing.position.set(-.16,.02,0)
+      tonyWristRing.position.set(0,0,0)
+      tonyWristRing.visible=false
       wp.add(tonyWristRing)
     }
     mountHangarWristband()
@@ -676,15 +677,25 @@ export function hangar(world,hero,suits){
       const tapPhase=rawP<0.26?Math.sin((rawP/0.26)*PI):0
       applyTonyWristTap(tapPhase)
       if(tonyWristRing){
+        tonyWristRing.visible=tapPhase>0.02
         tonyWristRing.material.opacity=0.88*tapPhase
         tonyWristRing.scale.setScalar(1+0.7*tapPhase)
         tonyWristRing.rotation.z=t*7
       }
       if(tonyWristMat)tonyWristMat.emissiveIntensity=1.6+4.2*tapPhase
 
-      // Phase 2 (0.26..1.00): Mechanical armor components fly from/to the selected display pod
+      // Phase 2 (0.26..1.00): Tony holds clean horizontal T-pose while mechanical armor pieces fly from/to pod
       if(rawP>=0.26){
         const armP=Math.min(1,(rawP-0.26)/0.74)
+        const tPose=Math.min(1,armP/.16)*Math.min(1,(1-armP)/.12)
+        if(tonyBones?.LeftArm&&tonyRest?.LeftArm&&tPose>0.001){
+          qTapA.setFromEuler(eTap.set(0,0,-0.62*tPose,'YXZ'))
+          tonyBones.LeftArm.quaternion.copy(tonyRest.LeftArm).multiply(qTapA)
+        }
+        if(tonyBones?.RightArm&&tonyRest?.RightArm&&tPose>0.001){
+          qTapB.setFromEuler(eTap.set(0,0,0.62*tPose,'YXZ'))
+          tonyBones.RightArm.quaternion.copy(tonyRest.RightArm).multiply(qTapB)
+        }
         if(!isRemoving&&equippedPodIdx>=0&&stands[equippedPodIdx]){
           stands[equippedPodIdx].pilot.visible=false
         }
@@ -716,7 +727,7 @@ export function hangar(world,hero,suits){
       }
     }else{
       applyTonyWristTap(0)
-      if(tonyWristRing)tonyWristRing.material.opacity=0.2+0.12*Math.sin(t*3.5)
+      if(tonyWristRing){tonyWristRing.visible=false;tonyWristRing.material.opacity=0}
     }
 
     if(!layout)return

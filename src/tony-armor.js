@@ -86,14 +86,14 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     if (wristbandMounted || !tonyBones) return
     const wbTpl = getWristbandTemplate()
     if (!wbTpl) { loadSuitAsset('wristband'); return }
-    // Attach supplied smart wristband snugly around Tony's left wrist (in hero space: LeftForeArm/LeftHand)
-    const wristParent = tonyBones.LeftForeArm || tonyBones.LeftHand
+    // Attach supplied smart wristband directly to Tony's exact LeftHand wrist bone origin (ZERO floating!)
+    const wristParent = tonyBones.LeftHand || tonyBones.LeftForeArm
     if (!wristParent) return
     const wb = wbTpl.clone(true)
     wb.name = 'SuppliedSmartWristband'
-    wb.position.set(0.16, -0.01, 0)
+    wb.position.set(0, 0, 0)
     wb.rotation.set(0, 0, Math.PI / 2)
-    wb.scale.setScalar(1.05)
+    wb.scale.setScalar(0.95)
     wb.traverse(o => {
       if (o.isMesh && o.material) {
         o.material = o.material.clone()
@@ -154,14 +154,15 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       tonyHipsRest = tonyBones.Hips.position.clone()
     }
 
-    const wristParent = tonyBones.LeftForeArm || tonyBones.LeftHand
+    const wristParent = tonyBones.LeftHand || tonyBones.LeftForeArm
     if (wristParent) {
       wristRing = new T.Mesh(
-        new T.TorusGeometry(0.068, 0.007, 8, 24).rotateX(Math.PI / 2),
+        new T.TorusGeometry(0.056, 0.006, 8, 24).rotateX(Math.PI / 2),
         new T.MeshBasicMaterial({ color: 0x5aefff, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
       )
       wristRing.name = 'WristHoloRing'
-      wristRing.position.set(0.16, 0.02, 0)
+      wristRing.position.set(0, 0, 0)
+      wristRing.visible = false
       wristParent.add(wristRing)
     }
 
@@ -248,8 +249,8 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     setIronManSuitVisible(true)
   }
 
-  // Natural procedural humanoid locomotion + wrist activation animation for Tony Stark.
-  function animateHumanTony(dt, time, move = {}, tapAmt = 0) {
+  // Natural procedural humanoid locomotion + wrist click + clean T-pose suit-up/suit-down animation.
+  function animateHumanTony(dt, time, move = {}, tapAmt = 0, tPoseAmt = 0) {
     if (!tonyRoot || !tonyRoot.visible || !tonyBones?.Hips) return
 
     const speed = move.speed || 0
@@ -338,8 +339,19 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       setBoneLocalEuler('RightFoot', 0.18, 0, 0)
     }
 
-    // 4. Arms & Head: natural arm swing OR cinematic wrist-activation gesture!
-    if (tapAmt > 0.001) {
+    // 4. Arms & Head: clean horizontal T-pose during armor snap/detach, wrist click gesture, or natural human gait!
+    if (tPoseAmt > 0.001) {
+      // CLEAN HORIZONTAL T-POSE (arms straight out to the sides like the letter 'T') while armor snaps on/off!
+      // Remember tonyRest relaxed raw T-pose by ±0.68 rad around Z, so undoing ±0.68 rad returns to exact crisp horizontal T!
+      setBoneLocalEuler('LeftArm', 0, 0, 0.68 * tPoseAmt)
+      setBoneLocalEuler('LeftForeArm', 0, 0, 0)
+      setBoneLocalEuler('LeftHand', 0, 0, 0)
+      setBoneLocalEuler('RightArm', 0, 0, -0.68 * tPoseAmt)
+      setBoneLocalEuler('RightForeArm', 0, 0, 0)
+      setBoneLocalEuler('RightHand', 0, 0, 0)
+      setBoneLocalEuler('Neck', 0, 0, 0)
+      setBoneLocalEuler('Head', 0, 0, 0)
+    } else if (tapAmt > 0.001) {
       // CINEMATIC WRIST ACTIVATION:
       // Left arm raises smartwatch toward chest/face, wrist turns toward Tony;
       // Head tilts & turns down to look directly at the wristwatch;
@@ -390,9 +402,10 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       setIronManSuitVisible(false)
       if (activeRig) activeRig.group.visible = false
       wristCamWeight = T.MathUtils.damp(wristCamWeight, 0, 8, dt)
-      if (wristRing) wristRing.material.opacity = 0.18 + 0.10 * Math.sin(time * 4)
-      if (wristMat) wristMat.emissiveIntensity = 0.4 + 0.2 * Math.sin(time * 4)
-      animateHumanTony(dt, time, move, 0)
+      // Hide holographic activation ring completely while walking/idle (ZERO floating side-artifact!)
+      if (wristRing) { wristRing.visible = false; wristRing.material.opacity = 0 }
+      if (wristMat) wristMat.emissiveIntensity = 0.25
+      animateHumanTony(dt, time, move, 0, 0)
       return
     }
 
@@ -412,25 +425,29 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     if (tonyRoot) tonyRoot.visible = true
     setIronManSuitVisible(false)
 
-    // Phase 1 (0..0.32): Cinematic wrist activation (arm raise + head look + right-hand tap + camera focus)
-    const tapAmt = rawP < 0.34 ? Math.sin((rawP / 0.34) * Math.PI) : 0
+    // Phase 1 (0.00..0.30): Cinematic wrist click/tap activation
+    const tapAmt = rawP < 0.30 ? Math.sin((rawP / 0.30) * Math.PI) : 0
+    // Phase 2 (0.30..0.94): Smooth transition into clean horizontal T-pose while armor snaps on/off!
+    const tPoseAmt = rawP >= 0.30 && rawP < 0.94
+      ? Math.min(1, (rawP - 0.30) / 0.14) * Math.min(1, (0.94 - rawP) / 0.12)
+      : 0
     // Smooth cinematic camera weight: focuses on Tony's wrist tap, then eases cleanly back to chase cam
     const targetCam = rawP < 0.55 ? Math.sin(Math.min(1, rawP / 0.55) * Math.PI) : 0
     wristCamWeight = T.MathUtils.damp(wristCamWeight, targetCam, 12, dt)
 
     if (wristRing) {
+      wristRing.visible = tapAmt > 0.02
       wristRing.material.opacity = 0.92 * tapAmt
-      wristRing.scale.setScalar(1 + 0.85 * tapAmt)
+      wristRing.scale.setScalar(1 + 0.75 * tapAmt)
       wristRing.rotation.z = time * 8
     }
-    if (wristMat) wristMat.emissiveIntensity = 0.4 + 4.5 * tapAmt
+    if (wristMat) wristMat.emissiveIntensity = 0.35 + 4.5 * tapAmt
 
     // Phase 2 (0.28..1.00): Fast, complete REAL GLB armor assembly/disassembly (boots -> legs -> waist/chest/back -> arms -> helmet last)
     if (activeRig) {
       if (rawP >= 0.28) {
         const armP = Math.min(1, (rawP - 0.28) / 0.72)
         activeRig.apply(armP, { reverse: state === 'removing' })
-        // Once chest & helmet cover Tony during equip, hide inner Tony jacket so zero clipping occurs
         if (state === 'equipping' && tonyRoot) tonyRoot.visible = armP < 0.80
       } else if (state === 'removing') {
         activeRig.apply(0, { reverse: true, stayEquipped: true })
@@ -439,7 +456,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       }
     }
 
-    animateHumanTony(dt, time, move, tapAmt)
+    animateHumanTony(dt, time, move, tapAmt, tPoseAmt)
 
     if (rawP >= 1) {
       if (activeRig) activeRig.group.visible = false

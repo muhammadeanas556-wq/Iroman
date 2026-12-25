@@ -940,8 +940,8 @@ async function launch(){
      if(k==='Equal'){mark50Nano.selectWeapon('normal');return}
    }
    keys.add(k)
-   if(k==='Digit5'){gear.shield();return}
-   if((k==='Tab'||k==='Digit0'||k==='Numpad0')&&suit===STORMBREAKER_SUIT){throwStormbreaker();return}
+   if(k==='Digit5'){if(!isTonyHuman())gear.shield();return}
+   if((k==='Tab'||k==='Digit0'||k==='Numpad0')&&suit===STORMBREAKER_SUIT&&!isTonyHuman()){throwStormbreaker();return}
    if(k==='Tab'&&suit!==STORMBREAKER_SUIT&&!avengerCtrl.isCustomHero){
      const picked=targetLock.selectNext(camera,eye(),heading)
      if(picked)return
@@ -962,13 +962,13 @@ async function launch(){
    }
    if(k==='Space'&&!flying&&landed){
      if(isTonyHuman()){
-       // Human Tony Stark jump (NO Iron Man flight takeoff without armor!)
-       vel.y=10.8;landed=false;pos.y+=.04;preload=0
+       // GTA Vice City civilian jump (NO Iron Man flight takeoff without armor!)
+       vel.y=8.4;landed=false;pos.y+=.04;preload=0
      }else{
        preload=.001
      }
    }
-   if(['KeyJ','KeyL','KeyT','Digit1','Digit2','Digit3','Digit4','Tab'].includes(k))actions.input(k,yaw,landed&&!flying)
+   if(!isTonyHuman()&&['KeyJ','KeyL','KeyT','Digit1','Digit2','Digit3','Digit4','Tab'].includes(k))actions.input(k,yaw,landed&&!flying)
    if(actions.state.action==='sweep'&&k!=='KeyR'&&k!=='KeyP'&&k!=='Escape'&&k!=='KeyH'&&k!=='KeyM')return
    if(actions.state.action==='backroll'&&(k==='KeyV'||k==='KeyF'))return
    if(k==='KeyV'&&landed&&!flying&&avengerCtrl.canFly&&!isTonyHuman()){
@@ -988,7 +988,7 @@ async function launch(){
    }
    if(k==='KeyU'&&!flying&&!manual.pinned)notify(hintFor(jumpTip,psJump,padJump),1.25)
    if(k==='KeyR'){if(invasion.active)play(false,true);else reset();return}
-   if(k==='KeyX'&&ruptureCD<=0&&actions.startAction('fracture')){
+   if(k==='KeyX'&&!isTonyHuman()&&ruptureCD<=0&&actions.startAction('fracture')){
      rupture={age:0,stage:0}
      ruptureCD=6
      sound.click()
@@ -1151,8 +1151,8 @@ async function launch(){
    let dest=direction(yaw,flying?pitch:0).multiplyScalar(forward).addScaledVector(lateral,side*.96)
    if(flying)dest.y+=climb*.93
    if(dest.lengthSq()>1)dest.normalize()
-   const runSpd=avengerCtrl.isCustomHero?(avengerCtrl.hero.runSpeed||kit.run):kit.run
-  const sprSpd=avengerCtrl.isCustomHero?(avengerCtrl.hero.sprintSpeed||kit.sprint):kit.sprint
+   const runSpd=isTonyHuman()?4.2:avengerCtrl.isCustomHero?(avengerCtrl.hero.runSpeed||kit.run):kit.run
+  const sprSpd=isTonyHuman()?7.2:avengerCtrl.isCustomHero?(avengerCtrl.hero.sprintSpeed||kit.sprint):kit.sprint
   const speed=flying?(burning?kit.boost:kit.cruise):(fast?sprSpd:runSpd)*(forward<0?.72:1)
    dest.multiplyScalar(speed)
    // Spread wings conserve forward speed. A turn, brake, landing or losing

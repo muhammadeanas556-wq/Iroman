@@ -26,7 +26,7 @@ const SUIT_CFG = {
   [HULKBUSTER_SUIT]: {
     tpl: 'hulkbuster',
     name: 'Hulkbuster',
-    armAngle: 0.28,
+    armAngle: 0.16,
     handYaw: 0,
     relaxStatue: 0,
     stormbreaker: false
@@ -34,9 +34,9 @@ const SUIT_CFG = {
   [MARK7_SUIT]: {
     tpl: 'mark7',
     name: 'Mark 46',
-    armAngle: 0.68,
-    handYaw: 0,
-    relaxStatue: 0.42,
+    armAngle: 0.56,
+    handYaw: 0.45,
+    relaxStatue: 0.36,
     stormbreaker: false
   },
   [MARK50_SUIT]: {
@@ -67,7 +67,7 @@ const SUIT_CFG = {
   [MARK1_SUIT]: {
     tpl: 'mark1',
     name: 'Mark 1',
-    armAngle: 0.34,
+    armAngle: 0.20,
     handYaw: 0,
     relaxStatue: 0,
     stormbreaker: false
@@ -75,9 +75,9 @@ const SUIT_CFG = {
   [WARMACHINE_SUIT]: {
     tpl: 'warmachine',
     name: 'War Machine',
-    armAngle: 0.44,
+    armAngle: 0.26,
     handYaw: 0,
-    relaxStatue: 0.16,
+    relaxStatue: 0.12,
     stormbreaker: false
   }
 }
@@ -189,9 +189,13 @@ function polishScene(scene, key) {
           m.userData.dynamicGlow = 'warmachine'
         }
       } else if (key === 'hulkbuster') {
-        if ('envMapIntensity' in m) m.envMapIntensity = 1.55
+        if ('envMapIntensity' in m) m.envMapIntensity = 1.48
         if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.78)
         if (typeof m.roughness === 'number') m.roughness = Math.max(0.24, Math.min(m.roughness, 0.36))
+        // Prevent micro-z-fighting / flickering on overlapping mechanical forearm & chest armor plates
+        m.polygonOffset = true
+        m.polygonOffsetFactor = 1
+        m.polygonOffsetUnits = 1
         if (m.emissiveMap || /ArcGlow|glow|reactor/i.test(m.name || '')) {
           m.emissive = new T.Color(0x9cf6ff)
           m.emissiveIntensity = 3.2
@@ -313,25 +317,25 @@ function getLoader() {
 const RIGID_SUIT_SPECS = {
   mark1: {
     hipsY: 0.96, spineY: 1.12, spine1Y: 1.28, spine2Y: 1.44, neckY: 1.60, headY: 1.68,
-    shoulderX: 0.29, shoulderY: 1.50, elbowX: 0.44, elbowY: 1.26, handX: 0.54, handY: 1.02,
+    shoulderX: 0.31, shoulderY: 1.50, elbowX: 0.44, elbowY: 1.26, handX: 0.54, handY: 1.02,
     hipX: 0.17, kneeY: 0.50, ankleY: 0.16,
-    armCutX: 0.28, headCutY: 1.62, headCutX: 0.18,
+    armCutX: 0.31, armMinY: 0.98, headCutY: 1.62, headCutX: 0.18,
     soleOff: [0, -0.14, -0.04], palmOff: [0, -0.06, -0.06],
     legDamp: 0.85, armDamp: 0.92
   },
   warmachine: {
     hipsY: 0.98, spineY: 1.14, spine1Y: 1.30, spine2Y: 1.46, neckY: 1.60, headY: 1.68,
-    shoulderX: 0.23, shoulderY: 1.50, elbowX: 0.40, elbowY: 1.26, handX: 0.54, handY: 1.00,
+    shoulderX: 0.26, shoulderY: 1.50, elbowX: 0.41, elbowY: 1.26, handX: 0.54, handY: 1.00,
     hipX: 0.12, kneeY: 0.50, ankleY: 0.15,
-    armCutX: 0.22, headCutY: 1.62, headCutX: 0.16,
+    armCutX: 0.27, armMinY: 0.96, headCutY: 1.62, headCutX: 0.16,
     soleOff: [0, -0.14, -0.04], palmOff: [0, -0.05, -0.05],
     legDamp: 0.92, armDamp: 0.96
   },
   hulkbuster: {
     hipsY: 1.10, spineY: 1.30, spine1Y: 1.50, spine2Y: 1.70, neckY: 1.88, headY: 1.98,
-    shoulderX: 0.50, shoulderY: 1.72, elbowX: 0.68, elbowY: 1.40, handX: 0.78, handY: 1.04,
+    shoulderX: 0.52, shoulderY: 1.72, elbowX: 0.68, elbowY: 1.40, handX: 0.78, handY: 0.98,
     hipX: 0.42, kneeY: 0.58, ankleY: 0.20,
-    armCutX: 0.46, headCutY: 1.88, headCutX: 0.26,
+    armCutX: 0.52, armMinY: 0.92, headCutY: 1.88, headCutX: 0.26,
     soleOff: [0, -0.18, -0.06], palmOff: [0, -0.08, -0.08],
     legDamp: 0.72, armDamp: 0.82
   }
@@ -389,9 +393,10 @@ function articulateRigidSuit(srcScene, key) {
     const side = x >= 0 ? 'Right' : 'Left'
     if (y >= sp.headCutY && ax < sp.headCutX) return 'Head'
     if (y >= sp.neckY && ax < sp.headCutX) return 'Neck'
-    if (y >= sp.hipsY - 0.16 && ax >= sp.armCutX) {
-      if (y > sp.elbowY + 0.03) return side + 'Arm'
-      if (y > sp.handY + 0.04) return side + 'ForeArm'
+    if (y >= sp.armMinY && ax >= sp.armCutX) {
+      // Keep forearm & gauntlet shields intact on ForeArm; cut Hand cleanly at wrist joint below gauntlet
+      if (y > sp.elbowY + 0.04) return side + 'Arm'
+      if (y > sp.handY - 0.02) return side + 'ForeArm'
       return side + 'Hand'
     }
     if (y >= sp.spine2Y - 0.06) return 'Spine2'
@@ -1336,11 +1341,11 @@ export function attachMark85(rig) {
       const sp = RIGID_SUIT_SPECS[entry.cfg.tpl]
       if (sp) {
         // Articulated rigid-part suits (Mark 1, War Machine, Hulkbuster):
-        // FULL 1.0 arm, elbow, wrist & hand articulation matching Mark 85 & Mark 46 during
-        // walking, running, hovering, flying, boosting, and repulsor firing!
+        // Full natural shoulder/elbow/forearm motion; keep Hand aligned cleanly to ForeArm so wrists
+        // never twist backwards or pop gauntlet plating during idle/locomotion/flight!
         driveBone(bones, rest, side + 'Arm', baseArm)
         driveBone(bones, rest, side + 'ForeArm', baseFore)
-        driveBone(bones, rest, side + 'Hand', baseHand)
+        driveBone(bones, rest, side + 'Hand', state?.aim || state?.firing ? baseHand : baseFore)
         const legK = sp.legDamp
         const thighD = qPoseB.copy(qPivotHip).slerp(rigDelta(limb.thigh, qDelta), legK)
         const legD = qDelta.copy(thighD).slerp(rigDelta(limb.knee, qTmp), legK)
@@ -1351,7 +1356,9 @@ export function attachMark85(rig) {
       } else {
         driveBone(bones, rest, side + 'Arm', baseArm)
         driveBone(bones, rest, side + 'ForeArm', baseFore)
-        driveBone(bones, rest, side + 'Hand', baseHand)
+        // For Mark 46 (MARK7_SUIT), align Hand to ForeArm during idle/showcase so palms face inward naturally (no flipped wrists!)
+        const handQ = (activeSuit === MARK7_SUIT && !state?.aim && !state?.firing) ? baseFore : baseHand
+        driveBone(bones, rest, side + 'Hand', handQ)
         driveBone(bones, rest, side + 'UpLeg', rigDelta(limb.thigh, qTmp))
         driveBone(bones, rest, side + 'Leg', rigDelta(limb.knee, qTmp))
         driveBone(bones, rest, side + 'Foot', rigDelta(limb.boot, qTmp))
