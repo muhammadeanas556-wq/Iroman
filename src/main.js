@@ -351,7 +351,12 @@ async function launch(){
  helicarrierDefense=createHelicarrierDefense(scene,carrier,{notify,fx,sound,dead:()=>actions.dead,
    hurt:(n,d)=>actions.hurt(n,d),
    hurtMissionUnit:(u,dmg,info)=>missions?.world?.hurtUnit?.(u,dmg,info)})
- tonyArmor=createTonyArmorSystem(hero,{sound,fx,notify})
+ tonyArmor=createTonyArmorSystem(hero,{sound,fx,notify,
+   onArmorRemoving:()=>{flying=false;diving=false;boost=0;launchAssist=false;preload=0;lmb=rmb=false;fx.laserTo(null)},
+   onArmorRemoved:()=>{flying=false;diving=false;boost=0;launchAssist=false;preload=0;lmb=rmb=false;fx.laserTo(null)},
+   onArmorEquipped:()=>{if(!landed){flying=true;diving=false;vel.y=Math.max(vel.y*.22,1.5)}}
+ })
+ const isTonyHuman=()=>!avengerCtrl.isCustomHero&&tonyArmor&&!tonyArmor.armored
  function syncMissionHelicarrier(spawnPos){
    if(!carrier)return
    if(missions?.active&&!missions.inCity&&spawnPos){
@@ -955,11 +960,18 @@ async function launch(){
      tonyArmor?.toggleArmor?.()
      return
    }
-   if(k==='Space'&&!flying&&landed)preload=.001
+   if(k==='Space'&&!flying&&landed){
+     if(isTonyHuman()){
+       // Human Tony Stark jump (NO Iron Man flight takeoff without armor!)
+       vel.y=10.8;landed=false;pos.y+=.04;preload=0
+     }else{
+       preload=.001
+     }
+   }
    if(['KeyJ','KeyL','KeyT','Digit1','Digit2','Digit3','Digit4','Tab'].includes(k))actions.input(k,yaw,landed&&!flying)
    if(actions.state.action==='sweep'&&k!=='KeyR'&&k!=='KeyP'&&k!=='Escape'&&k!=='KeyH'&&k!=='KeyM')return
    if(actions.state.action==='backroll'&&(k==='KeyV'||k==='KeyF'))return
-   if(k==='KeyV'&&landed&&!flying&&avengerCtrl.canFly){
+   if(k==='KeyV'&&landed&&!flying&&avengerCtrl.canFly&&!isTonyHuman()){
      const vault=pressed('KeyS')&&!actions.busy&&aero.spring(pos,vel,direction(yaw,0))
      flying=true;landed=false
      if(vault){pos.y+=.008;preload=0}
@@ -1107,6 +1119,10 @@ async function launch(){
        if(pushed)depart(forward)
        if(vel.y>0)pos.y+=.035
      }
+   }
+   if(isTonyHuman()){
+     // Ordinary human Tony Stark cannot fly, hover, or activate thrusters without armor!
+     flying=false;diving=false;preload=0;launchAssist=false
    }
    // Ranged attacks own the arms. Keep steering and the flight motor live.
    const fast=pressed('ShiftLeft','ShiftRight')&&(!actions.busy||actions.rangedFire)
@@ -1475,6 +1491,13 @@ async function launch(){
        cut.y=1.48
        delta.lerp(cut,pass)
      }
+     // Smooth cinematic front-left wrist activation camera showing Tony's face & supplied wristband
+     const wCam=tonyArmor?.wristCameraWeight||0
+     if(wCam>.001){
+       const wristView=direction(yaw,0).multiplyScalar(2.15).addScaledVector(lateral,-1.32)
+       wristView.y=0.22
+       delta.lerp(wristView,wCam)
+     }
      let len=delta.length();delta.normalize()
      const wall=trace(base,delta,len,.18,true)
      const wantD=(wall&&!wall.moving)?Math.max(.18,wall.distance-.08):len
@@ -1485,6 +1508,11 @@ async function launch(){
      camera.position.y=Math.max(camera.position.y,camFloor+.21)
      hero.root.visible=d>.78
      camera.rotation.set(pitch-rise-0.0405*runwayLens+shake*Math.sin(shakeTime*83)*.047,yaw,bank*(.13+aero.drift*.27)-.26*aero.slip*(1-aim)+.062*Math.sin(aero.roll)+shake*Math.cos(shakeTime*95)*.045,'YXZ')
+     if(wCam>.001){
+       const saved=camera.quaternion.clone()
+       camera.lookAt(pos.clone().addScaledVector(up,1.46))
+       camera.quaternion.slerp(saved,1-wCam)
+     }
      if(pass>.001){
        const saved=camera.quaternion.clone()
        camera.lookAt(eye())
@@ -1540,7 +1568,7 @@ async function launch(){
    }
  }
  function shoot(){
-   if(!actions.canFire){winding=queuedShot=false;fx.laserTo(null);return}
+   if(isTonyHuman()||!actions.canFire){winding=queuedShot=false;fx.laserTo(null);return}
    if(!rmb)fx.laserTo(null)
    if(!rmb&&(!winding||shotDelay>0))return
    const isMark1=suit===MARK1_SUIT
@@ -1794,7 +1822,7 @@ async function launch(){
      port.update(dt,pos,vel,flying,!flying&&landed)
      port.separate(pos,vel)
      scene.userData.classicFlight=mode==='play'&&!invasion.active&&!course.active&&!actions.incidents.active
-     pose(dt);if(mode==='play')tonyArmor?.update?.(dt,time);cameraFrame(dt)
+     pose(dt);if(mode==='play')tonyArmor?.update?.(dt,time,{speed:Math.hypot(vel.x,vel.z),vy:vel.y,landed,sprint:pressed('ShiftLeft','ShiftRight'),flying});cameraFrame(dt)
      targetLock?.update(camera,eye(),mode==='play'&&!actions.dead&&!pier.riding)
      if(mode==='play'){
        actions.render(dt,yaw);if(!actions.dead)activateRift(dt);shoot();gear.draw();course.update(dt,eye(),camera,notify,sound.click);hud(dt);rideInfo()
@@ -1831,6 +1859,10 @@ addEventListener('error',e=>{__telemetry.errors++;__telemetry.lastErr=e.message;
 addEventListener('unhandledrejection',e=>{__telemetry.errors++;__telemetry.lastErr=String(e.reason);if(DEBUG)console.warn('[AEGIS Guard] Recovered rejection:',e.reason);e.preventDefault()})
  if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,tonyArmor,helicarrierDefense,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
- if(!stepping)requestAnimationFrame(frame)
+ if(!stepping){
+   // Pre-compile city shaders asynchronously once during quiet menu idle time so starting gameplay is smooth
+   setTimeout(()=>{try{if(mode==='home')view.renderer.compileAsync?.(scene,camera)}catch{}},1400)
+   requestAnimationFrame(frame)
+ }
 }
 launch()

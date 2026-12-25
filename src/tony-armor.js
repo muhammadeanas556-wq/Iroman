@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { getTonyTemplate } from './mark85.js'
+import { getTonyTemplate, getWristbandTemplate, loadSuitAsset } from './mark85.js'
 import { suits, finishes } from './suits.js'
 import { buildSuitAssemblyRig } from './suit-assembly.js'
 
-// Cinematic Iron Man Armor Equip / Remove System + Tony Stark Unarmored Character + Wrist Control Device.
-// Uses 100% REAL GLB armor geometry via src/suit-assembly.js (ZERO placeholder cubes!).
+// Cinematic Iron Man Armor Equip / Remove System + Natural Humanoid Tony Stark + Supplied Smart Wristband.
+// Uses 100% REAL GLB armor geometry via src/suit-assembly.js and the supplied wristband.glb (ZERO placeholders).
 
 const SAVED_SUIT_KEY = 'aegis.selectedSuit'
 
@@ -27,17 +27,25 @@ export function saveSelectedSuitSlot(slot) {
 }
 
 export function createTonyArmorSystem(hero, hooks = {}) {
-  const { root, pivot, hip, spine, head, limbs } = hero
+  const { root, pivot, limbs } = hero
   let state = 'armored' // 'armored' | 'unarmored' | 'equipping' | 'removing'
+  let humanState = 'IRON_MAN_IDLE'
   let animT = 0
-  let animDur = 1.35
+  let animDur = 1.50
   let currentSuitSlot = 0
   let tonyRoot = null
   let tonyBones = null
   let tonyRest = null
   let tonyHipsRest = null
-  let wristHoloMat = null
+  let wristMat = null
   let wristRing = null
+  let wristbandMounted = false
+  let humanStride = 0
+  let humanMoveBlend = 0
+  let humanRunBlend = 0
+  let landAbsorb = 0
+  let wasAirborne = false
+  let wristCamWeight = 0
   const savedHeroVis = new Map()
 
   // Reusable real-GLB assembly cache (one cached assembly rig per suit slot)
@@ -47,20 +55,13 @@ export function createTonyArmorSystem(hero, hooks = {}) {
   const assemblyCache = new Map()
   let activeRig = null
 
-  const qInvRoot = new T.Quaternion()
-  const qParentW = new T.Quaternion()
   const qTmp = new T.Quaternion()
-  const qTmp2 = new T.Quaternion()
-  const qDelta = new T.Quaternion()
-  const qId = new T.Quaternion()
-  const vTmp = new T.Vector3()
-  const REST_PIVOT_Y = 1.035
+  const eTmp = new T.Euler()
 
   function getOrBuildSuitRig(slot) {
     if (assemblyCache.has(slot)) return assemblyCache.get(slot)
     let src = slot >= 27 ? hero.mark85?.statue?.(slot) : null
     if (!src && slot === 0) {
-      // Build reusable real-geometry assembly rig from procedural Titan suit (excluding ion plumes)
       src = new T.Group()
       hero.root.updateMatrixWorld(true)
       const inv = hero.root.matrixWorld.clone().invert()
@@ -81,13 +82,38 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     return rig
   }
 
+  function mountSuppliedWristband() {
+    if (wristbandMounted || !tonyBones) return
+    const wbTpl = getWristbandTemplate()
+    if (!wbTpl) { loadSuitAsset('wristband'); return }
+    // Attach supplied smart wristband snugly around Tony's left wrist (in hero space: LeftForeArm/LeftHand)
+    const wristParent = tonyBones.LeftForeArm || tonyBones.LeftHand
+    if (!wristParent) return
+    const wb = wbTpl.clone(true)
+    wb.name = 'SuppliedSmartWristband'
+    wb.position.set(0.16, -0.01, 0)
+    wb.rotation.set(0, 0, Math.PI / 2)
+    wb.scale.setScalar(1.05)
+    wb.traverse(o => {
+      if (o.isMesh && o.material) {
+        o.material = o.material.clone()
+        wristMat = o.material
+      }
+    })
+    wristParent.add(wb)
+    wristbandMounted = true
+  }
+
   function ensureTonyMounted() {
-    if (tonyRoot) return true
+    if (tonyRoot) {
+      mountSuppliedWristband()
+      return true
+    }
     const tpl = getTonyTemplate()
-    if (!tpl) return false
+    if (!tpl) { loadSuitAsset('tony'); return false }
+
     const tonyInner = clone(tpl)
-    // tony-stark.glb faces +Z natively; rotate PI around Y inside tonyRoot so Tony faces -Z forward
-    // matching hero.root AND all assembling Iron Man suits outside the Hangar (zero backwards armor)!
+    // Rotate tonyInner PI around Y so Tony faces -Z forward (exact same forward axis as hero.root & all suits!)
     tonyInner.rotation.y = Math.PI
     tonyRoot = new T.Group()
     tonyRoot.name = 'TonyStarkPlayer'
@@ -98,18 +124,20 @@ export function createTonyArmorSystem(hero, hooks = {}) {
 
     tonyBones = {}
     tonyRest = {}
-    const rootWorldInv = new T.Quaternion()
-    tonyRoot.getWorldQuaternion(rootWorldInv).invert()
 
-    const qArmFixL = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.62)
-    const qArmFixR = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.62)
+    // Relax T-pose arms down naturally at sides (+0.68 rad on LeftArm, -0.68 rad on RightArm in raw tonyInner space)
+    const qRelaxL = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.68)
+    const qRelaxR = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.68)
 
     tonyInner.traverse(o => {
-      if (o.isMesh && /WristHoloScreen/i.test(o.name)) {
-        wristHoloMat = o.material
+      // Hide old primitive wristband placeholder so the real supplied wristband.glb takes its place
+      if (/StarkWristDevice|WristHoloScreen/i.test(o.name)) {
+        o.visible = false
       }
       if (o.isBone) {
-        // After rotating tonyInner PI around Y, swap Left/Right bone keys so Left = -X and Right = +X in hero space!
+        if (o.name === 'LeftArm') o.quaternion.multiply(qRelaxL)
+        if (o.name === 'RightArm') o.quaternion.multiply(qRelaxR)
+        // After rotating tonyInner PI around Y, map bone keys so Left = -X (character's left) and Right = +X (character's right)
         const key = o.name.startsWith('Left')
           ? 'Right' + o.name.slice(4)
           : o.name.startsWith('Right')
@@ -117,17 +145,15 @@ export function createTonyArmorSystem(hero, hooks = {}) {
             : o.name
         if (!tonyBones[key]) {
           tonyBones[key] = o
-          const wq = new T.Quaternion()
-          o.getWorldQuaternion(wq).premultiply(rootWorldInv)
-          if (key === 'LeftArm' || key === 'LeftForeArm' || key === 'LeftHand') wq.premultiply(qArmFixL)
-          else if (key === 'RightArm' || key === 'RightForeArm' || key === 'RightHand') wq.premultiply(qArmFixR)
-          tonyRest[key] = { localQ: o.quaternion.clone(), worldQ: wq }
+          tonyRest[key] = { localQ: o.quaternion.clone(), localPos: o.position.clone() }
         }
       }
     })
+
     if (tonyBones.Hips) {
-      tonyHipsRest = tonyRoot.worldToLocal(tonyBones.Hips.getWorldPosition(new T.Vector3()))
+      tonyHipsRest = tonyBones.Hips.position.clone()
     }
+
     const wristParent = tonyBones.LeftForeArm || tonyBones.LeftHand
     if (wristParent) {
       wristRing = new T.Mesh(
@@ -135,19 +161,19 @@ export function createTonyArmorSystem(hero, hooks = {}) {
         new T.MeshBasicMaterial({ color: 0x5aefff, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
       )
       wristRing.name = 'WristHoloRing'
-      wristRing.position.set(-0.18, 0.04, 0)
+      wristRing.position.set(0.16, 0.02, 0)
       wristParent.add(wristRing)
     }
+
+    mountSuppliedWristband()
     return true
   }
 
-  function driveBone(name, deltaRootQ) {
-    const b = tonyBones?.[name], r = tonyRest?.[name]
+  function setBoneLocalEuler(key, rx, ry, rz) {
+    const b = tonyBones?.[key], r = tonyRest?.[key]
     if (!b || !r) return
-    b.parent.updateMatrixWorld(false)
-    b.parent.getWorldQuaternion(qParentW).premultiply(qInvRoot)
-    b.quaternion.copy(qParentW).invert().multiply(deltaRootQ).multiply(r.worldQ)
-    b.updateMatrixWorld(false)
+    qTmp.setFromEuler(eTmp.set(rx, ry, rz, 'YXZ'))
+    b.quaternion.copy(r.localQ).multiply(qTmp)
   }
 
   function setIronManSuitVisible(visible) {
@@ -162,9 +188,18 @@ export function createTonyArmorSystem(hero, hooks = {}) {
           ch.visible = false
         }
       }
+      // Also hide hand & foot thruster plumes while Tony is unarmored!
+      for (const limb of limbs) {
+        if (limb.handJet) limb.handJet.visible = false
+        if (limb.footJet) limb.footJet.visible = false
+      }
     } else {
       for (const [o, was] of savedHeroVis) o.visible = was
       savedHeroVis.clear()
+      for (const limb of limbs) {
+        if (limb.handJet) limb.handJet.visible = true
+        if (limb.footJet) limb.footJet.visible = true
+      }
       hero.setSuit(currentSuitSlot)
     }
   }
@@ -183,20 +218,21 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     if (state === 'armored') {
       state = 'removing'
       animT = 0
+      animDur = 1.45
+      if (tonyRoot) tonyRoot.visible = true
+      setIronManSuitVisible(false)
+      hooks.onArmorRemoving?.()
+      hooks.sound?.click?.()
+      hooks.notify?.('STARK WRISTBAND  /  DISENGAGING ARMOR', 2.0)
+    } else {
+      state = 'equipping'
+      animT = 0
       animDur = 1.50
       if (tonyRoot) tonyRoot.visible = true
       setIronManSuitVisible(false)
       hooks.sound?.click?.()
-      hooks.notify?.('STARK WRIST LINK  /  DISENGAGING ARMOR', 2.0)
-    } else {
-      state = 'equipping'
-      animT = 0
-      animDur = 1.65
-      if (tonyRoot) tonyRoot.visible = true
-      setIronManSuitVisible(false)
-      hooks.sound?.click?.()
       const suitName = suits[currentSuitSlot]?.title || 'Iron Man'
-      hooks.notify?.(`STARK WRIST LINK  /  EQUIPPING ${suitName.toUpperCase()}`, 2.4)
+      hooks.notify?.(`STARK WRISTBAND  /  EQUIPPING ${suitName.toUpperCase()}`, 2.2)
     }
     return true
   }
@@ -204,75 +240,169 @@ export function createTonyArmorSystem(hero, hooks = {}) {
   function forceArmored(slot) {
     if (slot != null) setSelectedSuit(slot)
     state = 'armored'
+    humanState = 'IRON_MAN_IDLE'
     animT = 0
+    wristCamWeight = 0
     if (activeRig) activeRig.group.visible = false
     if (tonyRoot) tonyRoot.visible = false
     setIronManSuitVisible(true)
   }
 
-  function syncTonySkeleton() {
+  // Natural procedural humanoid locomotion + wrist activation animation for Tony Stark.
+  function animateHumanTony(dt, time, move = {}, tapAmt = 0) {
     if (!tonyRoot || !tonyRoot.visible || !tonyBones?.Hips) return
-    root.getWorldQuaternion(qInvRoot).invert()
-    const rigDelta = (obj, out) => obj.getWorldQuaternion(out).premultiply(qInvRoot)
-    const qPivotHip = rigDelta(hip, qTmp).clone()
 
+    const speed = move.speed || 0
+    const landed = move.landed !== false
+    const vy = move.vy || 0
+    const sprinting = !!move.sprint
+
+    // Detect landing impact for knee absorption
+    if (!landed) wasAirborne = true
+    else if (wasAirborne) {
+      wasAirborne = false
+      landAbsorb = 1.0
+    }
+    landAbsorb = Math.max(0, landAbsorb - dt * 4.5)
+
+    // Smoothly blend idle -> walking -> running
+    const targetMove = landed ? Math.min(1, speed / 3.2) : 0
+    const targetRun = landed && sprinting && speed > 4.5 ? 1 : 0
+    humanMoveBlend = T.MathUtils.damp(humanMoveBlend, targetMove, 10, dt)
+    humanRunBlend = T.MathUtils.damp(humanRunBlend, targetRun, 8, dt)
+
+    // Advance stride phase proportional to actual ground speed (zero foot sliding!)
+    if (landed && speed > 0.25) {
+      const freq = T.MathUtils.lerp(5.8, 9.2, humanRunBlend)
+      humanStride += dt * freq * Math.min(1.4, speed / 5.5)
+    }
+
+    // Determine human state
+    if (tapAmt > 0.05) humanState = 'WRIST_ACTIVATION'
+    else if (state === 'equipping') humanState = 'SUIT_EQUIPPING'
+    else if (state === 'removing') humanState = 'SUIT_UNEQUIPPING'
+    else if (!landed) humanState = vy > 1.0 ? 'HUMAN_JUMPING' : 'HUMAN_FALLING'
+    else if (speed > 4.8 && sprinting) humanState = 'HUMAN_RUNNING'
+    else if (speed > 0.35) humanState = 'HUMAN_WALKING'
+    else humanState = 'HUMAN_IDLE'
+
+    const s = Math.sin(humanStride)
+    const c = Math.cos(humanStride)
+    const mb = humanMoveBlend
+    const rb = humanRunBlend
+    const breath = Math.sin(time * 2.1)
+
+    // 1. Hips: vertical stride bob + landing crouch + pelvic counter-rotation
     if (tonyHipsRest) {
-      vTmp.set(
-        tonyHipsRest.x + pivot.position.x,
-        tonyHipsRest.y + (pivot.position.y - REST_PIVOT_Y),
-        tonyHipsRest.z + pivot.position.z
+      const strideBob = Math.abs(c) * (0.028 + 0.025 * rb) * mb
+      const landDip = -0.10 * Math.sin(landAbsorb * Math.PI)
+      tonyBones.Hips.position.set(
+        tonyHipsRest.x,
+        tonyHipsRest.y + strideBob + landDip + 0.006 * breath * (1 - mb),
+        tonyHipsRest.z
       )
-      tonyRoot.localToWorld(vTmp)
-      tonyBones.Hips.parent.updateMatrixWorld(false)
-      tonyBones.Hips.parent.worldToLocal(vTmp)
-      tonyBones.Hips.position.copy(vTmp)
-      driveBone('Hips', qPivotHip)
+    }
+    const hipTwist = s * (0.08 + 0.06 * rb) * mb
+    const hipTilt = c * 0.03 * mb
+    setBoneLocalEuler('Hips', 0, hipTwist, hipTilt)
+
+    // 2. Spine & Torso: forward lean when running, breathing when idle, counter-twist to hips
+    const forwardLean = (0.06 + 0.14 * rb) * mb + (landed ? 0 : (vy < -3 ? 0.14 : -0.06))
+    setBoneLocalEuler('Spine', forwardLean * 0.5, -hipTwist * 0.45, 0)
+    setBoneLocalEuler('Spine1', forwardLean * 0.5 + 0.015 * breath, -hipTwist * 0.45, 0)
+    setBoneLocalEuler('Spine2', 0.015 * breath, -hipTwist * 0.25, 0)
+
+    // 3. Legs: natural walking/running gait with knee flexion, or jumping/falling tuck!
+    if (landed) {
+      const legSwing = (0.48 + 0.32 * rb) * mb
+      const lThigh = s * legSwing
+      const rThigh = -s * legSwing
+      // Knee bends smoothly during swing lift (never hyperextends!)
+      const lKnee = Math.max(0, -c) * (0.52 + 0.38 * rb) * mb + 0.22 * landAbsorb
+      const rKnee = Math.max(0, c) * (0.52 + 0.38 * rb) * mb + 0.22 * landAbsorb
+      setBoneLocalEuler('LeftUpLeg', lThigh - 0.12 * landAbsorb, 0, 0)
+      setBoneLocalEuler('LeftLeg', -lKnee, 0, 0)
+      setBoneLocalEuler('LeftFoot', lKnee * 0.35, 0, 0)
+      setBoneLocalEuler('RightUpLeg', rThigh - 0.12 * landAbsorb, 0, 0)
+      setBoneLocalEuler('RightLeg', -rKnee, 0, 0)
+      setBoneLocalEuler('RightFoot', rKnee * 0.35, 0, 0)
+    } else {
+      // Natural airborne jump/fall posture with gentle wind balance
+      const fallFlutter = Math.sin(time * 7.5) * 0.08
+      const tuck = vy > 0 ? 0.42 : 0.26
+      setBoneLocalEuler('LeftUpLeg', tuck + fallFlutter, 0, -0.06)
+      setBoneLocalEuler('LeftLeg', -(tuck * 1.35), 0, 0)
+      setBoneLocalEuler('LeftFoot', 0.20, 0, 0)
+      setBoneLocalEuler('RightUpLeg', tuck * 0.7 - fallFlutter, 0, 0.06)
+      setBoneLocalEuler('RightLeg', -(tuck * 1.1), 0, 0)
+      setBoneLocalEuler('RightFoot', 0.18, 0, 0)
     }
 
-    const qSpineW = rigDelta(spine, qTmp).clone()
-    const qSpineDiff = qTmp2.copy(qPivotHip).invert().multiply(qSpineW)
-    driveBone('Spine', qDelta.copy(qPivotHip).multiply(qTmp.copy(qId).slerp(qSpineDiff, 0.35)))
-    driveBone('Spine1', qDelta.copy(qPivotHip).multiply(qTmp.copy(qId).slerp(qSpineDiff, 0.70)))
-    driveBone('Spine2', qSpineW)
+    // 4. Arms & Head: natural arm swing OR cinematic wrist-activation gesture!
+    if (tapAmt > 0.001) {
+      // CINEMATIC WRIST ACTIVATION:
+      // Left arm raises smartwatch toward chest/face, wrist turns toward Tony;
+      // Head tilts & turns down to look directly at the wristwatch;
+      // Right arm reaches naturally across to tap/click the wristband!
+      setBoneLocalEuler('LeftArm', -0.95 * tapAmt, 0.42 * tapAmt, -0.35 * tapAmt)
+      setBoneLocalEuler('LeftForeArm', -0.92 * tapAmt, 0.45 * tapAmt, 0.32 * tapAmt)
+      setBoneLocalEuler('LeftHand', 0.22 * tapAmt, -0.35 * tapAmt, 0)
 
-    const qHeadW = rigDelta(head, qTmp).clone()
-    const qHeadDiff = qTmp2.copy(qSpineW).invert().multiply(qHeadW)
-    driveBone('Neck', qDelta.copy(qSpineW).multiply(qTmp.copy(qId).slerp(qHeadDiff, 0.40)))
-    driveBone('Head', qHeadW)
+      setBoneLocalEuler('RightArm', -0.98 * tapAmt, -0.52 * tapAmt, 0.42 * tapAmt)
+      setBoneLocalEuler('RightForeArm', -1.05 * tapAmt, -0.38 * tapAmt, -0.32 * tapAmt)
+      setBoneLocalEuler('RightHand', 0.15 * tapAmt, 0.20 * tapAmt, 0)
 
-    for (const limb of limbs) {
-      const side = limb.s > 0 ? 'Right' : 'Left'
-      const armD = qTmp2.copy(qPivotHip).slerp(rigDelta(limb.arm, qTmp), 0.35)
-      driveBone(side + 'Arm', armD)
-      if (tonyBones[side + 'ForeArm'] && tonyRest[side + 'ForeArm']) {
-        tonyBones[side + 'ForeArm'].quaternion.copy(tonyRest[side + 'ForeArm'].localQ)
-      }
-      if (tonyBones[side + 'Hand'] && tonyRest[side + 'Hand']) {
-        tonyBones[side + 'Hand'].quaternion.copy(tonyRest[side + 'Hand'].localQ)
-      }
-      driveBone(side + 'UpLeg', qTmp2.copy(qPivotHip).slerp(rigDelta(limb.thigh, qTmp), 0.5))
-      driveBone(side + 'Leg', qTmp2.copy(qPivotHip).slerp(rigDelta(limb.knee, qTmp), 0.5))
-      driveBone(side + 'Foot', qTmp2.copy(qPivotHip).slerp(rigDelta(limb.boot, qTmp), 0.4))
+      setBoneLocalEuler('Neck', 0.24 * tapAmt, 0.22 * tapAmt, 0)
+      setBoneLocalEuler('Head', 0.28 * tapAmt, 0.24 * tapAmt, 0)
+    } else if (landed) {
+      const armSwing = (0.38 + 0.36 * rb) * mb
+      const elbowBase = 0.16 + (0.28 + 0.45 * rb) * mb
+      setBoneLocalEuler('LeftArm', -s * armSwing, 0, 0.04 * breath)
+      setBoneLocalEuler('LeftForeArm', -(elbowBase + Math.max(0, -s) * 0.25 * mb), 0, 0)
+      setBoneLocalEuler('LeftHand', 0, 0, 0)
+
+      setBoneLocalEuler('RightArm', s * armSwing, 0, -0.04 * breath)
+      setBoneLocalEuler('RightForeArm', -(elbowBase + Math.max(0, s) * 0.25 * mb), 0, 0)
+      setBoneLocalEuler('RightHand', 0, 0, 0)
+
+      // Stabilize head looking forward
+      setBoneLocalEuler('Neck', -forwardLean * 0.35, 0, 0)
+      setBoneLocalEuler('Head', -forwardLean * 0.35 + 0.02 * Math.sin(time * 0.9), 0.04 * Math.sin(time * 0.65) * (1 - mb), 0)
+    } else {
+      // Airborne balance arms
+      const wave = Math.sin(time * 6.5) * 0.10
+      setBoneLocalEuler('LeftArm', -0.38 + wave, 0, -0.45)
+      setBoneLocalEuler('LeftForeArm', -0.42, 0, 0)
+      setBoneLocalEuler('RightArm', -0.38 - wave, 0, 0.45)
+      setBoneLocalEuler('RightForeArm', -0.42, 0, 0)
+      setBoneLocalEuler('Neck', 0.06, 0, 0)
+      setBoneLocalEuler('Head', 0.08, 0, 0)
     }
+
     tonyRoot.updateMatrixWorld(true)
   }
 
-  function update(dt, time = 0) {
+  function update(dt, time = 0, move = {}) {
     ensureTonyMounted()
 
     if (state === 'unarmored') {
       if (tonyRoot) tonyRoot.visible = true
       setIronManSuitVisible(false)
       if (activeRig) activeRig.group.visible = false
-      if (wristRing) wristRing.material.opacity = 0.22 + 0.12 * Math.sin(time * 4)
-      if (wristHoloMat) wristHoloMat.emissiveIntensity = 1.6 + 0.4 * Math.sin(time * 4)
-      syncTonySkeleton()
+      wristCamWeight = T.MathUtils.damp(wristCamWeight, 0, 8, dt)
+      if (wristRing) wristRing.material.opacity = 0.18 + 0.10 * Math.sin(time * 4)
+      if (wristMat) wristMat.emissiveIntensity = 0.4 + 0.2 * Math.sin(time * 4)
+      animateHumanTony(dt, time, move, 0)
       return
     }
 
     if (state === 'armored') {
       if (tonyRoot) tonyRoot.visible = false
       if (activeRig) activeRig.group.visible = false
+      wristCamWeight = T.MathUtils.damp(wristCamWeight, 0, 8, dt)
+      humanState = move.flying
+        ? (move.speed > 12 ? 'IRON_MAN_FLYING' : 'IRON_MAN_HOVERING')
+        : (!move.landed ? 'IRON_MAN_FALLING' : move.speed > 4.8 && move.sprint ? 'IRON_MAN_RUNNING' : move.speed > 0.35 ? 'IRON_MAN_WALKING' : 'IRON_MAN_IDLE')
       return
     }
 
@@ -282,20 +412,26 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     if (tonyRoot) tonyRoot.visible = true
     setIronManSuitVisible(false)
 
-    // Phase 1 (0..0.26): Tony raises left wrist watch & taps it with right hand while wrist holo surges
-    const tapAmt = rawP < 0.26 ? Math.sin((rawP / 0.26) * Math.PI) : 0
-    if (wristRing) {
-      wristRing.material.opacity = 0.88 * tapAmt
-      wristRing.scale.setScalar(1 + 0.75 * tapAmt)
-      wristRing.rotation.z = time * 6
-    }
-    if (wristHoloMat) wristHoloMat.emissiveIntensity = 1.8 + 4.2 * tapAmt
+    // Phase 1 (0..0.32): Cinematic wrist activation (arm raise + head look + right-hand tap + camera focus)
+    const tapAmt = rawP < 0.34 ? Math.sin((rawP / 0.34) * Math.PI) : 0
+    // Smooth cinematic camera weight: focuses on Tony's wrist tap, then eases cleanly back to chase cam
+    const targetCam = rawP < 0.55 ? Math.sin(Math.min(1, rawP / 0.55) * Math.PI) : 0
+    wristCamWeight = T.MathUtils.damp(wristCamWeight, targetCam, 12, dt)
 
-    // Phase 2 (0.26..1.00): Drive REAL GLB armor components (boots/legs -> waist/chest/back -> shoulders/arms -> helmet)
+    if (wristRing) {
+      wristRing.material.opacity = 0.92 * tapAmt
+      wristRing.scale.setScalar(1 + 0.85 * tapAmt)
+      wristRing.rotation.z = time * 8
+    }
+    if (wristMat) wristMat.emissiveIntensity = 0.4 + 4.5 * tapAmt
+
+    // Phase 2 (0.28..1.00): Fast, complete REAL GLB armor assembly/disassembly (boots -> legs -> waist/chest/back -> arms -> helmet last)
     if (activeRig) {
-      if (rawP >= 0.26) {
-        const armP = Math.min(1, (rawP - 0.26) / 0.74)
+      if (rawP >= 0.28) {
+        const armP = Math.min(1, (rawP - 0.28) / 0.72)
         activeRig.apply(armP, { reverse: state === 'removing' })
+        // Once chest & helmet cover Tony during equip, hide inner Tony jacket so zero clipping occurs
+        if (state === 'equipping' && tonyRoot) tonyRoot.visible = armP < 0.80
       } else if (state === 'removing') {
         activeRig.apply(0, { reverse: true, stayEquipped: true })
       } else {
@@ -303,41 +439,25 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       }
     }
 
-    syncTonySkeleton()
-    // Overlay realistic wrist-tap arm gesture during Phase 1
-    if (tapAmt > 0.001 && tonyBones && tonyRest) {
-      const e = new T.Euler()
-      if (tonyBones.LeftArm) {
-        qTmp.setFromEuler(e.set(0.85 * tapAmt, 0.45 * tapAmt, -0.45 * tapAmt, 'YXZ'))
-        tonyBones.LeftArm.quaternion.multiply(qTmp)
-      }
-      if (tonyBones.LeftForeArm) {
-        qTmp.setFromEuler(e.set(0.95 * tapAmt, 0.35 * tapAmt, 0.35 * tapAmt, 'YXZ'))
-        tonyBones.LeftForeArm.quaternion.multiply(qTmp)
-      }
-      if (tonyBones.RightArm) {
-        qTmp.setFromEuler(e.set(0.92 * tapAmt, -0.55 * tapAmt, 0.48 * tapAmt, 'YXZ'))
-        tonyBones.RightArm.quaternion.multiply(qTmp)
-      }
-      if (tonyBones.RightForeArm) {
-        qTmp.setFromEuler(e.set(1.05 * tapAmt, -0.35 * tapAmt, -0.38 * tapAmt, 'YXZ'))
-        tonyBones.RightForeArm.quaternion.multiply(qTmp)
-      }
-      tonyRoot.updateMatrixWorld(true)
-    }
+    animateHumanTony(dt, time, move, tapAmt)
 
     if (rawP >= 1) {
       if (activeRig) activeRig.group.visible = false
+      wristCamWeight = 0
       if (state === 'equipping') {
         state = 'armored'
+        humanState = move.landed ? 'IRON_MAN_IDLE' : 'IRON_MAN_HOVERING'
         if (tonyRoot) tonyRoot.visible = false
         setIronManSuitVisible(true)
+        hooks.onArmorEquipped?.()
         hooks.fx?.flash?.(hero.root.position.clone().add(new T.Vector3(0, 1.4, 0)), finishes[currentSuitSlot]?.[7] ?? 0x6ef2ff, 3.2, 0.22)
         hooks.sound?.suit?.(currentSuitSlot)
       } else {
         state = 'unarmored'
+        humanState = move.landed ? 'HUMAN_IDLE' : 'HUMAN_FALLING'
         if (tonyRoot) tonyRoot.visible = true
         setIronManSuitVisible(false)
+        hooks.onArmorRemoved?.()
         hooks.notify?.('ARMOR REMOVED  /  PRESS [BACKSPACE] TO EQUIP', 2.2)
       }
     }
@@ -349,8 +469,10 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     forceArmored,
     update,
     get state() { return state },
+    get humanState() { return humanState },
     get armored() { return state === 'armored' },
     get animating() { return state === 'equipping' || state === 'removing' },
+    get wristCameraWeight() { return wristCamWeight },
     get selectedSuit() { return currentSuitSlot }
   }
 }

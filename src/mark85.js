@@ -26,7 +26,7 @@ const SUIT_CFG = {
   [HULKBUSTER_SUIT]: {
     tpl: 'hulkbuster',
     name: 'Hulkbuster',
-    armAngle: 0.24,
+    armAngle: 0.28,
     handYaw: 0,
     relaxStatue: 0,
     stormbreaker: false
@@ -67,7 +67,7 @@ const SUIT_CFG = {
   [MARK1_SUIT]: {
     tpl: 'mark1',
     name: 'Mark 1',
-    armAngle: 0.30,
+    armAngle: 0.34,
     handYaw: 0,
     relaxStatue: 0,
     stormbreaker: false
@@ -75,7 +75,7 @@ const SUIT_CFG = {
   [WARMACHINE_SUIT]: {
     tpl: 'warmachine',
     name: 'War Machine',
-    armAngle: 0.42,
+    armAngle: 0.44,
     handYaw: 0,
     relaxStatue: 0.16,
     stormbreaker: false
@@ -122,9 +122,11 @@ function capTextureForDevice(tex, maxDim) {
 
 function polishScene(scene, key) {
   const hw = detectDeviceProfile()
-  // Keep hero suit textures crisp: 2048px on Desktop/Laptop, 1024px on Mobile (never blur down to 512px!)
-  const maxTexDim = hw.isMobile ? 1024 : 2048
-  const aniso = hw.isMobile ? 2 : 8
+  // Device-aware texture budget: 512px on legacy/low-RAM mobile (iPhone 6 / low Android),
+  // 1024px on mid mobile/low laptop, 2048px on desktop/high-end.
+  const lowMemMobile = hw.isMobile && (hw.tier === 'low' || (navigator.deviceMemory && navigator.deviceMemory <= 3))
+  const maxTexDim = lowMemMobile ? 512 : (hw.isMobile || hw.tier === 'low') ? 1024 : 2048
+  const aniso = hw.tier === 'low' ? 1 : hw.isMobile ? 2 : 8
   const texSlots = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']
   scene.traverse(o => {
     if (!o.isMesh) return
@@ -230,6 +232,10 @@ export function getStormbreakerTemplate() {
 
 export function getTonyTemplate() {
   return templates.tony || null
+}
+
+export function getWristbandTemplate() {
+  return templates.wristband || null
 }
 
 // Load custom suit GLBs + Thor's Stormbreaker once with their original PBR maps.
@@ -404,21 +410,26 @@ function articulateRigidSuit(srcScene, key) {
   for (const src of meshes) {
     const g = src.geometry
     const pos = g.attributes.position
+    const posArr = pos.array
     const idx = g.index
-    const triTotal = Math.floor((idx ? idx.count : pos.count) / 3)
+    const idxArr = idx ? idx.array : null
+    const triTotal = Math.floor((idxArr ? idxArr.length : pos.count) / 3)
     if (triTotal <= 0) continue
 
-    const mWorld = src.matrixWorld
+    const e = src.matrixWorld.elements
+    const e0 = e[0], e1 = e[1], e4 = e[4], e5 = e[5], e8 = e[8], e9 = e[9], e12 = e[12], e13 = e[13]
     const buckets = {}
     for (let t = 0; t < triTotal; t++) {
-      const i0 = idx ? idx.getX(t * 3) : t * 3
-      const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1
-      const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2
-      vA.fromBufferAttribute(pos, i0).applyMatrix4(mWorld)
-      vB.fromBufferAttribute(pos, i1).applyMatrix4(mWorld)
-      vC.fromBufferAttribute(pos, i2).applyMatrix4(mWorld)
-      const mx = (vA.x + vB.x + vC.x) / 3
-      const my = (vA.y + vB.y + vC.y) / 3
+      const t3 = t * 3
+      const i0 = idxArr ? idxArr[t3] : t3
+      const i1 = idxArr ? idxArr[t3 + 1] : t3 + 1
+      const i2 = idxArr ? idxArr[t3 + 2] : t3 + 2
+      const a3 = i0 * 3, b3 = i1 * 3, c3 = i2 * 3
+      const rx = (posArr[a3] + posArr[b3] + posArr[c3]) * 0.3333333
+      const ry = (posArr[a3 + 1] + posArr[b3 + 1] + posArr[c3 + 1]) * 0.3333333
+      const rz = (posArr[a3 + 2] + posArr[b3 + 2] + posArr[c3 + 2]) * 0.3333333
+      const mx = e0 * rx + e4 * ry + e8 * rz + e12
+      const my = e1 * rx + e5 * ry + e9 * rz + e13
       const bKey = classifyTri(mx, my)
       ;(buckets[bKey] ||= []).push(i0, i1, i2)
     }
@@ -481,17 +492,24 @@ export function prepareMark85(urlLoader) {
       if (!raw) return null
       const map = typeof raw === 'string' ? { mark85: raw } : raw
       Object.assign(assetUrls, map)
-      // Non-blocking background streaming: NEVER stall game startup waiting for all 7 GLBs!
-      // Kick off parallel background prefetch immediately after resolving boot.
-      const keys = Object.keys(map)
-      setTimeout(() => {
-        ;(async () => {
-          // Load in small parallel batches of 2 so mobile & laptop stay responsive
-          for (let i = 0; i < keys.length; i += 2) {
-            await Promise.all(keys.slice(i, i + 2).map(k => loadSuitAsset(k)))
-          }
-        })()
-      }, 40)
+      // SMART PRIORITY-BASED LAZY LOADING:
+      // Do NOT parse all 8 GLBs eagerly at startup! Load ONLY the saved active suit immediately (HIGH priority),
+      // and defer secondary assets (tony, wristband) to quiet idle time; other Hangar suits load progressively on demand.
+      let priorityKey = null
+      try {
+        const savedSlot = parseInt(globalThis.localStorage?.getItem('aegis.selectedSuit') || '0', 10)
+        priorityKey = SUIT_CFG[savedSlot]?.tpl || null
+      } catch {}
+      if (priorityKey && map[priorityKey]) {
+        setTimeout(() => { loadSuitAsset(priorityKey) }, 120)
+      }
+      // Low-priority background prefetch of Tony + wristband only after menu settles (never competes with boot!)
+      const idle = globalThis.requestIdleCallback || (fn => setTimeout(fn, 1800))
+      idle(() => {
+        if (map.tony) loadSuitAsset('tony').then(() => {
+          if (map.wristband) setTimeout(() => loadSuitAsset('wristband'), 400)
+        })
+      })
       return true
     } catch (e) {
       console.warn('Custom suit assets failed to load', e)
@@ -1318,18 +1336,15 @@ export function attachMark85(rig) {
       const sp = RIGID_SUIT_SPECS[entry.cfg.tpl]
       if (sp) {
         // Articulated rigid-part suits (Mark 1, War Machine, Hulkbuster):
-        // Full arm raising when firing/aiming + natural calibrated walking/running/flight limb motion!
-        const armK = state?.aim || state?.firing ? 1.0 : sp.armDamp
+        // FULL 1.0 arm, elbow, wrist & hand articulation matching Mark 85 & Mark 46 during
+        // walking, running, hovering, flying, boosting, and repulsor firing!
+        driveBone(bones, rest, side + 'Arm', baseArm)
+        driveBone(bones, rest, side + 'ForeArm', baseFore)
+        driveBone(bones, rest, side + 'Hand', baseHand)
         const legK = sp.legDamp
-        const armD = qTmp2.copy(qPivotHip).slerp(baseArm, armK)
-        const foreD = qTmp.copy(armD).slerp(baseFore, armK)
-        const handD = qPoseA.copy(foreD).slerp(baseHand, armK)
         const thighD = qPoseB.copy(qPivotHip).slerp(rigDelta(limb.thigh, qDelta), legK)
         const legD = qDelta.copy(thighD).slerp(rigDelta(limb.knee, qTmp), legK)
         const footD = qTmp.copy(legD).slerp(rigDelta(limb.boot, qTmp2), legK)
-        driveBone(bones, rest, side + 'Arm', armD)
-        driveBone(bones, rest, side + 'ForeArm', foreD)
-        driveBone(bones, rest, side + 'Hand', handD)
         driveBone(bones, rest, side + 'UpLeg', thighD)
         driveBone(bones, rest, side + 'Leg', legD)
         driveBone(bones, rest, side + 'Foot', footD)

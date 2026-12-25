@@ -3,8 +3,9 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js'
-import {getTonyTemplate, loadSuitAsset} from './mark85.js'
+import {getTonyTemplate, getWristbandTemplate, loadSuitAsset} from './mark85.js'
 import {buildSuitAssemblyRig} from './suit-assembly.js'
+import {detectDeviceProfile} from './device-tier.js'
 
 const PI=Math.PI, TAU=2*PI, {clamp,lerp,smoothstep}=T.MathUtils
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
@@ -123,7 +124,16 @@ function plaque(i,name,color,plate){
 // A rough, panelled deck. Reflections only refresh when the camera or platforms
 // move and a few times per second while idle. The close-up never sees the deck.
 function deck(){
-  const floor=new Reflector(new T.PlaneGeometry(46,37),{textureWidth:576,textureHeight:320,multisample:0,clipBias:.001})
+  const hw=detectDeviceProfile()
+  const skipMirror=hw.tier==='low'||hw.isMobile
+  if(skipMirror){
+    // Low-end / mobile: crisp metallic dark deck without expensive 2x full-scene Reflector pass!
+    const m=new T.Mesh(new T.PlaneGeometry(46,37),new T.MeshStandardMaterial({color:0x0c1624,metalness:.68,roughness:.38}))
+    m.rotation.x=-PI/2;m.position.set(0,-.348,0)
+    m.tick=(_t,_m,visible)=>{m.visible=visible}
+    return m
+  }
+  const floor=new Reflector(new T.PlaneGeometry(46,37),{textureWidth:512,textureHeight:288,multisample:0,clipBias:.001})
   floor.rotation.x=-PI/2
   floor.position.set(0,-.348,0)
   floor.material.vertexShader='varying vec2 tile;\n'+floor.material.vertexShader.replace('vUv =','tile=position.xy; vUv =')
@@ -147,7 +157,8 @@ function deck(){
   const draw=floor.onBeforeRender
   let dirty=true,stamp=0,last=-1
   floor.onBeforeRender=function(...args){
-    if(dirty||stamp-last>.16){draw.apply(this,args);last=stamp;dirty=false}
+    // Throttle mirror redraws to at most ~4 Hz so Hangar entry/exit transitions NEVER double-render every frame!
+    if((dirty&&stamp-last>.22)||stamp-last>.35){draw.apply(this,args);last=stamp;dirty=false}
   }
   floor.tick=(time,motion,visible)=>{dirty=dirty||motion;stamp=time;floor.visible=visible}
   return floor
@@ -375,9 +386,24 @@ export function hangar(world,hero,suits){
   tonyHolder.position.set(0,.15,0)
   tonyHolder.rotation.y=0 // faces -Z toward the semicircular suit pods (camera behind Tony!)
   labRoom.add(tonyHolder)
-  let tonyAvatar=null,tonyBones=null,tonyRest=null,tonyWristMat=null,tonyWristRing=null
+  let tonyAvatar=null,tonyBones=null,tonyRest=null,tonyWristMat=null,tonyWristRing=null,tonyWbMounted=false
+  function mountHangarWristband(){
+    if(tonyWbMounted||!tonyBones)return
+    const wbTpl=getWristbandTemplate()
+    if(!wbTpl){loadSuitAsset('wristband');return}
+    const wp=tonyBones.LeftForeArm||tonyBones.LeftHand
+    if(!wp)return
+    const wb=wbTpl.clone(true)
+    wb.name='HangarSuppliedWristband'
+    wb.position.set(-.16,-.01,0)
+    wb.rotation.set(0,0,PI/2)
+    wb.scale.setScalar(1.05)
+    wb.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();tonyWristMat=o.material}})
+    wp.add(wb)
+    tonyWbMounted=true
+  }
   function ensureTonyCenter(){
-    if(tonyAvatar)return
+    if(tonyAvatar){mountHangarWristband();return}
     const tpl=getTonyTemplate()
     if(!tpl){loadSuitAsset('tony');return}
     tonyAvatar=cloneSkinned(tpl)
@@ -387,7 +413,7 @@ export function hangar(world,hero,suits){
     const qR=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-0.62)
     tonyBones={};tonyRest={}
     tonyAvatar.traverse(o=>{
-      if(o.isMesh&&/WristHoloScreen/i.test(o.name))tonyWristMat=o.material
+      if(/StarkWristDevice|WristHoloScreen/i.test(o.name))o.visible=false
       if(o.isBone){
         if(o.name==='LeftArm')o.quaternion.multiply(qL)
         if(o.name==='RightArm')o.quaternion.multiply(qR)
@@ -401,9 +427,10 @@ export function hangar(world,hero,suits){
         new T.TorusGeometry(.068,.007,8,24).rotateX(PI/2),
         new T.MeshBasicMaterial({color:0x5aefff,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
       )
-      tonyWristRing.position.set(-.18,.04,0)
+      tonyWristRing.position.set(-.16,.02,0)
       wp.add(tonyWristRing)
     }
+    mountHangarWristband()
     tonyHolder.add(tonyAvatar)
     tonyAvatar.updateMatrixWorld(true)
   }
@@ -448,10 +475,12 @@ export function hangar(world,hero,suits){
   function getOrBuildAssembly(podIdx){
     const slot=suits[podIdx]?.slot
     if(assemblyCache.has(slot))return assemblyCache.get(slot)
-    const src=slot>=27?hero.mark85?.statue?.(slot):stands[podIdx]?.pilot
+    // REUSE the already-mounted pod statue directly (zero duplicate SkeletonUtils.clone() freeze on click!)
+    const podPilot=stands[podIdx]?.pilot
+    const src=(podPilot&&podPilot.children.length>0)?podPilot:(slot>=27?hero.mark85?.statue?.(slot):null)
     if(!src)return null
     const rig=buildSuitAssemblyRig(src,{glowColor:suits[podIdx]?.color??0x7ef4ff})
-    if(slot===28)rig.group.scale.setScalar(.86)
+    if(slot===28&&src!==podPilot)rig.group.scale.setScalar(.86)
     equipFx.add(rig.group)
     assemblyCache.set(slot,rig)
     return rig
@@ -560,8 +589,10 @@ export function hangar(world,hero,suits){
     if(!init&&expanded)triggerHangarEquip(index)
   }
   select(0,true)
+  let statueLoadingOne=false
   function ensureCustomStatues(){
     ensureTonyCenter()
+    // PROGRESSIVE 1-PER-FRAME MOUNTING: Never freeze the main thread mounting all 6 GLB suits in one frame!
     for(let i=0;i<stands.length;i++){
       const s=stands[i]
       const idx=s.pilot.userData?.lazySuit
@@ -571,6 +602,12 @@ export function hangar(world,hero,suits){
           if(idx===28)built.scale.setScalar(.86)
           s.pilot.add(built)
           delete s.pilot.userData.lazySuit
+          return // Mount at most 1 statue per frame for butter-smooth Hangar entry!
+        }else if(!statueLoadingOne){
+          // Trigger progressive sequential fetch for uncached suits one at a time
+          statueLoadingOne=true
+          setTimeout(()=>{statueLoadingOne=false},140)
+          return
         }
       }
     }
