@@ -75,9 +75,9 @@ const SUIT_CFG = {
   [WARMACHINE_SUIT]: {
     tpl: 'warmachine',
     name: 'War Machine',
-    armAngle: 0.32,
+    armAngle: 0,
     handYaw: 0,
-    relaxStatue: 0.18,
+    relaxStatue: 0,
     stormbreaker: false
   }
 }
@@ -122,7 +122,9 @@ function capTextureForDevice(tex, maxDim) {
 
 function polishScene(scene, key) {
   const hw = detectDeviceProfile()
-  const maxTexDim = hw.isMobile ? 512 : hw.tier === 'low' ? 1024 : 2048
+  // Keep hero suit textures crisp: 2048px on Desktop/Laptop, 1024px on Mobile (never blur down to 512px!)
+  const maxTexDim = hw.isMobile ? 1024 : 2048
+  const aniso = hw.isMobile ? 2 : 8
   const texSlots = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']
   scene.traverse(o => {
     if (!o.isMesh) return
@@ -135,12 +137,11 @@ function polishScene(scene, key) {
     if (isDenseHandle) o.userData.mirrorSkip = true
     for (const m of [].concat(o.material)) {
       if (!m) continue
-      if (maxTexDim < 2048) {
-        for (const slot of texSlots) {
-          if (m[slot]) {
-            capTextureForDevice(m[slot], maxTexDim)
-            m[slot].anisotropy = 1
-          }
+      for (const slot of texSlots) {
+        if (m[slot]) {
+          if (maxTexDim < 2048) capTextureForDevice(m[slot], maxTexDim)
+          m[slot].anisotropy = aniso
+          m[slot].needsUpdate = true
         }
       }
       if (!m.transparent) m.side = T.FrontSide
@@ -288,6 +289,44 @@ function simplifyStormbreakerGeometry(rootObj) {
   })
 }
 
+const assetUrls = {}
+const inflightLoads = new Map()
+let sharedLoader = null
+
+function getLoader() {
+  if (!sharedLoader) {
+    sharedLoader = new GLTFLoader()
+    try { sharedLoader.setMeshoptDecoder(MeshoptDecoder) } catch {}
+  }
+  return sharedLoader
+}
+
+export function loadSuitAsset(key) {
+  if (templates[key]) return Promise.resolve(templates[key])
+  if (inflightLoads.has(key)) return inflightLoads.get(key)
+  const url = assetUrls[key]
+  if (!url || typeof document === 'undefined') return Promise.resolve(null)
+  const p = (async () => {
+    try {
+      const gltf = await getLoader().loadAsync(url)
+      if (key === 'stormbreaker') simplifyStormbreakerGeometry(gltf.scene)
+      polishScene(gltf.scene, key)
+      if (key === 'stormbreaker') {
+        gltf.scene.traverse(o => { if (o.isMesh) o.castShadow = false })
+      }
+      templates[key] = gltf.scene
+      return gltf.scene
+    } catch (e) {
+      console.warn(`Custom asset "${key}" failed to load`, e)
+      return null
+    } finally {
+      inflightLoads.delete(key)
+    }
+  })()
+  inflightLoads.set(key, p)
+  return p
+}
+
 export function prepareMark85(urlLoader) {
   if (loading) return loading
   if (typeof document === 'undefined' || !urlLoader) return (loading = Promise.resolve(null))
@@ -296,24 +335,19 @@ export function prepareMark85(urlLoader) {
       const raw = typeof urlLoader === 'function' ? await urlLoader() : urlLoader
       if (!raw) return null
       const map = typeof raw === 'string' ? { mark85: raw } : raw
-      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-      const yieldFrame = () => new Promise(r => setTimeout(r, 32))
-      for (const [key, url] of Object.entries(map)) {
-        if (!url) continue
-        try {
-          const gltf = await loader.loadAsync(url)
-          if (key === 'stormbreaker') simplifyStormbreakerGeometry(gltf.scene)
-          polishScene(gltf.scene, key)
-          if (key === 'stormbreaker') {
-            gltf.scene.traverse(o => { if (o.isMesh) o.castShadow = false })
+      Object.assign(assetUrls, map)
+      // Non-blocking background streaming: NEVER stall game startup waiting for all 7 GLBs!
+      // Kick off parallel background prefetch immediately after resolving boot.
+      const keys = Object.keys(map)
+      setTimeout(() => {
+        ;(async () => {
+          // Load in small parallel batches of 2 so mobile & laptop stay responsive
+          for (let i = 0; i < keys.length; i += 2) {
+            await Promise.all(keys.slice(i, i + 2).map(k => loadSuitAsset(k)))
           }
-          templates[key] = gltf.scene
-        } catch (e) {
-          console.warn(`Custom asset "${key}" failed to load`, e)
-        }
-        await yieldFrame()
-      }
-      return templates.mark85 || null
+        })()
+      }, 40)
+      return true
     } catch (e) {
       console.warn('Custom suit assets failed to load', e)
       return null
@@ -592,7 +626,10 @@ export function attachMark85(rig) {
     if (!cfg) return null
     if (instances.has(suitIndex)) return instances.get(suitIndex)
     const tpl = templates[cfg.tpl]
-    if (!tpl) return null
+    if (!tpl) {
+      loadSuitAsset(cfg.tpl)
+      return null
+    }
 
     const markRoot = clone(tpl)
     markRoot.name = cfg.name.replace(/\s+/g, '') + 'Suit'
@@ -1141,7 +1178,10 @@ export function attachMark85(rig) {
     const cfg = SUIT_CFG[suitIndex]
     if (!cfg) return null
     const tpl = templates[cfg.tpl]
-    if (!tpl) return null
+    if (!tpl) {
+      loadSuitAsset(cfg.tpl)
+      return null
+    }
     const g = clone(tpl)
     g.name = cfg.name
     if (cfg.stormbreaker) superchargeStormbreakerSuit(g)

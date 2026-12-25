@@ -480,11 +480,8 @@ export function hangar(world,hero,suits){
     if(!init&&expanded)triggerHangarEquip(index)
   }
   select(0,true)
-  let customStatuesBuilt=false
   function ensureCustomStatues(){
     ensureTonyCenter()
-    if(customStatuesBuilt)return
-    customStatuesBuilt=true
     for(let i=0;i<stands.length;i++){
       const s=stands[i]
       const idx=s.pilot.userData?.lazySuit
@@ -493,8 +490,8 @@ export function hangar(world,hero,suits){
         if(built){
           if(idx===28)built.scale.setScalar(.62)
           s.pilot.add(built)
+          delete s.pilot.userData.lazySuit
         }
-        delete s.pilot.userData.lazySuit
       }
     }
   }
