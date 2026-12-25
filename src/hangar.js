@@ -3,7 +3,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js'
-import {getTonyTemplate, getWristbandTemplate, loadSuitAsset} from './mark85.js'
+import {getTonyTemplate, loadSuitAsset, preloadAllHangarSuits} from './mark85.js'
 import {buildSuitAssemblyRig} from './suit-assembly.js'
 import {detectDeviceProfile} from './device-tier.js'
 
@@ -386,31 +386,42 @@ export function hangar(world,hero,suits){
   tonyHolder.position.set(0,.15,0)
   tonyHolder.rotation.y=0 // faces -Z toward the semicircular suit pods (camera behind Tony!)
   labRoom.add(tonyHolder)
-  let tonyAvatar=null,tonyBones=null,tonyRest=null,tonyWristMat=null,tonyWristRing=null,tonyWbMounted=false
-  function mountHangarWristband(){
-    if(tonyWbMounted||!tonyBones)return
-    const wbTpl=getWristbandTemplate()
-    if(!wbTpl){loadSuitAsset('wristband');return}
-    const wp=tonyBones.LeftHand||tonyBones.LeftForeArm
-    if(!wp)return
-    const wb=wbTpl.clone(true)
-    wb.name='HangarSuppliedWristband'
-    wb.position.set(0,0,0)
-    wb.rotation.set(0,0,PI/2)
-    wb.scale.setScalar(.95)
-    wb.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();tonyWristMat=o.material}})
-    wp.add(wb)
-    tonyWbMounted=true
+  let tonyAvatar=null,tonyBones=null,tonyRest=null,tonyArcMat=null,tonyArcHalo=null,tonyArcHit=null,tonyArcPulse=0
+  function mountHangarArcReactor(){
+    if(tonyArcHit||!tonyBones)return
+    const chest=tonyBones.Spine2||tonyBones.Spine1||tonyBones.Hips
+    if(!chest)return
+    const grp=new T.Group()
+    grp.name='HangarChestArcReactor'
+    grp.position.set(0,.03,.145)
+    const bezel=new T.Mesh(
+      new T.TorusGeometry(.048,.008,10,28),
+      new T.MeshStandardMaterial({color:0x3b4858,metalness:.9,roughness:.25})
+    )
+    tonyArcMat=new T.MeshStandardMaterial({
+      color:0xd8faff,emissive:new T.Color(0x5aefff),emissiveIntensity:2.3,roughness:.15,metalness:.2,toneMapped:false
+    })
+    const core=new T.Mesh(new T.CylinderGeometry(.042,.042,.014,24).rotateX(PI/2),tonyArcMat)
+    tonyArcHalo=new T.Mesh(
+      new T.RingGeometry(.044,.095,28),
+      new T.MeshBasicMaterial({color:0x5aefff,transparent:true,opacity:.35,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
+    )
+    tonyArcHalo.position.z=.009
+    // Generous invisible touch/mouse hit target on Tony Stark's chest Arc Reactor
+    tonyArcHit=new T.Mesh(new T.SphereGeometry(.22,10,10),new T.MeshBasicMaterial({visible:false}))
+    tonyArcHit.name='HangarArcReactorHitTarget'
+    grp.add(bezel,core,tonyArcHalo,tonyArcHit)
+    chest.add(grp)
   }
   function ensureTonyCenter(){
-    if(tonyAvatar){mountHangarWristband();return}
+    if(tonyAvatar){mountHangarArcReactor();return}
     const tpl=getTonyTemplate()
     if(!tpl){loadSuitAsset('tony');return}
     tonyAvatar=cloneSkinned(tpl)
     tonyAvatar.name='TonyStarkHangarCenter'
-    // Gentle natural A-pose arm drop (0.62 rad — arms hang cleanly clear of jacket, zero crossing!)
-    const qL=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),0.62)
-    const qR=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-0.62)
+    // Balanced natural arm drop (±0.42 rad) so Tony's arms hang cleanly at his sides
+    const qL=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),0.42)
+    const qR=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-0.42)
     tonyBones={};tonyRest={}
     tonyAvatar.traverse(o=>{
       if(/StarkWristDevice|WristHoloScreen/i.test(o.name))o.visible=false
@@ -421,17 +432,7 @@ export function hangar(world,hero,suits){
         tonyRest[o.name]=o.quaternion.clone()
       }
     })
-    const wp=tonyBones.LeftHand||tonyBones.LeftForeArm
-    if(wp){
-      tonyWristRing=new T.Mesh(
-        new T.TorusGeometry(.056,.006,8,24).rotateX(PI/2),
-        new T.MeshBasicMaterial({color:0x5aefff,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
-      )
-      tonyWristRing.position.set(0,0,0)
-      tonyWristRing.visible=false
-      wp.add(tonyWristRing)
-    }
-    mountHangarWristband()
+    mountHangarArcReactor()
     tonyHolder.add(tonyAvatar)
     tonyAvatar.updateMatrixWorld(true)
   }
@@ -448,27 +449,19 @@ export function hangar(world,hero,suits){
   let equippedPodIdx=-1
   const qTapA=new T.Quaternion(),qTapB=new T.Quaternion(),eTap=new T.Euler()
 
-  function applyTonyWristTap(tapAmount){
+  function applyTonyArcTap(tapAmount){
     if(!tonyBones||!tonyRest)return
     for(const k of ['LeftArm','LeftForeArm','RightArm','RightForeArm']){
       if(tonyBones[k]&&tonyRest[k])tonyBones[k].quaternion.copy(tonyRest[k])
     }
     if(tapAmount<=0.001)return
-    // Left arm raises wrist watch in front of chest; right arm reaches across to tap/click the watch
-    if(tonyBones.LeftArm&&tonyRest.LeftArm){
-      qTapA.setFromEuler(eTap.set(0.85*tapAmount,0.45*tapAmount,-0.45*tapAmount,'YXZ'))
-      tonyBones.LeftArm.quaternion.copy(tonyRest.LeftArm).multiply(qTapA)
-    }
-    if(tonyBones.LeftForeArm&&tonyRest.LeftForeArm){
-      qTapA.setFromEuler(eTap.set(0.95*tapAmount,0.35*tapAmount,0.35*tapAmount,'YXZ'))
-      tonyBones.LeftForeArm.quaternion.copy(tonyRest.LeftForeArm).multiply(qTapA)
-    }
+    // Right hand reaches smoothly across to tap the glowing Arc Reactor in the center of Tony's chest
     if(tonyBones.RightArm&&tonyRest.RightArm){
-      qTapB.setFromEuler(eTap.set(0.92*tapAmount,-0.55*tapAmount,0.48*tapAmount,'YXZ'))
+      qTapB.setFromEuler(eTap.set(0.85*tapAmount,-0.52*tapAmount,0.34*tapAmount,'YXZ'))
       tonyBones.RightArm.quaternion.copy(tonyRest.RightArm).multiply(qTapB)
     }
     if(tonyBones.RightForeArm&&tonyRest.RightForeArm){
-      qTapB.setFromEuler(eTap.set(1.05*tapAmount,-0.35*tapAmount,-0.38*tapAmount,'YXZ'))
+      qTapB.setFromEuler(eTap.set(1.12*tapAmount,-0.35*tapAmount,-0.22*tapAmount,'YXZ'))
       tonyBones.RightForeArm.quaternion.copy(tonyRest.RightForeArm).multiply(qTapB)
     }
   }
@@ -590,10 +583,14 @@ export function hangar(world,hero,suits){
     if(!init&&expanded)triggerHangarEquip(index)
   }
   select(0,true)
-  let statueLoadingOne=false
+  let hangarPreloadTriggered=false
   function ensureCustomStatues(){
     ensureTonyCenter()
-    // PROGRESSIVE 1-PER-FRAME MOUNTING: Never freeze the main thread mounting all 6 GLB suits in one frame!
+    if(!hangarPreloadTriggered){
+      hangarPreloadTriggered=true
+      preloadAllHangarSuits()
+    }
+    // Mount 1 ready statue per frame (zero artificial 140ms sleeps!) so Hangar loads fast without blocking UI
     for(let i=0;i<stands.length;i++){
       const s=stands[i]
       const idx=s.pilot.userData?.lazySuit
@@ -603,11 +600,6 @@ export function hangar(world,hero,suits){
           if(idx===28)built.scale.setScalar(.86)
           s.pilot.add(built)
           delete s.pilot.userData.lazySuit
-          return // Mount at most 1 statue per frame for butter-smooth Hangar entry!
-        }else if(!statueLoadingOne){
-          // Trigger progressive sequential fetch for uncached suits one at a time
-          statueLoadingOne=true
-          setTimeout(()=>{statueLoadingOne=false},140)
           return
         }
       }
@@ -661,39 +653,39 @@ export function hangar(world,hero,suits){
       tonyAvatar.position.y=idleY
       tonyAvatar.rotation.y=idleRot
     }
+    tonyArcPulse=Math.max(0,tonyArcPulse-dt*2.4)
     if(hangarArmorState==='equipped'&&activeAssembly){
       // Equipped suit STAYS ON Tony Stark and follows his subtle breathing/idle movement!
       activeAssembly.group.visible=true
       activeAssembly.group.position.y=idleY
       activeAssembly.group.rotation.y=idleRot+PI
       if(tonyAvatar)tonyAvatar.visible=false
-      applyTonyWristTap(0)
-      if(tonyWristRing)tonyWristRing.material.opacity=0
+      applyTonyArcTap(0)
     }else if((hangarArmorState==='equipping'||hangarArmorState==='removing')&&activeAssembly){
       equipAnim+=dt
       const rawP=Math.min(1,equipAnim/equipDur)
       const isRemoving=hangarArmorState==='removing'
-      // Phase 1 (0..0.26): Tony raises wrist watch & taps it with right hand + holo flash
+      // Phase 1 (0..0.26): Tony taps his Chest Arc Reactor + bright cyan flare
       const tapPhase=rawP<0.26?Math.sin((rawP/0.26)*PI):0
-      applyTonyWristTap(tapPhase)
-      if(tonyWristRing){
-        tonyWristRing.visible=tapPhase>0.02
-        tonyWristRing.material.opacity=0.88*tapPhase
-        tonyWristRing.scale.setScalar(1+0.7*tapPhase)
-        tonyWristRing.rotation.z=t*7
+      applyTonyArcTap(tapPhase)
+      if(tonyArcMat)tonyArcMat.emissiveIntensity=2.3+5.5*tapPhase
+      if(tonyArcHalo){
+        tonyArcHalo.visible=true
+        tonyArcHalo.material.opacity=.35+.62*tapPhase
+        tonyArcHalo.scale.setScalar(1+.95*tapPhase)
+        tonyArcHalo.rotation.z=t*6
       }
-      if(tonyWristMat)tonyWristMat.emissiveIntensity=1.6+4.2*tapPhase
 
-      // Phase 2 (0.26..1.00): Tony holds clean horizontal T-pose while mechanical armor pieces fly from/to pod
+      // Phase 2 (0.26..1.00): Tony opens arms while mechanical armor pieces fly from/to pod
       if(rawP>=0.26){
         const armP=Math.min(1,(rawP-0.26)/0.74)
         const tPose=Math.min(1,armP/.16)*Math.min(1,(1-armP)/.12)
         if(tonyBones?.LeftArm&&tonyRest?.LeftArm&&tPose>0.001){
-          qTapA.setFromEuler(eTap.set(0,0,-0.62*tPose,'YXZ'))
+          qTapA.setFromEuler(eTap.set(0,0,-0.45*tPose,'YXZ'))
           tonyBones.LeftArm.quaternion.copy(tonyRest.LeftArm).multiply(qTapA)
         }
         if(tonyBones?.RightArm&&tonyRest?.RightArm&&tPose>0.001){
-          qTapB.setFromEuler(eTap.set(0,0,0.62*tPose,'YXZ'))
+          qTapB.setFromEuler(eTap.set(0,0,0.45*tPose,'YXZ'))
           tonyBones.RightArm.quaternion.copy(tonyRest.RightArm).multiply(qTapB)
         }
         if(!isRemoving&&equippedPodIdx>=0&&stands[equippedPodIdx]){
@@ -703,18 +695,15 @@ export function hangar(world,hero,suits){
         activeAssembly.group.rotation.y=idleRot+PI
         activeAssembly.apply(armP,{originOffset:activeOriginOffset,reverse:isRemoving,stayEquipped:true})
         centerLight.intensity=3.4+4.5*Math.sin(armP*PI)
-        // Once chest+helmet have enclosed Tony during equip, hide inner jacket so nothing clips
         if(!isRemoving&&tonyAvatar)tonyAvatar.visible=armP<0.78
       }else if(isRemoving){
-        // Keep armor on Tony during the brief wrist-tap before pieces detach
         activeAssembly.group.visible=true
         activeAssembly.group.position.y=idleY
         activeAssembly.group.rotation.y=idleRot+PI
       }
 
       if(rawP>=1){
-        applyTonyWristTap(0)
-        if(tonyWristRing)tonyWristRing.material.opacity=0
+        applyTonyArcTap(0)
         centerLight.intensity=3.4
         if(isRemoving){
           restoreEquippedPod()
@@ -726,8 +715,13 @@ export function hangar(world,hero,suits){
         }
       }
     }else{
-      applyTonyWristTap(0)
-      if(tonyWristRing){tonyWristRing.visible=false;tonyWristRing.material.opacity=0}
+      applyTonyArcTap(0)
+      if(tonyArcMat)tonyArcMat.emissiveIntensity=2.0+.35*Math.sin(t*3.2)+4.2*tonyArcPulse
+      if(tonyArcHalo){
+        tonyArcHalo.visible=true
+        tonyArcHalo.material.opacity=.30+.10*Math.sin(t*3.2)+.55*tonyArcPulse
+        tonyArcHalo.scale.setScalar(1+.08*Math.sin(t*3.2)+.6*tonyArcPulse)
+      }
     }
 
     if(!layout)return
@@ -827,7 +821,24 @@ export function hangar(world,hero,suits){
     }
     return winner
   }
-  return {scene:hall,update,select,pick,screen,triggerHangarEquip,toggleHangarArmor,
+  const arcBox=new T.Box3()
+  function pickArcReactor(clientX,clientY,camera){
+    if(!cases.visible)return false
+    pointer.set(clientX/innerWidth*2-1,1-clientY/innerHeight*2)
+    ray.setFromCamera(pointer,camera)
+    if(tonyArcHit&&tonyAvatar?.visible){
+      hits.length=0
+      ray.intersectObject(tonyArcHit,false,hits)
+      if(hits.length){tonyArcPulse=1;return true}
+    }
+    // Also allow tapping the center chest area when an equipped suit is standing on the center platform
+    const cy=labRoom.position.y+1.45
+    arcBox.min.set(-.26,cy-.26,-.26)
+    arcBox.max.set(.26,cy+.26,.26)
+    if(ray.ray.intersectBox(arcBox,destination)){tonyArcPulse=1;return true}
+    return false
+  }
+  return {scene:hall,update,select,pick,pickArcReactor,screen,triggerHangarEquip,toggleHangarArmor,
     get visibleCount(){return cases.visible?n:1},
     get hasTonyCenter(){return !!tonyAvatar},
     get equipActive(){return hangarArmorState==='equipping'||hangarArmorState==='removing'},

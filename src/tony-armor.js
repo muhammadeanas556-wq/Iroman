@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { getTonyTemplate, getWristbandTemplate, loadSuitAsset } from './mark85.js'
+import { getTonyTemplate, loadSuitAsset } from './mark85.js'
 import { suits, finishes } from './suits.js'
 import { buildSuitAssemblyRig } from './suit-assembly.js'
 
@@ -37,9 +37,10 @@ export function createTonyArmorSystem(hero, hooks = {}) {
   let tonyBones = null
   let tonyRest = null
   let tonyHipsRest = null
-  let wristMat = null
-  let wristRing = null
-  let wristbandMounted = false
+  let arcCoreMat = null
+  let arcHalo = null
+  let arcHitMesh = null
+  let arcPulse = 0
   let humanStride = 0
   let humanMoveBlend = 0
   let humanRunBlend = 0
@@ -82,31 +83,47 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     return rig
   }
 
-  function mountSuppliedWristband() {
-    if (wristbandMounted || !tonyBones) return
-    const wbTpl = getWristbandTemplate()
-    if (!wbTpl) { loadSuitAsset('wristband'); return }
-    // Attach supplied smart wristband directly to Tony's exact LeftHand wrist bone origin (ZERO floating!)
-    const wristParent = tonyBones.LeftHand || tonyBones.LeftForeArm
-    if (!wristParent) return
-    const wb = wbTpl.clone(true)
-    wb.name = 'SuppliedSmartWristband'
-    wb.position.set(0, 0, 0)
-    wb.rotation.set(0, 0, Math.PI / 2)
-    wb.scale.setScalar(0.95)
-    wb.traverse(o => {
-      if (o.isMesh && o.material) {
-        o.material = o.material.clone()
-        wristMat = o.material
-      }
+  function mountChestArcReactor() {
+    if (arcHitMesh || !tonyBones) return
+    const chestParent = tonyBones.Spine2 || tonyBones.Spine1 || tonyBones.Hips
+    if (!chestParent) return
+    const reactor = new T.Group()
+    reactor.name = 'TonyChestArcReactor'
+    // Center of Tony Stark's chest (in raw tonyInner space before PI Y rotation, front is +Z)
+    reactor.position.set(0, 0.03, 0.145)
+
+    const housing = new T.Mesh(
+      new T.TorusGeometry(0.048, 0.008, 10, 28),
+      new T.MeshStandardMaterial({ color: 0x3b4858, metalness: 0.9, roughness: 0.25 })
+    )
+    arcCoreMat = new T.MeshStandardMaterial({
+      color: 0xd8faff,
+      emissive: new T.Color(0x5aefff),
+      emissiveIntensity: 2.2,
+      roughness: 0.15,
+      metalness: 0.2,
+      toneMapped: false
     })
-    wristParent.add(wb)
-    wristbandMounted = true
+    const core = new T.Mesh(new T.CylinderGeometry(0.042, 0.042, 0.014, 24).rotateX(Math.PI / 2), arcCoreMat)
+    arcHalo = new T.Mesh(
+      new T.RingGeometry(0.044, 0.095, 28),
+      new T.MeshBasicMaterial({ color: 0x5aefff, transparent: true, opacity: 0.32, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
+    )
+    arcHalo.position.z = 0.009
+
+    // Generous invisible touch/mouse hit sphere centered on the chest Arc Reactor
+    arcHitMesh = new T.Mesh(
+      new T.SphereGeometry(0.18, 10, 10),
+      new T.MeshBasicMaterial({ visible: false })
+    )
+    arcHitMesh.name = 'TonyArcReactorHitTarget'
+    reactor.add(housing, core, arcHalo, arcHitMesh)
+    chestParent.add(reactor)
   }
 
   function ensureTonyMounted() {
     if (tonyRoot) {
-      mountSuppliedWristband()
+      mountChestArcReactor()
       return true
     }
     const tpl = getTonyTemplate()
@@ -125,12 +142,12 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     tonyBones = {}
     tonyRest = {}
 
-    // Relax T-pose arms down naturally at sides (+0.68 rad on LeftArm, -0.68 rad on RightArm in raw tonyInner space)
-    const qRelaxL = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.68)
-    const qRelaxR = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.68)
+    // Balanced natural arm drop (±0.42 rad) so Tony's arms hang cleanly at his sides (neither T-posed nor clipping jacket!)
+    const qRelaxL = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.42)
+    const qRelaxR = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.42)
 
     tonyInner.traverse(o => {
-      // Hide old primitive wristband placeholder so the real supplied wristband.glb takes its place
+      // Hide old primitive wristband placeholder completely
       if (/StarkWristDevice|WristHoloScreen/i.test(o.name)) {
         o.visible = false
       }
@@ -154,19 +171,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       tonyHipsRest = tonyBones.Hips.position.clone()
     }
 
-    const wristParent = tonyBones.LeftHand || tonyBones.LeftForeArm
-    if (wristParent) {
-      wristRing = new T.Mesh(
-        new T.TorusGeometry(0.056, 0.006, 8, 24).rotateX(Math.PI / 2),
-        new T.MeshBasicMaterial({ color: 0x5aefff, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
-      )
-      wristRing.name = 'WristHoloRing'
-      wristRing.position.set(0, 0, 0)
-      wristRing.visible = false
-      wristParent.add(wristRing)
-    }
-
-    mountSuppliedWristband()
+    mountChestArcReactor()
     return true
   }
 
@@ -220,20 +225,22 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       state = 'removing'
       animT = 0
       animDur = 1.45
+      arcPulse = 1.0
       if (tonyRoot) tonyRoot.visible = true
       setIronManSuitVisible(false)
       hooks.onArmorRemoving?.()
       hooks.sound?.click?.()
-      hooks.notify?.('STARK WRISTBAND  /  DISENGAGING ARMOR', 2.0)
+      hooks.notify?.('ARC REACTOR  /  DISENGAGING ARMOR', 2.0)
     } else {
       state = 'equipping'
       animT = 0
       animDur = 1.50
+      arcPulse = 1.0
       if (tonyRoot) tonyRoot.visible = true
       setIronManSuitVisible(false)
       hooks.sound?.click?.()
       const suitName = suits[currentSuitSlot]?.title || 'Iron Man'
-      hooks.notify?.(`STARK WRISTBAND  /  EQUIPPING ${suitName.toUpperCase()}`, 2.2)
+      hooks.notify?.(`ARC REACTOR  /  EQUIPPING ${suitName.toUpperCase()}`, 2.2)
     }
     return true
   }
@@ -279,7 +286,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     }
 
     // Determine human state
-    if (tapAmt > 0.05) humanState = 'WRIST_ACTIVATION'
+    if (tapAmt > 0.05) humanState = 'ARC_REACTOR_ACTIVATION'
     else if (state === 'equipping') humanState = 'SUIT_EQUIPPING'
     else if (state === 'removing') humanState = 'SUIT_UNEQUIPPING'
     else if (!landed) humanState = vy > 1.0 ? 'HUMAN_JUMPING' : 'HUMAN_FALLING'
@@ -339,54 +346,52 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       setBoneLocalEuler('RightFoot', 0.18, 0, 0)
     }
 
-    // 4. Arms & Head: clean horizontal T-pose during armor snap/detach, wrist click gesture, or natural human gait!
+    // 4. Arms & Head: clean horizontal T-pose during armor snap/detach, Chest Arc Reactor tap gesture, or natural human gait!
     if (tPoseAmt > 0.001) {
-      // CLEAN HORIZONTAL T-POSE (arms straight out to the sides like the letter 'T') while armor snaps on/off!
-      // Remember tonyRest relaxed raw T-pose by ±0.68 rad around Z, so undoing ±0.68 rad returns to exact crisp horizontal T!
-      setBoneLocalEuler('LeftArm', 0, 0, 0.68 * tPoseAmt)
+      // Smooth raise into open armor-assembly stance while armor snaps on/off
+      setBoneLocalEuler('LeftArm', 0, 0, -0.52 * tPoseAmt)
       setBoneLocalEuler('LeftForeArm', 0, 0, 0)
       setBoneLocalEuler('LeftHand', 0, 0, 0)
-      setBoneLocalEuler('RightArm', 0, 0, -0.68 * tPoseAmt)
+      setBoneLocalEuler('RightArm', 0, 0, 0.52 * tPoseAmt)
       setBoneLocalEuler('RightForeArm', 0, 0, 0)
       setBoneLocalEuler('RightHand', 0, 0, 0)
       setBoneLocalEuler('Neck', 0, 0, 0)
       setBoneLocalEuler('Head', 0, 0, 0)
     } else if (tapAmt > 0.001) {
-      // CINEMATIC WRIST ACTIVATION:
-      // Left arm raises smartwatch toward chest/face, wrist turns toward Tony;
-      // Head tilts & turns down to look directly at the wristwatch;
-      // Right arm reaches naturally across to tap/click the wristband!
-      setBoneLocalEuler('LeftArm', -0.95 * tapAmt, 0.42 * tapAmt, -0.35 * tapAmt)
-      setBoneLocalEuler('LeftForeArm', -0.92 * tapAmt, 0.45 * tapAmt, 0.32 * tapAmt)
-      setBoneLocalEuler('LeftHand', 0.22 * tapAmt, -0.35 * tapAmt, 0)
-
-      setBoneLocalEuler('RightArm', -0.98 * tapAmt, -0.52 * tapAmt, 0.42 * tapAmt)
-      setBoneLocalEuler('RightForeArm', -1.05 * tapAmt, -0.38 * tapAmt, -0.32 * tapAmt)
-      setBoneLocalEuler('RightHand', 0.15 * tapAmt, 0.20 * tapAmt, 0)
-
-      setBoneLocalEuler('Neck', 0.24 * tapAmt, 0.22 * tapAmt, 0)
-      setBoneLocalEuler('Head', 0.28 * tapAmt, 0.24 * tapAmt, 0)
-    } else if (landed) {
-      const armSwing = (0.38 + 0.36 * rb) * mb
-      const elbowBase = 0.16 + (0.28 + 0.45 * rb) * mb
-      setBoneLocalEuler('LeftArm', -s * armSwing, 0, 0.04 * breath)
-      setBoneLocalEuler('LeftForeArm', -(elbowBase + Math.max(0, -s) * 0.25 * mb), 0, 0)
+      // CHEST ARC REACTOR ACTIVATION:
+      // Right arm reaches smoothly across to tap the glowing Arc Reactor in the center of Tony's chest;
+      // Left arm stays relaxed at his side; head dips slightly toward his chest!
+      setBoneLocalEuler('LeftArm', 0.06 * tapAmt, 0, 0.04 * tapAmt)
+      setBoneLocalEuler('LeftForeArm', -0.14 * tapAmt, 0, 0)
       setBoneLocalEuler('LeftHand', 0, 0, 0)
 
-      setBoneLocalEuler('RightArm', s * armSwing, 0, -0.04 * breath)
-      setBoneLocalEuler('RightForeArm', -(elbowBase + Math.max(0, s) * 0.25 * mb), 0, 0)
+      setBoneLocalEuler('RightArm', -0.85 * tapAmt, -0.55 * tapAmt, 0.35 * tapAmt)
+      setBoneLocalEuler('RightForeArm', -1.15 * tapAmt, -0.35 * tapAmt, -0.22 * tapAmt)
+      setBoneLocalEuler('RightHand', 0.12 * tapAmt, 0.18 * tapAmt, 0)
+
+      setBoneLocalEuler('Neck', 0.16 * tapAmt, 0, 0)
+      setBoneLocalEuler('Head', 0.18 * tapAmt, 0, 0)
+    } else if (landed) {
+      const armSwing = (0.42 + 0.38 * rb) * mb
+      const elbowBase = 0.12 + (0.24 + 0.42 * rb) * mb
+      setBoneLocalEuler('LeftArm', -s * armSwing, 0, 0.03 * breath)
+      setBoneLocalEuler('LeftForeArm', -(elbowBase + Math.max(0, -s) * 0.24 * mb), 0, 0)
+      setBoneLocalEuler('LeftHand', 0, 0, 0)
+
+      setBoneLocalEuler('RightArm', s * armSwing, 0, -0.03 * breath)
+      setBoneLocalEuler('RightForeArm', -(elbowBase + Math.max(0, s) * 0.24 * mb), 0, 0)
       setBoneLocalEuler('RightHand', 0, 0, 0)
 
       // Stabilize head looking forward
       setBoneLocalEuler('Neck', -forwardLean * 0.35, 0, 0)
       setBoneLocalEuler('Head', -forwardLean * 0.35 + 0.02 * Math.sin(time * 0.9), 0.04 * Math.sin(time * 0.65) * (1 - mb), 0)
     } else {
-      // Airborne balance arms
+      // Natural airborne jump/fall balance arms (held out slightly for balance, never clamped to chest!)
       const wave = Math.sin(time * 6.5) * 0.10
-      setBoneLocalEuler('LeftArm', -0.38 + wave, 0, -0.45)
-      setBoneLocalEuler('LeftForeArm', -0.42, 0, 0)
-      setBoneLocalEuler('RightArm', -0.38 - wave, 0, 0.45)
-      setBoneLocalEuler('RightForeArm', -0.42, 0, 0)
+      setBoneLocalEuler('LeftArm', -0.25 + wave, 0, -0.38)
+      setBoneLocalEuler('LeftForeArm', -0.32, 0, 0)
+      setBoneLocalEuler('RightArm', -0.25 - wave, 0, 0.38)
+      setBoneLocalEuler('RightForeArm', -0.32, 0, 0)
       setBoneLocalEuler('Neck', 0.06, 0, 0)
       setBoneLocalEuler('Head', 0.08, 0, 0)
     }
@@ -397,14 +402,21 @@ export function createTonyArmorSystem(hero, hooks = {}) {
   function update(dt, time = 0, move = {}) {
     ensureTonyMounted()
 
+    arcPulse = Math.max(0, arcPulse - dt * 2.2)
+
     if (state === 'unarmored') {
       if (tonyRoot) tonyRoot.visible = true
       setIronManSuitVisible(false)
       if (activeRig) activeRig.group.visible = false
       wristCamWeight = T.MathUtils.damp(wristCamWeight, 0, 8, dt)
-      // Hide holographic activation ring completely while walking/idle (ZERO floating side-artifact!)
-      if (wristRing) { wristRing.visible = false; wristRing.material.opacity = 0 }
-      if (wristMat) wristMat.emissiveIntensity = 0.25
+      // Gentle living Arc Reactor glow on Tony's chest (ready to click/tap!)
+      const idleGlow = 0.28 + 0.10 * Math.sin(time * 3.2) + 0.6 * arcPulse
+      if (arcCoreMat) arcCoreMat.emissiveIntensity = 1.9 + 0.4 * Math.sin(time * 3.2) + 4.0 * arcPulse
+      if (arcHalo) {
+        arcHalo.visible = true
+        arcHalo.material.opacity = idleGlow
+        arcHalo.scale.setScalar(1 + 0.08 * Math.sin(time * 3.2) + 0.55 * arcPulse)
+      }
       animateHumanTony(dt, time, move, 0, 0)
       return
     }
@@ -435,13 +447,13 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     const targetCam = rawP < 0.55 ? Math.sin(Math.min(1, rawP / 0.55) * Math.PI) : 0
     wristCamWeight = T.MathUtils.damp(wristCamWeight, targetCam, 12, dt)
 
-    if (wristRing) {
-      wristRing.visible = tapAmt > 0.02
-      wristRing.material.opacity = 0.92 * tapAmt
-      wristRing.scale.setScalar(1 + 0.75 * tapAmt)
-      wristRing.rotation.z = time * 8
+    if (arcCoreMat) arcCoreMat.emissiveIntensity = 2.2 + 5.5 * tapAmt
+    if (arcHalo) {
+      arcHalo.visible = true
+      arcHalo.material.opacity = 0.35 + 0.62 * tapAmt
+      arcHalo.scale.setScalar(1 + 0.95 * tapAmt)
+      arcHalo.rotation.z = time * 6
     }
-    if (wristMat) wristMat.emissiveIntensity = 0.35 + 4.5 * tapAmt
 
     // Phase 2 (0.28..1.00): Fast, complete REAL GLB armor assembly/disassembly (boots -> legs -> waist/chest/back -> arms -> helmet last)
     if (activeRig) {
@@ -475,13 +487,46 @@ export function createTonyArmorSystem(hero, hooks = {}) {
         if (tonyRoot) tonyRoot.visible = true
         setIronManSuitVisible(false)
         hooks.onArmorRemoved?.()
-        hooks.notify?.('ARMOR REMOVED  /  PRESS [BACKSPACE] TO EQUIP', 2.2)
+        hooks.notify?.('ARMOR REMOVED  /  TAP ARC REACTOR OR [BACKSPACE] TO EQUIP', 2.4)
       }
     }
   }
 
+  const arcRay = new T.Raycaster()
+  const arcPtr = new T.Vector2()
+  const arcBox = new T.Box3()
+  const arcTmp = new T.Vector3()
+  const arcHits = []
+
+  function checkArcReactorHit(clientX, clientY, camera) {
+    if (!camera || state === 'equipping' || state === 'removing') return false
+    arcPtr.set((clientX / innerWidth) * 2 - 1, 1 - (clientY / innerHeight) * 2)
+    arcRay.setFromCamera(arcPtr, camera)
+    if (arcHitMesh && tonyRoot?.visible) {
+      arcHits.length = 0
+      arcRay.intersectObject(arcHitMesh, false, arcHits)
+      if (arcHits.length) {
+        arcPulse = 1.0
+        return toggleArmor()
+      }
+    }
+    // Also allow clicking/tapping the center chest Arc Reactor when armored (to disengage)
+    if (state === 'armored' && hero?.root?.visible) {
+      const p = hero.root.getWorldPosition(arcTmp)
+      const cy = p.y + (currentSuitSlot === 28 ? 1.62 : 1.36)
+      arcBox.min.set(p.x - 0.28, cy - 0.26, p.z - 0.28)
+      arcBox.max.set(p.x + 0.28, cy + 0.26, p.z + 0.28)
+      if (arcRay.ray.intersectBox(arcBox, arcTmp)) {
+        arcPulse = 1.0
+        return toggleArmor()
+      }
+    }
+    return false
+  }
+
   return {
     toggleArmor,
+    checkArcReactorHit,
     setSelectedSuit,
     forceArmored,
     update,

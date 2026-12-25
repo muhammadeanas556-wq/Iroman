@@ -508,12 +508,19 @@ export function prepareMark85(urlLoader) {
       if (priorityKey && map[priorityKey]) {
         setTimeout(() => { loadSuitAsset(priorityKey) }, 120)
       }
-      // Low-priority background prefetch of Tony + wristband only after menu settles (never competes with boot!)
-      const idle = globalThis.requestIdleCallback || (fn => setTimeout(fn, 1800))
+      // Low-priority background prefetch of Tony + Hangar suits after menu settles (never competes with boot!)
+      const idle = globalThis.requestIdleCallback || (fn => setTimeout(fn, 1200))
       idle(() => {
-        if (map.tony) loadSuitAsset('tony').then(() => {
-          if (map.wristband) setTimeout(() => loadSuitAsset('wristband'), 400)
-        })
+        if (map.tony) loadSuitAsset('tony')
+        // Warm other Hangar GLB suits + Stormbreaker weapon in background so opening Hangar is instant on mobile & laptop
+        const bgKeys = ['stormbreaker', 'mark85', 'mark7', 'mark1', 'warmachine', 'hulkbuster'].filter(k => k !== priorityKey && map[k])
+        let idx = 0
+        const nextBg = () => {
+          if (idx >= bgKeys.length) return
+          const k = bgKeys[idx++]
+          loadSuitAsset(k).finally(() => setTimeout(nextBg, 180))
+        }
+        setTimeout(nextBg, 350)
       })
       return true
     } catch (e) {
@@ -522,6 +529,10 @@ export function prepareMark85(urlLoader) {
     }
   })()
   return loading
+}
+
+export function preloadAllHangarSuits() {
+  return Promise.all(['tony', 'stormbreaker', 'mark85', 'mark7', 'mark1', 'warmachine', 'hulkbuster'].map(k => loadSuitAsset(k)))
 }
 
 // Build back-holstered Stormbreaker mounted on Spine1 around the back/waist area.
@@ -796,6 +807,11 @@ export function attachMark85(rig) {
     const tpl = templates[cfg.tpl]
     if (!tpl) {
       loadSuitAsset(cfg.tpl)
+      if (cfg.stormbreaker && !templates.stormbreaker) loadSuitAsset('stormbreaker')
+      return null
+    }
+    if (cfg.stormbreaker && !templates.stormbreaker) {
+      loadSuitAsset('stormbreaker')
       return null
     }
 
@@ -1428,6 +1444,11 @@ export function attachMark85(rig) {
     const tpl = templates[cfg.tpl]
     if (!tpl) {
       loadSuitAsset(cfg.tpl)
+      if (cfg.stormbreaker && !templates.stormbreaker) loadSuitAsset('stormbreaker')
+      return null
+    }
+    if (cfg.stormbreaker && !templates.stormbreaker) {
+      loadSuitAsset('stormbreaker')
       return null
     }
     const g = clone(tpl)

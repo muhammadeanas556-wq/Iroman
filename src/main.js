@@ -755,11 +755,26 @@ async function launch(){
  by('inspect').onpointerdown=e=>{grab=e.clientX;gripTravel=0;e.currentTarget.setPointerCapture(e.pointerId)}
  by('inspect').onpointermove=e=>{if(grab!==null){gripTravel+=Math.abs(e.clientX-grab);displayYaw+=(e.clientX-grab)*.012;grab=e.clientX}}
  by('inspect').onpointerup=e=>{
-   if(grab===null||gripTravel>5||mode!=='home')return
+   if(grab===null||gripTravel>10||mode!=='home')return
    if(!bay.isOverview)return
+   if(bay.pickArcReactor?.(e.clientX,e.clientY,camera)){
+     bay.toggleHangarArmor();sound.click();return
+   }
    const n=bay.pick(e.clientX,e.clientY,camera)
    if(n>=0&&suit!==PLAYABLE[n])setSuit(n)
  }
+ // Gameplay Arc Reactor tap/click interaction (touchscreen & unlocked mouse)
+ let arcTapX=0,arcTapY=0,arcTapT=0
+ canvas.addEventListener('pointerdown',e=>{
+   if(mode!=='play'||document.pointerLockElement===canvas)return
+   arcTapX=e.clientX;arcTapY=e.clientY;arcTapT=performance.now()
+ },{passive:true})
+ canvas.addEventListener('pointerup',e=>{
+   if(mode!=='play'||document.pointerLockElement===canvas)return
+   if(performance.now()-arcTapT<320&&Math.hypot(e.clientX-arcTapX,e.clientY-arcTapY)<14){
+     tonyArmor?.checkArcReactorHit?.(e.clientX,e.clientY,camera)
+   }
+ },{passive:true})
  by('inspect').onlostpointercapture=()=>grab=null
  by('lightMode').onclick=()=>{setLighting(lighting==null?true:lighting?false:null);sound.click()}
  function confirmSuit(){
