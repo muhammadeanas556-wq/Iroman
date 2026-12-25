@@ -29,9 +29,14 @@ import stealthJet from './assets37/veh-stealth-jet.glb'
 import scoutTank from './assets37/veh-scout-tank.glb'
 import heavyTank from './assets37/veh-heavy-tank.glb'
 import rocketTruck from './assets37/veh-rocket-truck.glb'
+// 3 newly supplied real 3D destructible military/server infrastructure GLBs
+import mortarTower from './assets37/struct-mortar-tower.glb'
+import teslaTower from './assets37/struct-tesla-tower.glb'
+import spawnPortal from './assets37/struct-spawn-portal.glb'
 export default {
  demon,cyclops,gargoyle,lurker,brute,doom,fireDragon,iceDragon,
  nyxarion,doomreaver,voidNemesis,auric,hellforged,ironvex,umbraxon,
  malgorath,protector,rhaum,forestGolem,ignaroth,aetherion,flameBull,
- vtolJet,stealthJet,scoutTank,heavyTank,rocketTruck
+ vtolJet,stealthJet,scoutTank,heavyTank,rocketTruck,
+ mortarTower,teslaTower,spawnPortal
 }

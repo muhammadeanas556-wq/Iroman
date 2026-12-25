@@ -93,8 +93,9 @@ export function createStormbreaker(scene, {
   coreGlow.scale.set(0.9, 1.35, 0.9)
   root.add(coreGlow)
 
-  const light = new T.PointLight(0x52dcff, 0, 14)
-  root.add(light)
+  // NOTE: Do NOT attach a T.PointLight to `root` (which toggles visible=false -> true on first TAB throw).
+  // Adding a PointLight to the scene for the first time changes NUM_POINT_LIGHTS (0 -> 1) and forces Three.js
+  // to synchronously recompile all 300+ city shaders (~9s freeze on desktop/mobile!). Use pooled fx.flash + coreGlow instead.
 
   // Glowing Weapon Trail Ribbon (renders crisp sweeping cyan-white motion arc for both Flight & Heavy Cleave!).
   const RIBBON_NODES = 14
@@ -252,7 +253,6 @@ export function createStormbreaker(scene, {
     }
 
     root.visible = flyingVis
-    if (!flyingVis) light.intensity = 0
     const poseDesc = state === 'stored'
       ? null
       : (state === 'heavy_lightning'
@@ -996,7 +996,6 @@ export function createStormbreaker(scene, {
         spinGroup.rotation.x -= dt * (state === 'returning' ? 30 : 25)
         spinGroup.rotation.z = Math.sin(flightAge * 16) * 0.14
         coreGlow.material.opacity = 0.40 + 0.20 * Math.sin(flightAge * 42)
-        light.intensity = 30 + 15 * Math.sin(flightAge * 55)
 
         if (flashTimer <= 0) {
           flashTimer = 0.11
@@ -1102,7 +1101,6 @@ export function createStormbreaker(scene, {
     ribbon.visible = false
     bolts.visible = false
     coreBolts.visible = false
-    light.intensity = 0
     hero.mark85?.setStormbreakerState?.('back', null)
   }
 

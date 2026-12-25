@@ -101,7 +101,7 @@ export function createBattlefieldDestruction(w, { cityGround, breakAt, debris })
       )
       flame.position.set(vx, gy + 1.35, vz)
       root.add(flame)
-      fires.push({ mesh: flame, seed: zi * 2.1 })
+      fires.push({ mesh: flame, wreck, x: vx, z: vz, seed: zi * 2.1 })
 
       // Broken road barriers & toppled streetlight
       for (let k = 0; k < 2; k++) {
@@ -216,6 +216,11 @@ export function createBattlefieldDestruction(w, { cityGround, breakAt, debris })
     for (const f of fires) {
       const s = 0.85 + 0.25 * sin(time * 11 + f.seed)
       f.mesh.scale.set(s, 0.9 + 0.3 * cos(time * 14 + f.seed), s)
+      if (f.wreck) {
+        const gy = groundAt(f.x, f.z)
+        f.wreck.position.y = gy + 0.52
+        f.mesh.position.y = gy + 1.35
+      }
     }
     for (const c of craters) {
       if (c.glowLife > 0) {

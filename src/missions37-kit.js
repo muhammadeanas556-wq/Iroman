@@ -163,33 +163,71 @@ export function rocks(w,count,area,seed=7){
  inst.castShadow=inst.receiveShadow=true;w.root.add(inst);return inst
 }
 
-// ---- Fire and smoke ---------------------------------------------------------
-export function blaze(w,p,{size=1,smoke=true}={}){
+// ---- Fire and smoke (strictly grounded/attached to destroyed object, zero anti-gravity) ----
+export function blaze(w,p,{size=1,smoke=true,attach=null,offsetY=.9}={}){
  const g=new T.Group();g.position.copy(p);w.root.add(g)
  const flames=[0,1,2].map(i=>{
-  const f=part(unitCone,palette.hot(),.5*size,1.6*size,.5*size,(i-1)*.45*size,.8*size,(i%2-.5)*.4*size,g);f.castShadow=false;return f
+  const f=part(unitCone,palette.hot(),.48*size,1.45*size,.48*size,(i-1)*.38*size,.65*size,(i%2-.5)*.34*size,g);f.castShadow=false;return f
  })
  const puffs=smoke?[0,1,2,3].map(i=>{
-  const q=part(unitSphere,mat('smoke',0x25201c,1,0,{transparent:true,opacity:.5,depthWrite:false}),1,1,1,0,0,0,g)
+  const q=part(unitSphere,mat('smoke',0x25201c,1,0,{transparent:true,opacity:.48,depthWrite:false}),1,1,1,0,0,0,g)
   q.castShadow=false;q.userData.t=i/4;return q
  }):[]
- const N=30,ep=new Float32Array(N*3),ph=Float32Array.from({length:N},()=>random())
- const ember=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(ep,3)),new T.PointsMaterial({color:0xffa040,size:.26*size,transparent:true,opacity:.95,blending:T.AdditiveBlending,depthWrite:false}))
+ const N=24,ep=new Float32Array(N*3),ph=Float32Array.from({length:N},()=>random())
+ const ember=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(ep,3)),new T.PointsMaterial({color:0xffa040,size:.24*size,transparent:true,opacity:.92,blending:T.AdditiveBlending,depthWrite:false}))
  ember.frustumCulled=false;g.add(ember)
  const fx={group:g,update(dt,t){
-  flames.forEach((f,i)=>{f.scale.y=(1.2+.6*sin(t*11+i*2.1))*size;f.scale.x=f.scale.z=(.45+.12*sin(t*13+i))*size})
+  // Keep fire physically anchored to the destroyed hull or crater ground (never floating in mid-air!)
+  if(attach?.pos){
+   g.position.set(attach.pos.x,attach.pos.y+offsetY,attach.pos.z)
+  }else if(w.groundAt){
+   const gy=w.groundAt(g.position.x,g.position.z)
+   if(g.position.y>gy+offsetY+.1)g.position.y=max(gy+offsetY,g.position.y-18*dt)
+  }
+  flames.forEach((f,i)=>{f.scale.y=(1.1+.5*sin(t*11+i*2.1))*size;f.scale.x=f.scale.z=(.42+.11*sin(t*13+i))*size})
   for(const q of puffs){
    q.userData.t=(q.userData.t+dt*.28)%1;const k=q.userData.t
-   q.position.set(sin(k*5+q.id)*.5*size*k,1.6*size+k*5.5*size,cos(k*4+q.id)*.5*size*k)
-   q.scale.setScalar((.7+k*2.2)*size);q.material.opacity=.5*(1-k)
+   q.position.set(sin(k*5+q.id)*.45*size*k,1.2*size+k*4.5*size,cos(k*4+q.id)*.45*size*k)
+   q.scale.setScalar((.65+k*1.9)*size);q.material.opacity=.46*(1-k)
   }
   for(let i=0;i<N;i++){
-   ph[i]=(ph[i]+dt*(.18+(i%5)*.05))%1;const k=ph[i]
-   ep[i*3]=sin(i*7.1+k*3)*1.1*size*(.3+k);ep[i*3+1]=.8*size+k*8*size;ep[i*3+2]=cos(i*5.3+k*2)*1.1*size*(.3+k)
+   ph[i]=(ph[i]+dt*(.20+(i%5)*.05))%1;const k=ph[i]
+   ep[i*3]=sin(i*7.1+k*3)*.95*size*(.25+k);ep[i*3+1]=.5*size+k*6.5*size;ep[i*3+2]=cos(i*5.3+k*2)*.95*size*(.25+k)
   }
   ember.geometry.attributes.position.needsUpdate=true
  }}
  w.effects.push(fx);return fx
+}
+
+// Gravity-obeying falling debris shards for destroyed tanks, servers, and structures (zero anti-gravity / zero floating).
+export function spawnFallingDebris(w,origin,count=8,{color=0x3a3d44,scale=.55,electric=false}={}){
+ const debrisMat=mat(electric?'elecDebris':'burntDebris',color,.82,.42)
+ const pieces=[]
+ for(let i=0;i<count;i++){
+  const s=scale*(.6+random()*.8)
+  const m=new T.Mesh(unitBox,debrisMat)
+  m.scale.set(s*(.8+random()*.7),s*(.45+random()*.6),s*(.8+random()*.7))
+  m.position.set(origin.x+rnd(-1.4,1.4),origin.y+rnd(.6,2.2),origin.z+rnd(-1.4,1.4))
+  m.rotation.set(random()*6,random()*6,random()*6)
+  w.root.add(m);w.rubble.push(m)
+  const ang=random()*PI*2,spd=rnd(3.5,11)
+  pieces.push({mesh:m,vx:cos(ang)*spd,vy:rnd(4,10),vz:sin(ang)*spd,rx:rnd(-5,5),ry:rnd(-5,5),rz:rnd(-5,5),halfH:s*.35,settled:false})
+ }
+ w.effects.push({update(dt){
+  for(const c of pieces){
+   const gy=(w.groundAt?w.groundAt(c.mesh.position.x,c.mesh.position.z):w.floor)+c.halfH
+   if(c.settled&&c.mesh.position.y<=gy+.08)continue
+   c.settled=false
+   c.vy=max(-46,c.vy-28*dt)
+   c.mesh.position.x+=c.vx*dt;c.mesh.position.y+=c.vy*dt;c.mesh.position.z+=c.vz*dt
+   c.mesh.rotation.x+=c.rx*dt;c.mesh.rotation.y+=c.ry*dt;c.mesh.rotation.z+=c.rz*dt
+   if(c.mesh.position.y<=gy){
+    c.mesh.position.y=gy
+    if(abs(c.vy)<2.2){c.vy=c.vx=c.vz=0;c.settled=true}
+    else{c.vy*=-.28;c.vx*=.55;c.vz*=.55}
+   }
+  }
+ }})
 }
 
 // ---- Soldiers -----------------------------------------------------------------
@@ -277,9 +315,9 @@ function animateCreature(u,w,dt){
  m.upper.scale.y=1+.018*sin(w.time*2.2+u.id)
 }
 export function soldier(w,x,z,o={}){
- const role=o.role||'rifle',R=ROLES[role]
- const u=base(w,'soldier',{w,hp:R.hp,radius:.45*(R.scale||1),height:1.9*(R.scale||1),role,R})
- const model=soldierModel(role,u);u.model=model;u.group.add(model.group)
+ const role=o.role||'rifle',R=ROLES[role],sc=(R.scale||1)*1.35
+ const u=base(w,'soldier',{w,hp:R.hp,radius:.45*sc,height:1.9*sc,role,R})
+ const model=soldierModel(role,u);model.group.scale.setScalar(1.35);u.model=model;u.group.add(model.group)
  place(u,x,z,o.yaw||0)
  Object.assign(u,{state:'idle',route:o.route||null,leg:o.route?1:0,wait:rnd(0,2),seen:0,look:rnd(0,.3),
   burst:0,fireT:0,rest:rnd(.4,1.2),last:new V(),strafe:rnd(0,1)<.5?-1:1,strafeT:rnd(1,2.5),walk:0,stuck:0,fall:0,raise:0,hold:o.hold||false,
@@ -576,7 +614,8 @@ export function apc(w,x,z,o={}){
   w.explode(c,11,58,{source:'apc',player:24})
   w.scorch(u.pos,4.5)
   burnOut(u,w,body)
-  u.fire=blaze(w,new V(u.pos.x,u.pos.y+1.1,u.pos.z),{size:1.1})
+  spawnFallingDebris(w,c,7,{color:0x32363c,scale:.6})
+  u.fire=blaze(w,new V(u.pos.x,u.pos.y+1.1,u.pos.z),{size:1.1,attach:u,offsetY:1.05})
  }
  return u
 }
@@ -585,7 +624,12 @@ export function burnOut(u,w,group){
  u.wreck=true
 }
 function apcAI(u,w,dt){
- if(!u.alive){u.tur.rotation.y+=dt*.2;return}
+ if(!u.alive){
+  // Destroyed tank/APC settles naturally under gravity into craters (never floats!)
+  w.applyGroundPhysics?.(u,dt)
+  u.group.position.copy(u.pos)
+  return
+ }
  u.age+=dt
  if(w.dormant)return
  const toP=new V().subVectors(w.player,u.pos);toP.y=0;const dist=toP.length(),face=aimFlat(u.pos,w.player)
@@ -680,7 +724,8 @@ export function tank(w,x,z,yaw=0,o={}){
   w.explode(new V(c.x+2,c.y,c.z-2),9,60,{source:'tank',delay:.3,player:12})
   w.scorch(u.pos,7)
   burnOut(u,w,u.group);u.glow.visible=false
-  u.fire=blaze(w,new V(u.pos.x,u.pos.y+2.1,u.pos.z),{size:1.8})
+  spawnFallingDebris(w,c,10,{color:0x2c3038,scale:.75})
+  u.fire=blaze(w,new V(u.pos.x,u.pos.y+2.1,u.pos.z),{size:1.8,attach:u,offsetY:1.85})
  }
  return u
 }
@@ -692,7 +737,12 @@ function tankPhase(u,w,n){
  w.onBossPhase?.(n)
 }
 function tankAI(u,w,dt){
- if(!u.alive)return
+ if(!u.alive){
+  // Destroyed Heavy Battle Tank obeys gravity & settles cleanly into craters!
+  w.applyGroundPhysics?.(u,dt)
+  u.group.position.copy(u.pos)
+  return
+ }
  u.age+=dt;u.stun=max(0,u.stun-dt)
  const dist=hypot(w.player.x-u.pos.x,w.player.z-u.pos.z),face=aimFlat(u.pos,w.player)
  const enrage=u.phase===3?.72:u.phase===2?.88:1
@@ -1214,6 +1264,71 @@ export function allyJet(w,x,y,z,{name='Viper-1',center=null,radius=140,alt=48,ph
   w.explode(u.pos.clone(),12,0,{source:'ally',player:0})
   u.group.visible=false
   w.say(name+' shot down!',2.8)
+ }
+ return u
+}
+
+// ---- Destructible Enemy Server / Defense Installations (real uploaded GLBs) ----
+// Supports mortarTower (mortar-tower.glb), teslaTower (tesla-tower.glb), spawnPortal (enemy-spawn-portal.glb).
+// Fully integrated with Iron Man combat, Stormbreaker, electrical sparks, fire, smoke, gravity debris & mission objectives!
+const STRUCT_SPECS={
+ mortarTower:{model:'mortarTower',name:'Mortar Defense Tower',hp:180,radius:2.4,height:5.4,scale:1.85,range:92,cool:3.4,electric:false},
+ teslaTower:{model:'teslaTower',name:'Tesla Server Relay',hp:190,radius:2.4,height:7.6,scale:1.75,range:62,cool:2.4,electric:true},
+ spawnPortal:{model:'spawnPortal',name:'Enemy Server Core',hp:220,radius:3.2,height:6.6,scale:1.9,range:0,cool:0,electric:true}
+}
+export function enemyStructure(w,kind,x,z,{yaw=0,objective='servers'}={}){
+ const spec=STRUCT_SPECS[kind]||STRUCT_SPECS.teslaTower
+ const u=base(w,'server',{w,hp:spec.hp,maxHp:spec.hp,radius:spec.radius,height:spec.height,
+  blocks:true,targetable:true,blastMul:1.15,name:spec.name,kind,rest:rnd(1.0,2.2)})
+ place(u,x,z,yaw)
+ const glb=plain(spec.model)
+ if(glb){
+  glb.scale.setScalar(spec.scale)
+  u.group.add(glb)
+ }else{
+  B(palette.steel(),2.4,spec.height,2.4,0,spec.height*.5,0,u.group)
+ }
+ u.update=dt=>{
+  w.applyGroundPhysics?.(u,dt)
+  u.group.position.copy(u.pos)
+  if(!u.alive){
+   if(u.fallTilt<1.18){
+    u.fallTilt=min(1.18,(u.fallTilt||0)+dt*2.4)
+    u.group.rotation.z=u.fallTilt*.85
+    u.group.position.y=max((w.groundAt?w.groundAt(u.pos.x,u.pos.z):w.floor)-.3,u.pos.y-u.fallTilt*.6)
+   }
+   return
+  }
+  if(w.dormant||!spec.range)return
+  u.rest-=dt
+  if(u.rest<=0){
+   const dist=u.pos.distanceTo(w.player)
+   if(dist<spec.range){
+    u.rest=spec.cool
+    const o=new V(u.pos.x,u.pos.y+spec.height*.78,u.pos.z)
+    const dir=new V().subVectors(w.chest(),o).normalize()
+    if(spec.electric){
+     w.fireBolt(o,dir,{speed:72,dmg:9,owner:u,color:0x5ceeff,life:1.6})
+     w.hooks.fx?.flash(o,0x5ceeff,3.2,.14)
+    }else{
+     w.fireBolt(o,dir,{speed:38,dmg:0,owner:u,color:0xff6a1a,shell:true,life:2.8,blast:{r:5.5,dmg:28,player:14}})
+     w.hooks.fx?.flash(o,0xff7a2a,3.0,.14)
+    }
+    w.hooks.sound?.combat('hostile')
+   }else u.rest=.6
+  }
+ }
+ u.onDeath=()=>{
+  const c=new V(u.pos.x,u.pos.y+spec.height*.45,u.pos.z)
+  w.explode(c,12,75,{source:'server',player:18})
+  if(spec.electric)w.hooks.fx?.flash(c,0x66f0ff,9,.28)
+  w.scorch(u.pos,5.2)
+  burnOut(u,w,u.group)
+  spawnFallingDebris(w,c,9,{color:spec.electric?0x2d4354:0x36383e,scale:.65,electric:spec.electric})
+  u.fire=blaze(w,new V(u.pos.x,u.pos.y+1.2,u.pos.z),{size:1.35,attach:u,offsetY:1.1})
+  u.fallTilt=0
+  if(objective){const o=w.obj?.(objective);if(o)w.progress?.(objective,(o.count||0)+1)}
+  w.say(spec.name+' destroyed!',2.2)
  }
  return u
 }

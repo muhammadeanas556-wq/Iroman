@@ -937,11 +937,12 @@ function checkSupport(t) {
   const {grid,nx,nz}=t, n=grid.length, plane=nx*nz;
   const queue=new Int32Array(n);
   let head=0,tail=0,cut=n;
-  // A floor with less than a fifth of the original load paths gives way.
+  // A floor with insufficient load-bearing bays gives way so upper storeys never float over blown-out ground floors.
   outer:for(const {y,end,p} of t.layers) for(let f=y;f<end;f++) {
     let count=0;
     for(let i=f*plane;i<(f+1)*plane;i++)count+=grid[i];
-    if(count<(nx-2*p)*(nz-2*p)*.19){ cut=f*plane;break outer; }
+    const minRatio=f<=1?.36:.24;
+    if(count<(nx-2*p)*(nz-2*p)*minRatio){ cut=f*plane;break outer; }
   }
   function visit(i) {if(grid[i]===1){grid[i]=2;queue[tail++]=i}}
   if(cut>0) for(let i=0;i<plane;i++)visit(i);
@@ -959,14 +960,16 @@ function checkSupport(t) {
       grid[i]=0;
     } else if(grid[i]===2)grid[i]=1;
   }
-  // Carry supported roof equipment through the collapse as a separate load.
+  // Carry supported roof & setback equipment through the collapse; detach ANY prop whose underlying floor bay is gone
+  // so destroyed awnings, canopies, setback fixtures, and rooftop units NEVER remain floating in mid-air!
   const roof=[];
   for(const prop of t.shapes) {
     if(prop.gone)continue;
     const b=prop.b, x=floor(((b[0]+b[3])*.5-t.base)/t.stepX),z=floor(((b[2]+b[5])*.5-t.back)/t.stepZ);
     if(isDeck(t)&&b[2]<runway.anchor&&['wall','deck','canopy'].includes(prop.kind))continue;
-    // The aft apron is cantilevered off the final row of roof plates.
-    const key=n-plane+clamp(z,0,nz-1)*nx+clamp(x,0,nx-1);
+    const cx=clamp(x,0,nx-1),cz=clamp(z,0,nz-1);
+    const supportFloor=clamp(floor((b[1]-.4)/4),0,t.floors-1);
+    const key=supportFloor*plane+cz*nx+cx;
     if(!grid[key]){
       if(loose?.[key])roof.push({...prop,b:b.slice()});
       prop.gone=true;

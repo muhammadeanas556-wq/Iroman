@@ -115,7 +115,10 @@ function dealToPlayer(u,w,n,dir){
  const loss=w.hooks.hurt?.(n,dir);if(loss)w.stats.damage+=loss
 }
 export function monster(w,kind,x,z,o={}){
- const K=KINDS[kind];const inst=K&&instance(K.model);if(!inst)return null
+ const baseK=KINDS[kind];const inst=baseK&&instance(baseK.model);if(!inst)return null
+ // Uniform 1.35x size upgrade for all non-giant monsters (preserving proportions, hitboxes & animations!)
+ const szMul=o.sizeMul??1.35
+ const K=szMul===1?baseK:{...baseK,scale:baseK.scale*szMul,radius:baseK.radius*szMul,height:baseK.height*szMul,reach:baseK.reach*szMul,slam:baseK.slam?baseK.slam*szMul:baseK.slam}
  const gy=w.groundAt?w.groundAt(x,z):w.floor
  const g=new T.Group();w.root.add(g)
  const hp=o.hp??K.hp

@@ -16,7 +16,8 @@ import {ageOfUltron13} from './age-of-ultron/mission13.js'
 import {createBattlefieldDestruction} from './age-of-ultron/destruction.js'
 import {createGeminiDirector} from './age-of-ultron/gemini-director.js'
 import {loadMissionAssets,hasModel,isSettled} from './missions37-assets.js'
-import {giantMonster,available as monsterReady} from './missions37-monsters.js'
+import {giantMonster,monster,available as monsterReady} from './missions37-monsters.js'
+import {apc,enemyStructure,soldier} from './missions37-kit.js'
 const V=T.Vector3
 const {sin,cos,atan2,hypot,min,max,abs,sqrt,random}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
@@ -92,7 +93,7 @@ export function makeMissions(scene,hooks){
  const ready={then:(res,rej)=>warmCore().then(res,rej)}
  function assetsFor(id){
   const m=registry.find(e=>e.id===id)
-  return [...CORE_ASSETS,...(m?.assets||[])]
+  return [...CORE_ASSETS,'scoutTank','mortarTower','teslaTower','spawnPortal',...(m?.assets||[])]
  }
  function hasAssetsFor(id){
   if(typeof document==='undefined')return true
@@ -557,6 +558,55 @@ export function makeMissions(scene,hooks){
    autoD.seedInitialStreetDamage([{x:cx,z:cz-32},{x:cx-58,z:cz-64},{x:cx+58,z:cz-64}])
    w.destruction=autoD;w._autoDestruction=autoD
   }
+  // Place destructible military tanks (real 3D tank GLBs) & destructible enemy server/defense installations
+  // (mortar-tower.glb, tesla-tower.glb, enemy-spawn-portal.glb) with live mission objective tracking!
+  {
+   const basePos=spawn?.pos||w.origin
+   const yaw0=spawn?.yaw||0
+   const fwdX=-sin(yaw0),fwdZ=-cos(yaw0)
+   const sideX=cos(yaw0),sideZ=-sin(yaw0)
+   const existingTanks=w.units.filter(u=>u.type==='apc'||u.type==='tank').length
+   const needTanks=max(0,2-existingTanks)
+   for(let tk=0;tk<needTanks;tk++){
+    const fDist=46+tk*26,sOff=tk%2?-18:20
+    const tx=basePos.x+fwdX*fDist+sideX*sOff
+    const tz=basePos.z+fwdZ*fDist+sideZ*sOff
+    apc(w,tx,tz,{yaw:yaw0+Math.PI,name:'Armored Battle Tank'})
+   }
+   const structDefs=[
+    ['teslaTower',42,-28],
+    ['mortarTower',62,30],
+    ['spawnPortal',82,-12]
+   ]
+   for(const [skind,fDist,sOff] of structDefs){
+    const sx=basePos.x+fwdX*fDist+sideX*sOff
+    const sz=basePos.z+fwdZ*fDist+sideZ*sOff
+    enemyStructure(w,skind,sx,sz,{yaw:yaw0+Math.PI,objective:'servers'})
+   }
+   if(!w.obj('servers')){
+    w.objectives.push({id:'servers',kind:'side',text:'Destroy enemy server & defense installations',count:0,max:structDefs.length,hidden:false,done:false,failed:false})
+   }
+   // Reinforce EVERY mission with additional bigger enemies spread across multiple battlefield zones!
+   const extraCount=def.id==='age_of_ultron'?12:(6+min(6,i))
+   const monKinds=['demon','nyxarion','auric','flameBull','umbraxon','cyclops','gargoyle','lurker','brute'].filter(k=>monsterReady(k))
+   const zones=[
+    [34,-18],[44,18],[58,-28],[66,24],[82,-16],[94,16],
+    [40,-38],[54,36],[74,-34],[88,32],[104,-20],[112,20]
+   ]
+   for(let e=0;e<extraCount;e++){
+    const [fDist,sOff]=zones[e%zones.length]
+    const ex=basePos.x+fwdX*fDist+sideX*sOff
+    const ez=basePos.z+fwdZ*fDist+sideZ*sOff
+    const placed=monKinds.length&&(e%2===0)
+     ?monster(w,monKinds[(i+e)%monKinds.length],ex,ez,{yaw:yaw0+Math.PI})
+     :soldier(w,ex,ez,{role:e%3===0?'heavy':'rifle',yaw:yaw0+Math.PI})
+    if(placed?.pos){
+     w.collide(placed.pos,placed.radius||1,placed,true)
+     placed.pos.y=w.groundAt(placed.pos.x,placed.pos.z)
+     if(placed.group)placed.group.position.copy(placed.pos)
+    }
+   }
+  }
   w.checkpoint=spawn
   intro=opts.quick?2.6:def.introSeconds
   w.dormant=true
@@ -613,6 +663,29 @@ export function makeMissions(scene,hooks){
      if(d2>85*85){if(((aiTick+u.id)&1)!==0)continue;u.update(dt*2);continue}
     }
     u.update(dt)
+    if((u.type==='barrel'||u.type==='depot')&&u.alive&&u.pos){
+     const gy=w.groundAt(u.pos.x,u.pos.z)
+     if(u.pos.y>gy+.08||(u.vy||0)>0){
+      u.vy=max(-42,(u.vy||0)-26*dt)
+      u.pos.y=max(gy,u.pos.y+u.vy*dt)
+      if(u.pos.y<=gy)u.vy=0
+      if(u.group)u.group.position.y=u.pos.y
+     }
+    }
+   }
+   // Ground-settle any mission solid/prop left floating over a newly blasted crater!
+   if((aiTick&1)===0&&w.solids.length){
+    for(const s of w.solids){
+     if(s.ground||!s.mesh||s.mesh.visible===false||s.min.y>w.floor+1.2)continue
+     const cx=(s.min.x+s.max.x)*.5,cz=(s.min.z+s.max.z)*.5
+     const gy=w.groundAt(cx,cz)
+     if(s.min.y>gy+.12||(s._vy||0)<0){
+      s._vy=max(-42,(s._vy||0)-26*(dt*2))
+      const dy=max(gy-s.min.y,s._vy*(dt*2))
+      s.min.y+=dy;s.max.y+=dy;s.mesh.position.y+=dy
+      if(s.min.y<=gy+.02)s._vy=0
+     }
+    }
    }
    def.update?.(w,dt)
    if(def.id!=='age_of_ultron')w.director?.update(dt,w,index+1)

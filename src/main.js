@@ -6,6 +6,7 @@ import {invasion33} from './invasion33.js'
 import {makeMissions} from './missions37.js'
 import {createAvengerSelect} from './age-of-ultron/select-ui.js'
 import {createAvengerController} from './age-of-ultron/hero-powers.js'
+import {createFreeFlightDistricts} from './freeflight-districts.js'
 import {createMission13Hud} from './age-of-ultron/hud.js'
 import {getAvengerById} from './age-of-ultron/roster.js'
 import {loadAvengerAssets} from './age-of-ultron/assets.js'
@@ -57,6 +58,7 @@ async function launch(){
  const [view]=await Promise.all([makeView(canvas,model.video),prepare19(),prepareMark85(()=>import('./mark85-url.js').then(m=>m.default))])
  const {scene,camera}=view
  const city=createCity(scene),blocks=createBuildings(scene,city.lots),hero=createHero(scene)
+ const districts=createFreeFlightDistricts(scene)
  view.weather.city(city,blocks)
  const port=harbor(scene)
  const works30=works(scene)
@@ -245,6 +247,8 @@ async function launch(){
    if(vessel&&(!hit||vessel.distance<hit.distance))hit=vessel
    const ride=pier.ray(o,d,hit?.distance??max,r)
    if(ride&&(!hit||ride.distance<hit.distance))hit=ride
+   const distHit=districts.ray(o,d,hit?.distance??max,r)
+   if(distHit&&(!hit||distHit.distance<hit.distance))hit=distHit
    const span=hit?.distance??max
    if(carrier&&o.y+r+span*Math.max(0,d.y)>=carrier.root.position.y-165)
      hit=carrier.ray(o,d,span,r)??hit
@@ -1211,8 +1215,9 @@ async function launch(){
      else if(climb<=0||rolling||preload>0){flying=false;landed=true}
    }
    if(pos.y>CEILING){pos.y=CEILING;vel.y=Math.min(0,vel.y)}
-   if((!missions?.active||missions.inCity)&&(Math.abs(pos.x)>895||pos.z>895||pos.z< -1311)){
-     pos.x=clamp(pos.x,-895,895);pos.z=clamp(pos.z,-1311,895)
+   const maxX=(!missions?.active&&!invasion?.active)?2250:895
+   if((!missions?.active||missions.inCity)&&(Math.abs(pos.x)>maxX||pos.z>895||pos.z< -1311)){
+     pos.x=clamp(pos.x,-maxX,maxX);pos.z=clamp(pos.z,-1311,895)
      notify('City limits   /   R to return',1.4)
    }
    aim=damp(aim,+rmb,13,dt)
@@ -1652,6 +1657,7 @@ async function launch(){
    if(mode!=='pause'){
      time+=dt
      const lightCpu=model.video.preset==='low'||touch?.enabled
+     if(mode==='play')districts.update(pos,!missions?.active&&!invasion?.active)
      if(mode==='play'&&(!lightCpu||Math.hypot(pos.x-858,pos.z+1116)<650))works30.update(dt)
      const nearRides=mode==='play'&&!pier.riding&&pier.near(pos)
      if(mode==='play'&&!nearRides&&(!lightCpu||Math.hypot(pos.x-820,pos.z-250)<750))pier.update(dt,pos,+view.dusk)
