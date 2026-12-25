@@ -64,7 +64,7 @@ export function evictUnusedMissionAssets(keepKeys=[]){
  return evicted
 }
 
-export function loadOne(k,{timeoutMs=18000,retries=1}={}){
+export function loadOne(k,{timeoutMs=35000,retries=2}={}){
  if(typeof document==='undefined'||models[k]){
   if(models[k])lastUsed.set(k,++useTick)
   return Promise.resolve(models[k]||null)

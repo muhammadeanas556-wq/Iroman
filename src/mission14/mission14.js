@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { createMission14Dialogue, M14_SCRIPTS } from './dialogue.js'
 import { spawnRobot, spawnAresNode } from './units.js'
+import { apc, tank } from '../missions37-kit.js'
 
 const V = T.Vector3
 
@@ -13,7 +14,7 @@ export const warOfDestruction14 = {
   inCity: true,
   alwaysOpen: true,
   skipAutoExtras: true,
-  assets: ['m14Drone', 'm14Cyber', 'm14Mech', 'm14Spider', 'm14Hunter', 'm14Commander', 'teslaTower', 'mortarTower', 'spawnPortal'],
+  assets: ['m14Drone', 'm14Cyber', 'm14BombBot', 'm14Turret', 'm14Mech', 'm14Spider', 'm14Hunter', 'm14Wolf', 'm14Golem', 'scoutTank', 'heavyTank', 'rocketTruck', 'teslaTower', 'mortarTower', 'spawnPortal'],
   introSeconds: 3.0,
   origin: [156, 0, -240],
   briefing: 'ARES has taken control of an advanced robotic army. The city is under attack. Stop the machines before humanity becomes extinct.',
@@ -75,10 +76,10 @@ export const warOfDestruction14 = {
     // Play opening cinematic dialogue (Tony, FRIDAY, ARES city network takeover)
     comms.play(M14_SCRIPTS.opening)
 
-    // PHASE 1: Robotic Attack Squad (4 Cyber Soldiers + 2 Shock Troopers) & 4 Iron Drones
+    // PHASE 1: Combat Robots (combat-robot-17a943.glb), Shock Assault Bots (bomb-disposal-robot.glb) & Flying Iron Drones (rotor-drone.glb)
     const squadSpots = [[-22, -32], [22, -34], [-10, -48], [14, -46], [-28, -52], [28, -50]]
     squadSpots.forEach(([dx, dz], idx) => {
-      spawnRobot(w, idx < 4 ? 'cyberSoldier' : 'shockTrooper', ox + dx, oz + dz, {
+      spawnRobot(w, idx < 3 ? 'cyberSoldier' : 'shockTrooper', ox + dx, oz + dz, {
         onDefeat: () => inc('p1_squad')
       })
     })
@@ -105,12 +106,14 @@ export const warOfDestruction14 = {
           onDestroy: () => inc('p2_gens')
         })
       })
-      // 2 War Machines + 3 Factory Cyber/Shock Guards
-      spawnRobot(w, 'warMachine', fx - 18, fz + 8, { onDefeat: () => inc('p2_waves') })
-      spawnRobot(w, 'warMachine', fx + 18, fz + 8, { onDefeat: () => inc('p2_waves') })
-      spawnRobot(w, 'cyberSoldier', fx - 10, fz + 22, { onDefeat: () => inc('p2_waves') })
-      spawnRobot(w, 'shockTrooper', fx + 10, fz + 22, { onDefeat: () => inc('p2_waves') })
-      spawnRobot(w, 'shockTrooper', fx, fz - 6, { onDefeat: () => inc('p2_waves') })
+      // Real Military Tanks (veh-scout-tank.glb & veh-rocket-truck.glb), War Machines & Pop-Up Turrets!
+      const t1 = apc(w, fx - 22, fz + 14, { name: 'ARES Scout Tank' })
+      if (t1) { const prev = t1.onDeath; t1.onDeath = () => { prev?.(); inc('p2_waves') } }
+      const t2 = apc(w, fx + 22, fz + 14, { rocket: true, name: 'ARES Rocket Launcher' })
+      if (t2) { const prev = t2.onDeath; t2.onDeath = () => { prev?.(); inc('p2_waves') } }
+      spawnRobot(w, 'warMachine', fx - 12, fz + 4, { onDefeat: () => inc('p2_waves') })
+      spawnRobot(w, 'warMachine', fx + 12, fz + 4, { onDefeat: () => inc('p2_waves') })
+      spawnRobot(w, 'defenseTurret', fx, fz - 8, { onDefeat: () => inc('p2_waves') })
       w.marks.length = 0
       w.marks.push({ pos: new V(fx, 8, fz), label: 'HIDDEN FACTORY' })
     }
@@ -125,13 +128,14 @@ export const warOfDestruction14 = {
       // 2 Drone Command Centers
       spawnAresNode(w, sx - 26, sz - 14, { name: 'Drone Command Center Alpha', model: 'mortarTower', hp: 195, onDestroy: () => inc('p3_hubs') })
       spawnAresNode(w, sx + 26, sz - 14, { name: 'Drone Command Center Beta', model: 'mortarTower', hp: 195, onDestroy: () => inc('p3_hubs') })
-      // Hunter Mechs, Death Walkers & Titan War Machine
+      // Hunter Mechs (robot-dog.glb), Death Walkers (spider-robot.glb), Heavy Battle Tank (veh-heavy-tank.glb) & Titan War Machine (stone-golem.glb)!
       spawnRobot(w, 'hunterMech', sx - 20, sz + 14, { onDefeat: () => inc('p3_siege') })
       spawnRobot(w, 'hunterMech', sx + 20, sz + 14, { onDefeat: () => inc('p3_siege') })
       spawnRobot(w, 'deathWalker', sx - 12, sz - 2, { onDefeat: () => inc('p3_siege') })
       spawnRobot(w, 'deathWalker', sx + 12, sz - 2, { onDefeat: () => inc('p3_siege') })
-      spawnRobot(w, 'ironDrone', sx, sz + 6, { alt: 14, onDefeat: () => inc('p3_siege') })
-      spawnRobot(w, 'warMachine', sx, sz - 28, { name: 'TITAN WAR MACHINE', hp: 220, onDefeat: () => inc('p3_siege') })
+      const hTank = tank(w, sx, sz + 22, 0, { hp: 260, name: 'ARES Heavy Battle Tank' })
+      if (hTank) { const prev = hTank.onDeath; hTank.onDeath = () => { prev?.(); inc('p3_siege') } }
+      spawnRobot(w, 'titanWarMachine', sx, sz - 28, { onDefeat: () => inc('p3_siege') })
       w.marks.length = 0
       w.marks.push({ pos: new V(sx, 10, sz), label: 'CITY SIEGE ZONE' })
     }
@@ -152,10 +156,12 @@ export const warOfDestruction14 = {
           onDestroy: () => inc('p4_reactors')
         })
       })
-      // Final Command Guards
-      spawnRobot(w, 'shockTrooper', cx - 18, cz + 14)
-      spawnRobot(w, 'shockTrooper', cx + 18, cz + 14)
-      spawnRobot(w, 'hunterMech', cx, cz + 18)
+      // Final Command Guards: Steel Wolves, Pop-Up Turrets & Scout Tank
+      spawnRobot(w, 'steelWolf', cx - 18, cz + 14)
+      spawnRobot(w, 'steelWolf', cx + 18, cz + 14)
+      spawnRobot(w, 'defenseTurret', cx - 10, cz - 18)
+      spawnRobot(w, 'defenseTurret', cx + 10, cz - 18)
+      apc(w, cx, cz + 20, { name: 'ARES Command Tank' })
       w.marks.length = 0
       w.marks.push({ pos: new V(cx, 12, cz), label: 'ARES CENTRAL COMMAND' })
     }

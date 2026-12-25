@@ -10,50 +10,67 @@ const turn = (a, b, r) => a + clamp(wrap(b - a), -r, r)
 const rnd = (a, b) => a + (b - a) * random()
 const aimFlat = (a, b) => atan2(b.x - a.x, b.z - a.z)
 
-// Normalized specs for all 6 Mission 14 Robotic Factions + 3 Major Bosses using the real supplied GLBs.
-// Native GLB heights measured directly from files:
-//   m14Drone (rotor-drone.glb): H=0.22, minY=0.00, 10 clips
-//   m14Cyber (combat-robot-17a943.glb): H=2.30, minY=0.00, 0 clips
-//   m14Mech  (heavy-battle-mech.glb): H=5.50, minY=0.00, 10 clips
-//   m14Spider(spider-robot.glb): H=0.74, minY=0.00, 10 clips
-//   m14Hunter(robot-dog.glb): H=0.61, minY=0.00, 12 clips
-//   m14Commander(lazarosv-android-3188.glb): H=1.91, minY=-0.96, 0 clips (yOffset=+0.96 -> feet at y=0!)
+// Normalized specs for all Mission 14 Robotic Factions & Bosses using ONLY real supplied GLBs (ZERO Android humanoids!):
+//   m14Drone   (rotor-drone.glb):         H=0.22, minY=0.00, 10 clips
+//   m14Cyber   (combat-robot-17a943.glb): H=2.30, minY=0.00, 0 clips (procedural mech stride)
+//   m14BombBot (bomb-disposal-robot.glb): H=0.88, minY=0.00, 10 clips
+//   m14Turret  (pop-up-turret.glb):       H=1.84, minY=0.00, 9 clips
+//   m14Hunter  (robot-dog.glb):           H=0.61, minY=0.00, 12 clips
+//   m14Wolf    (steel-wolf.glb):          H=1.88, minY=0.00, 12 clips
+//   m14Spider  (spider-robot.glb):        H=0.74, minY=0.00, 10 clips
+//   m14Mech    (heavy-battle-mech.glb):   H=5.50, minY=0.00, 10 clips
+//   m14Golem   (stone-golem.glb):         H=4.01, minY=0.02, 13 clips
 export const ROBOT_SPECS = {
   ironDrone: {
     model: 'm14Drone', name: 'Iron Drone', flying: true,
-    targetH: 1.55, nativeH: 0.22, yOff: 0, radius: 1.1, hp: 38,
+    targetH: 1.65, nativeH: 0.22, yOff: 0, radius: 1.15, hp: 38,
     speed: 14.5, dmg: 7, range: 68, cool: [1.3, 2.0], color: 0x62e8ff, tint: 0xd8f0ff, emissive: 0x38d8ff
   },
   cyberSoldier: {
-    model: 'm14Cyber', name: 'Cyber Soldier', flying: false,
-    targetH: 2.75, nativeH: 2.30, yOff: 0, radius: 0.85, hp: 46,
-    speed: 5.6, dmg: 8, range: 52, cool: [1.2, 1.9], color: 0xff5a36, tint: 0xd4dbe4, emissive: 0xff3b22
+    model: 'm14Cyber', name: 'Combat Robot', flying: false,
+    targetH: 2.75, nativeH: 2.30, yOff: 0, radius: 0.90, hp: 48,
+    speed: 5.6, dmg: 8, range: 54, cool: [1.2, 1.9], color: 0xff5a36, tint: 0xd4dbe4, emissive: 0xff3b22
   },
   shockTrooper: {
-    model: 'm14Cyber', name: 'Shock Trooper', flying: false, fast: true,
-    targetH: 2.65, nativeH: 2.30, yOff: 0, radius: 0.85, hp: 52,
-    speed: 7.8, dmg: 10, range: 34, cool: [0.9, 1.4], color: 0x4ae8ff, tint: 0x7cb8e8, emissive: 0x2ce4ff
+    model: 'm14BombBot', name: 'Shock Assault Bot', flying: false, fast: true,
+    targetH: 2.25, nativeH: 0.88, yOff: 0, radius: 1.15, hp: 56,
+    speed: 7.8, dmg: 10, range: 38, cool: [0.95, 1.45], color: 0x4ae8ff, tint: 0xaad8ff, emissive: 0x2ce4ff
+  },
+  defenseTurret: {
+    model: 'm14Turret', name: 'ARES Pop-Up Turret', flying: false, stationary: true,
+    targetH: 3.1, nativeH: 1.84, yOff: 0, radius: 1.4, hp: 95,
+    speed: 0, dmg: 11, range: 76, cool: [1.1, 1.6], color: 0xff5228, tint: 0xd0d6de, emissive: 0xff3b18
   },
   warMachine: {
     model: 'm14Mech', name: 'War Machine', flying: false, heavy: true,
-    targetH: 5.2, nativeH: 5.50, yOff: 0, radius: 1.9, hp: 135,
-    speed: 4.1, dmg: 16, range: 78, cool: [1.7, 2.5], color: 0xff6e24, tint: 0x9aa4b2, emissive: 0xff4518
+    targetH: 5.4, nativeH: 5.50, yOff: 0, radius: 2.0, hp: 140,
+    speed: 4.2, dmg: 16, range: 78, cool: [1.7, 2.5], color: 0xff6e24, tint: 0x9aa4b2, emissive: 0xff4518
   },
   hunterMech: {
     model: 'm14Hunter', name: 'Hunter Mech', flying: false, fast: true,
-    targetH: 2.45, nativeH: 0.61, yOff: 0, radius: 1.25, hp: 72,
-    speed: 8.6, dmg: 12, range: 62, cool: [1.1, 1.7], color: 0xffa632, tint: 0xb0bac6, emissive: 0xff8818
+    targetH: 2.45, nativeH: 0.61, yOff: 0, radius: 1.25, hp: 74,
+    speed: 8.6, dmg: 12, range: 64, cool: [1.1, 1.7], color: 0xffa632, tint: 0xb0bac6, emissive: 0xff8818
+  },
+  steelWolf: {
+    model: 'm14Wolf', name: 'Steel Wolf Predator', flying: false, fast: true,
+    targetH: 3.1, nativeH: 1.88, yOff: 0, radius: 1.45, hp: 95,
+    speed: 9.2, dmg: 14, range: 52, cool: [1.0, 1.5], color: 0x5ce8ff, tint: 0xc2d4e4, emissive: 0x28c8ff
   },
   deathWalker: {
     model: 'm14Spider', name: 'Death Walker', flying: false, heavy: true,
     targetH: 4.4, nativeH: 0.74, yOff: 0, radius: 2.3, hp: 165,
-    speed: 4.5, dmg: 20, range: 48, cool: [1.5, 2.2], color: 0xff3852, tint: 0x7a8290, emissive: 0xff2840
+    speed: 4.5, dmg: 20, range: 50, cool: [1.5, 2.2], color: 0xff3852, tint: 0x7a8290, emissive: 0xff2840
   },
-  // --- 3 MAJOR BOSSES ---
+  titanWarMachine: {
+    model: 'm14Golem', name: 'TITAN WAR MACHINE', boss: true, flying: false, heavy: true,
+    targetH: 9.0, nativeH: 4.01, yOff: -0.02, radius: 3.4, hp: 340,
+    speed: 4.6, dmg: 22, range: 92, cool: [1.3, 1.9], color: 0xff7824, tint: 0xc8b8a8, emissive: 0xff5218
+  },
+  // --- 3 MAJOR BOSSES (ZERO ANDROID HUMANOIDS!) ---
   aresScoutCommander: {
-    model: 'm14Commander', name: 'ARES SCOUT COMMANDER', boss: true, flying: false,
-    targetH: 3.85, nativeH: 1.91, yOff: 0.96, radius: 1.35, hp: 280,
-    speed: 7.2, dmg: 14, range: 86, cool: [0.95, 1.4], color: 0xff4242, tint: 0xe6d4d4, emissive: 0xff2828
+    model: 'm14Wolf', name: 'ARES SCOUT COMMANDER', boss: true, flying: false, fast: true,
+    targetH: 4.4, nativeH: 1.88, yOff: 0, radius: 1.85, hp: 280,
+    speed: 8.2, dmg: 15, range: 86, cool: [0.95, 1.4], color: 0xff4242, tint: 0xe6c8c8, emissive: 0xff2828
   },
   colossus: {
     model: 'm14Mech', name: 'COLOSSUS', boss: true, flying: false, heavy: true,
@@ -334,7 +351,7 @@ function updateRobotAI(u, w, dt) {
     const preferDist = spec.heavy ? 18 : spec.fast ? 10 : 22
     let moveSpeed = 0
     let heading = face
-    if (u.stagger <= 0) {
+    if (!spec.stationary && u.stagger <= 0) {
       if (u.dodgeT > 0) {
         heading = face + u.dodgeDir * 1.45
         moveSpeed = spd * 1.25
