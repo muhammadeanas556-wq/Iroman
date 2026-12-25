@@ -33,10 +33,18 @@ import rocketTruck from './assets37/veh-rocket-truck.glb'
 import mortarTower from './assets37/struct-mortar-tower.glb'
 import teslaTower from './assets37/struct-tesla-tower.glb'
 import spawnPortal from './assets37/struct-spawn-portal.glb'
+// 6 Mission 14 (War of Destruction) real 3D robot & mech GLBs (lazy-loaded only for Mission 14)
+import m14Drone from './assets37/m14-drone.glb'
+import m14Cyber from './assets37/m14-cyber.glb'
+import m14Mech from './assets37/m14-mech.glb'
+import m14Spider from './assets37/m14-spider.glb'
+import m14Hunter from './assets37/m14-hunter.glb'
+import m14Commander from './assets37/m14-commander.glb'
 export default {
  demon,cyclops,gargoyle,lurker,brute,doom,fireDragon,iceDragon,
  nyxarion,doomreaver,voidNemesis,auric,hellforged,ironvex,umbraxon,
  malgorath,protector,rhaum,forestGolem,ignaroth,aetherion,flameBull,
  vtolJet,stealthJet,scoutTank,heavyTank,rocketTruck,
- mortarTower,teslaTower,spawnPortal
+ mortarTower,teslaTower,spawnPortal,
+ m14Drone,m14Cyber,m14Mech,m14Spider,m14Hunter,m14Commander
 }

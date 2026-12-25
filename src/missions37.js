@@ -13,6 +13,7 @@ import {island11} from './missions37-m11.js'
 import {tether12} from './missions37-m12.js'
 import {doom13} from './missions37-m13.js'
 import {ageOfUltron13} from './age-of-ultron/mission13.js'
+import {warOfDestruction14} from './mission14/mission14.js'
 import {createBattlefieldDestruction} from './age-of-ultron/destruction.js'
 import {createGeminiDirector} from './age-of-ultron/gemini-director.js'
 import {loadMissionAssets,hasModel,isSettled} from './missions37-assets.js'
@@ -25,7 +26,7 @@ const UP=new V(0,1,0)
 
 // Pure-combat campaign missions (no lap/ring courses). Every mission uses real 3D
 // compound models or the full Free-Flight City.
-export const registry=[escape01,arsenal03,factories04,compound05,fortress06,arctic07,destroyer08,defense09,rescue10,island11,tether12,doom13,ageOfUltron13]
+export const registry=[escape01,arsenal03,factories04,compound05,fortress06,arctic07,destroyer08,defense09,rescue10,island11,tether12,doom13,ageOfUltron13,warOfDestruction14]
 
 const KEY='aegis.missions37'
 function loadProgress(){
@@ -93,6 +94,7 @@ export function makeMissions(scene,hooks){
  const ready={then:(res,rej)=>warmCore().then(res,rej)}
  function assetsFor(id){
   const m=registry.find(e=>e.id===id)
+  if(m?.skipAutoExtras)return [...(m.assets||[])]
   return [...CORE_ASSETS,'scoutTank','mortarTower','teslaTower','spawnPortal',...(m?.assets||[])]
  }
  function hasAssetsFor(id){
@@ -503,7 +505,7 @@ export function makeMissions(scene,hooks){
   }
   // Spawn 2-3 Building-Sized Giant Monster Titans (16.2 - 18.8m tall, power 70-100+) in EVERY mission!
   // Reuses already-loaded mission monster models so zero extra VRAM or load time is added.
-  {
+  if(!def.skipAutoExtras){
    const GIANT_POOL=[
     ['forestGolem','Colossus Golem Titan'],
     ['hellforged','Infernal Behemoth Titan'],
@@ -560,7 +562,7 @@ export function makeMissions(scene,hooks){
   }
   // Place destructible military tanks (real 3D tank GLBs) & destructible enemy server/defense installations
   // (mortar-tower.glb, tesla-tower.glb, enemy-spawn-portal.glb) with live mission objective tracking!
-  {
+  if(!def.skipAutoExtras){
    const basePos=spawn?.pos||w.origin
    const yaw0=spawn?.yaw||0
    const fwdX=-sin(yaw0),fwdZ=-cos(yaw0)
