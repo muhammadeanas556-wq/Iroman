@@ -6,7 +6,7 @@ import {invasion33} from './invasion33.js'
 import {makeMissions} from './missions37.js'
 import {createAvengerSelect} from './age-of-ultron/select-ui.js'
 import {createAvengerController} from './age-of-ultron/hero-powers.js'
-import {createFreeFlightDistricts} from './freeflight-districts.js'
+import {createFreeFlightDistricts,generateDistrictLots} from './freeflight-districts.js'
 import {createMission13Hud} from './age-of-ultron/hud.js'
 import {getAvengerById} from './age-of-ultron/roster.js'
 import {loadAvengerAssets} from './age-of-ultron/assets.js'
@@ -57,7 +57,7 @@ async function launch(){
  const model=readOptions()
  const [view]=await Promise.all([makeView(canvas,model.video),prepare19(),prepareMark85(()=>import('./mark85-url.js').then(m=>m.default))])
  const {scene,camera}=view
- const city=createCity(scene),blocks=createBuildings(scene,city.lots),hero=createHero(scene)
+ const city=createCity(scene),districtLots=generateDistrictLots(city.lots.length+1),blocks=createBuildings(scene,[...city.lots,...districtLots]),hero=createHero(scene)
  view.weather.city(city,blocks)
  const port=harbor(scene)
  const works30=works(scene)
