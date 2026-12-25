@@ -11,11 +11,11 @@ export const FREEFLIGHT_DISTRICTS = [
     name: 'Brickell Miami',
     bounds: [-1610, -470, -1010, 190], // [x0, z0, x1, z1]
     center: [-1310, 0, -140],
-    cols: [-1520, -1416, -1312, -1208, -1104],
-    rows: [-372, -268, -164, -60, 44, 136],
+    cols: [-1468, -1312, -1156],
+    rows: [-320, -140, 40],
     styles: [0, 3, 4, 1, 0, 3], // Bright coastal glass & modern waterfront towers
     minFloors: 8,
-    maxFloors: 42,
+    maxFloors: 30,
     seedBase: 41001
   },
   {
@@ -23,11 +23,11 @@ export const FREEFLIGHT_DISTRICTS = [
     name: 'Midtown Manhattan',
     bounds: [1010, -510, 1670, 210],
     center: [1340, 0, -150],
-    cols: [1104, 1208, 1312, 1416, 1520, 1608],
-    rows: [-412, -308, -204, -100, 4, 108],
+    cols: [1156, 1312, 1468, 1580],
+    rows: [-340, -150, 40],
     styles: [0, 3, 4, 2, 1, 5], // Dense Midtown glass supertalls + classic stone/brick blocks
     minFloors: 10,
-    maxFloors: 48,
+    maxFloors: 34,
     seedBase: 72007
   }
 ]
