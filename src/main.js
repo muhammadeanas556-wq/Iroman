@@ -40,7 +40,7 @@ import {flightMoves} from './stunts.js'
 import {maneuvers} from './aero.js'
 import {assemblyDuration,latches} from './assembly.js'
 import {prepare19} from './assets19.js'
-import {prepareMark85, MARK50_SUIT, MARK50_NANO_SUIT, STORMBREAKER_SUIT} from './mark85.js'
+import {prepareMark85, HULKBUSTER_SUIT, MARK1_SUIT, WARMACHINE_SUIT, MARK50_SUIT, MARK50_NANO_SUIT, STORMBREAKER_SUIT} from './mark85.js'
 import {createStormbreaker} from './stormbreaker.js'
 import {createMark50Nano} from './mark50-nano.js'
 import {createIronManCharge} from './ironman-charge.js'
@@ -374,6 +374,7 @@ async function launch(){
  const nextFrame=()=>new Promise(r=>typeof requestAnimationFrame==='function'?requestAnimationFrame(()=>r()):setTimeout(r,0))
  async function launchAgeOfUltron(heroId='ironman'){
    if(mode==='boot'||missionLoading)return
+   if(!missions.isUnlocked('age_of_ultron')){notify('Mission locked  /  Complete previous mission to unlock',2.4);return}
    missionLoading=true
    const def=getAvengerById(heroId)
    const meta=missions.getDef('age_of_ultron')
@@ -424,6 +425,7 @@ async function launch(){
  }
  async function launchMission(id){
    if(mode==='boot'||missionLoading)return
+   if(!missions.isUnlocked(id)){notify('Mission locked  /  Complete previous mission to unlock',2.4);return}
    if(id==='age_of_ultron'){avengerSelect.open();return}
    missionLoading=true
    avengerCtrl.deactivate();mission13Hud.hide()
@@ -781,11 +783,17 @@ async function launch(){
  let cheatBuf=''
  addEventListener('keydown',e=>{
    let k=e.code
+   const inTextField=e.target instanceof HTMLElement&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.isContentEditable)
    if(mode==='home'||missions?.selecting){
+     if(inTextField){
+       if(k==='Escape'&&missions?.selecting){e.preventDefault();document.querySelector('#ms37 .ms-close')?.click()}
+       return
+     }
      if(e.key&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key===e.key.toLowerCase()){
        cheatBuf=(cheatBuf+e.key).slice(-12)
        if(cheatBuf.endsWith('mrnobody12')){
-         cheatBuf='';missions?.unlockAll?.();sound.click()
+         cheatBuf='';missions?.applyCheatCode?.('mrnobody12');sound.click()
+         notify('CHEAT ACTIVATED  /  ALL MISSIONS UNLOCKED',3.4)
          if(missions?.selecting)return
        }
      }
@@ -1396,9 +1404,10 @@ async function launch(){
      const desired=61-2.79*tunnel-8.95*runwayLens-4*glide+5.8*aero.front.gain-8*plantView-6*tracking+8*opening+boost*10+(ironmanCharge?.charging?10:stormbreaker?.charging?8:ironmanCharge?.state==='prep'?-4:0)-aim*14+fight*3-core*7+aero.drift*6+Math.sin(aero.flip*.5)**2*6+Math.min(3,vel.length()*.066)
      camera.fov=damp(camera.fov,desired,6,dt)
      const chase=boost*(1-tracking)*(1-aim)*(1-orbit)
-     camDist=damp(camDist,4.4+1.17*tunnel+.39*opening+1.49*sweepView+.47*rollView-.493*glidePose-.97*hoverView-1.82*glide-.873*chase-1.19*tracking-.424*pushIn-.45*boost-1.45*aim+fight*.75+core*.48+(actions.holding?1.18:0)+Math.min(.95,vel.length()*.022)*(1-tracking),6,dt)
-     offset=damp(offset,.79*(1-sweepView)*(1-tracking)+.168*hoverView-.73*glide-.24*aero.slip*(1-aim)+aim*.13-.74*boost-.34*fight+.68*core,6,dt)
-     const base=pos.clone().addScaledVector(up,1.34+.174*opening*opening)
+     const hbCam=suit===HULKBUSTER_SUIT?1:0
+     camDist=damp(camDist,4.4+2.15*hbCam+1.17*tunnel+.39*opening+1.49*sweepView+.47*rollView-.493*glidePose-.97*hoverView-1.82*glide-.873*chase-1.19*tracking-.424*pushIn-.45*boost-1.45*aim+fight*.75+core*.48+(actions.holding?1.18:0)+Math.min(.95,vel.length()*.022)*(1-tracking),6,dt)
+     offset=damp(offset,.79*(1-sweepView)*(1-tracking)+.35*hbCam+.168*hoverView-.73*glide-.24*aero.slip*(1-aim)+aim*.13-.74*boost-.34*fight+.68*core,6,dt)
+     const base=pos.clone().addScaledVector(up,1.34+.82*hbCam+.174*opening*opening)
      const vertical=new V().crossVectors(lateral,heading)
      base.y-=.526*rollView+.388*glidePose+.393*hoverView+.186*glide+.223*chase+.436*tracking+.04*opening-.17*pushIn+.37*plantView
      base.y+=.331*tunnel
@@ -1499,19 +1508,31 @@ async function launch(){
    if(!actions.canFire){winding=queuedShot=false;fx.laserTo(null);return}
    if(!rmb)fx.laserTo(null)
    if(!rmb&&(!winding||shotDelay>0))return
-   const rotary=rmb&&suit===26,orb=!rmb&&suit===26
+   const isMark1=suit===MARK1_SUIT
+   const isWarMachine=suit===WARMACHINE_SUIT
+   const isHulkbuster=suit===HULKBUSTER_SUIT
+   const rotary=rmb&&(suit===26||isWarMachine),orb=(!rmb&&suit===26)||(rmb&&isMark1)
    if(rotary){fx.laserTo(null);if(shotDelay>0)return}
-   const laser=rmb&&!rotary
+   if(orb&&rmb&&shotDelay>0)return
+   const laser=rmb&&!rotary&&!orb
    const axis=invasion.active?camera.getWorldDirection(new V()):heading
-   const sight=actions.sight(camera.position,axis,invasion.active?1560:680)
-   const end=sight?sight.point:camera.position.clone().addScaledVector(axis,660)
-   const emitter=rotary?hero.spine.getObjectByName('cascade'):orb?hero.limbs[hand%2].elbow.getObjectByName('bracer'):null
-   const a=emitter?emitter.localToWorld(new V(0,0,rotary?-.34:0)):hero.palms[hand%2].getWorldPosition(new V())
+   const maxSight=isMark1&&!rmb?58:(invasion.active?1560:680)
+   const sight=actions.sight(camera.position,axis,maxSight)
+   const end=sight?sight.point:camera.position.clone().addScaledVector(axis,isMark1&&!rmb?55:660)
+   const emitter=rotary?(hero.spine.getObjectByName('cascade')||hero.spine):orb&&!isMark1?hero.limbs[hand%2].elbow.getObjectByName('bracer'):null
+   const a=isWarMachine&&rotary
+     ?hero.spine.localToWorld(new V(.28,.34,-.16))
+     :isHulkbuster&&laser
+       ?pos.clone().addScaledVector(up,2.22).addScaledVector(heading,.58)
+       :emitter?emitter.localToWorld(new V(0,0,rotary?-.34:0)):hero.palms[hand%2].getWorldPosition(new V())
    const d=end.clone().sub(a).normalize()
    if(orb){
-     if(!projectiles.launch(a,end,kit.damage,kit.color))return
-     sound.combat('orb');fx.flash(a,kit.color,1.55,.069)
-     hand++;winding=queuedShot=false;shotDelay=.46
+     const dmgMul=isMark1?1.5:1
+     const col=isMark1?0xff7a22:kit.color
+     if(!projectiles.launch(a,end,kit.damage*dmgMul,col))return
+     sound.combat('orb');fx.flash(a,col,isMark1?2.1:1.55,.09)
+     if(isMark1)shake=Math.max(shake,.055)
+     hand++;winding=queuedShot=false;shotDelay=isMark1?.52:.46
      return
    }
    let hit=actions.aimTrace(a,d,a.distanceTo(end)+.5,sight?.enemy?.09:0,true)
@@ -1519,9 +1540,27 @@ async function launch(){
    // (wrist) ray rounds past it. Real cover in front of the wrist still wins.
    if(sight?.unit&&!hit)hit=sight
    const target=hit?.point??end
-   if(laser)fx.laserTo(target)
-   else if(rotary)projectiles.volley(a,target,hit?.normal,kit.color,!!hit,emitter)
-   else fx.shot(a,target,false)
+   if(laser){
+     fx.laserTo(target)
+     if(isHulkbuster&&shotDelay<=0)fx.flash(a,0x7ef4ff,2.2,.1)
+   }else if(rotary){
+     projectiles.volley(a,target,hit?.normal,isWarMachine?0xffaa44:kit.color,!!hit,emitter)
+     if(isWarMachine&&hand%6===0){
+       projectiles.launch(hero.spine.localToWorld(new V(-.26,.34,-.14)),target,kit.damage*1.2,0xff2620)
+     }
+   }else if(isMark1){
+     // Dual Wrist Flamethrowers: roaring continuous fire streams from both wrists!
+     fx.shot(a,target,false)
+     fx.shot(hero.palms[(hand+1)%2].getWorldPosition(new V()),target,false)
+     fx.flash(a,0xff6a18,1.5,.09)
+   }else if(isHulkbuster){
+     // Heavy Repulsor Cannons: massive cyan-white blast + shockwave
+     fx.shot(a,target,false)
+     fx.flash(a,0x7ef4ff,1.9,.09)
+   }else{
+     fx.shot(a,target,false)
+     if(isWarMachine)fx.flash(a,0xffb454,.85,.05)
+   }
    if(shotDelay>0)return
    hand++
    winding=queuedShot=false
@@ -1529,19 +1568,24 @@ async function launch(){
    if(twin)fx.shot(hero.palms[hand%2].getWorldPosition(new V()),target,false)
    if(rotary){
      sound.combat('cascade')
-     fx.flash(a,kit.color,.54,.069)
-   }else sound.shot(laser,(hand-1)%2,a.distanceTo(target))
+     fx.flash(a,isWarMachine?0xffaa44:kit.color,.68,.069)
+   }else sound.shot(laser||isMark1,(hand-1)%2,a.distanceTo(target))
+   const dmgScale=isHulkbuster?(laser?1.65:1.85):isMark1?0.78:isWarMachine&&!rotary?0.62:1
+   const radScale=isHulkbuster?(laser?1.45:1.6):isMark1?1.15:isWarMachine&&!rotary?0.7:1
    if(hit?.enemy){
-     actions.incidents.damage(hit.enemy,(rotary?9:twin?50:laser?12:25)*kit.damage,d,laser?'beam':'pulse',target)
-     fx.hit(target,hit.normal,.24);fx.flash(target,kit.color,1.05,.072);sound.combat('hit')
-     shake=Math.max(shake,laser?.009:.044)
+     actions.incidents.damage(hit.enemy,(rotary?10:twin?50:laser?12:25)*kit.damage*dmgScale,d,laser?'beam':'pulse',target)
+     fx.hit(target,hit.normal,isHulkbuster?.42:.24);fx.flash(target,isMark1?0xff6a18:kit.color,isHulkbuster?1.8:1.05,.08);sound.combat('hit')
+     if(isHulkbuster&&(!laser||hand%4===0))fx.wave(target,laser?5.5:7.5)
+     shake=Math.max(shake,isHulkbuster?.085:laser?.009:.044)
    }else if(hit){
-     if(breakAt(target,(rotary?2.45:twin?6.7:laser?5.15:3.88)*kit.damage,d,laser,'',hit))debris.hit(target,hit.normal,laser?.88:1.1)
-     fx.hit(target,hit.normal,laser?.8:1,laser)
+     if(breakAt(target,(rotary?2.45:twin?6.7:laser?5.15:3.88)*kit.damage*radScale,d,laser,'',hit))debris.hit(target,hit.normal,isHulkbuster?1.6:laser?.88:1.1)
+     fx.hit(target,hit.normal,isHulkbuster?1.4:laser?.8:1,laser)
+     if(isMark1)fx.flash(target,0xff6a18,1.5,.1)
+     if(isHulkbuster&&(!laser||hand%4===0))fx.wave(target,laser?5.5:7.5)
      sound.impact()
-     shake=Math.max(shake,laser?.009:.037)
+     shake=Math.max(shake,isHulkbuster?.075:laser?.009:.037)
    }
-   shotDelay=rotary?.073:laser?.092:.151
+   shotDelay=isMark1?.085:isWarMachine?(rotary?.068:.075):isHulkbuster?(laser?.085:.34):(rotary?.073:laser?.092:.151)
  }
  function setText(el,text){
    const next=String(text)
@@ -1740,14 +1784,14 @@ async function launch(){
  addEventListener('resize',()=>{if(mode==='pause')view.render(time,pos)})
 // Mobile Stability Guards (iOS Safari & Android Chrome): prevent edge-swipe auto-back, pull-to-refresh, and uncaught crashes!
 const __telemetry={fps:60,errors:0,lastErr:null,mobile:/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||'')}
-window.__AEGIS_TELEMETRY=__telemetry
+if(DEBUG)window.__AEGIS_TELEMETRY=__telemetry
 addEventListener('touchstart',e=>{
   if(mode!=='play'||!e.touches?.length)return
   const x=e.touches[0].clientX
   if(x<22||x>innerWidth-22)e.preventDefault()
 },{passive:false})
-addEventListener('error',e=>{__telemetry.errors++;__telemetry.lastErr=e.message;console.warn('[AEGIS Guard] Recovered runtime error:',e.message)})
-addEventListener('unhandledrejection',e=>{__telemetry.errors++;__telemetry.lastErr=String(e.reason);console.warn('[AEGIS Guard] Recovered rejection:',e.reason);e.preventDefault()})
+addEventListener('error',e=>{__telemetry.errors++;__telemetry.lastErr=e.message;if(DEBUG)console.warn('[AEGIS Guard] Recovered runtime error:',e.message)})
+addEventListener('unhandledrejection',e=>{__telemetry.errors++;__telemetry.lastErr=String(e.reason);if(DEBUG)console.warn('[AEGIS Guard] Recovered rejection:',e.reason);e.preventDefault()})
  if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping)requestAnimationFrame(frame)

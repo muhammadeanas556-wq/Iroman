@@ -37,7 +37,9 @@ const manifest=[
   ['Mark 46','Civil War armor',44,152,1.22,.145,[.94,1.40,1.56]],
   ['Mark Octane','Apex nanotech',47,164,1.28,.126,[.86,1.54,1.88]],
   ['Mark 85 Stormbreaker','Thunder god',46,160,1.45,.124,[.98,1.52,2.05]],
-  ['Mark 50 Nanotech','Infinity War',49,168,1.38,.118,[.86,1.62,2.05]]
+  ['Mark 50 Nanotech','Infinity War',49,168,1.38,.118,[.86,1.62,2.05]],
+  ['Mark 1','Cave prototype',29,92,1.32,.155,[1.55,1.15,.72]],
+  ['War Machine','Civil War tactical',41,144,1.30,.142,[1.10,1.32,1.68]]
 ]
 
 // Gaskets, graphite, shell, edge, accent, underplate, vents, light pipe,
@@ -71,11 +73,13 @@ export const finishes=[
  [0x152438,0x344961,0xf1eddd,0xd7d8be,0xe89d4e,0xbfb8ab,0x102034,0x68edff,0xfbffff,0xc17a29,0xffba57,0x92745f],
  [0x0d1113,0x222931,0x485763,0x8a9ca8,0xda702b,0x3e4148,0x080808,0xff9d55,0xffebcc,0xaf552d,0xff6935,0x1e313a],
  [0x09080c,0x3a373e,0x9e0b14,0xc8a44d,0xc2141e,0x5e0910,0x06050a,0x7ceeff,0xe8fcff,0xd4b054,0xfff0b0,0x94793a],
- [0x0d090a,0x3e2d2c,0x8c1215,0xd4a94f,0xb8221e,0x520b0d,0x090606,0xffe066,0xfff7cc,0xc99c42,0xffea94,0x876a2e],
+ [0x0d090a,0x3e2d2c,0x8c1215,0xd4a94f,0xb8221e,0x520b0d,0x090606,0x6ef2ff,0xeefeff,0xc99c42,0xffea94,0x876a2e],
  [0x0a080b,0x34323a,0xae0d18,0xc4c8d0,0xd41a24,0x66080f,0x07060a,0x54d6ff,0xdcf8ff,0xc8a349,0xfce29a,0x8d7238],
  [0x09090e,0x373440,0xb3101b,0xd4af54,0xd91c28,0x6a0912,0x06050a,0x9cf4ff,0xf0feff,0xdfb85a,0xfff2b8,0x9b7e3c],
  [0x060a12,0x2a3346,0x9e0b14,0xd0ac54,0x1ac8ff,0x580a14,0x050810,0x28e4ff,0xd8fcff,0xd8b65c,0xfff2b4,0x6a8ca8],
- [0x08080e,0x34303c,0x9c0a14,0xd8b254,0x3cecff,0x5c0810,0x05050a,0x7cf2ff,0xeefeff,0xe2bc5e,0xfff4bc,0x8e7238]
+ [0x08080e,0x34303c,0x9c0a14,0xd8b254,0x3cecff,0x5c0810,0x05050a,0x7cf2ff,0xeefeff,0xe2bc5e,0xfff4bc,0x8e7238],
+ [0x141210,0x3e3a36,0x666460,0x969188,0xb86a32,0x2c2824,0x0b0a09,0xff7a22,0xffe09a,0x7a6e5e,0x9e8c72,0x524c44],
+ [0x090a0d,0x2a2d34,0x3b3f48,0x767c88,0xd62420,0x1c1e24,0x050608,0xff2620,0xff9a82,0x6a707c,0x9298a4,0x3e424c]
 ]
 // These drives affect gameplay independently of optional high-detail geometry.
 const hardware={
@@ -88,21 +92,23 @@ const hardware={
   Citadel:{gauntlet:1.35,guard:.09,tip:'Punches hit 35% harder. Guard blocks 91% of damage.'},
   Comet:{throttle:7.8,run:5.4,sprint:9.45,tip:'Reach full thrust faster. Sprint speed is 25% lower.'},
   'Mark 85':{tip:'High-output nano-alloy frame with balanced speed and impact.'},
-  Hulkbuster:{gauntlet:1.5,guard:.08,run:6.4,sprint:11.4,tip:'Heavy siege armor with +50% melee impact and 92% guard.'},
+  Hulkbuster:{gauntlet:1.55,guard:.07,throttle:3.4,run:5.8,sprint:10.6,tip:'LMB fires Heavy Repulsor Cannons. Hold RMB for Overcharged Chest Uni-Beam & Shockwave.'},
   'Mark 46':{tip:'High-agility Civil War armor with rapid repulsor and flight thrust.'},
   'Mark Octane':{carry:.80,tip:'Next-gen Octane armor with high boost velocity and smooth aerial glide.'},
   'Mark 85 Stormbreaker':{gauntlet:1.3,guard:.12,tip:'Press [Tab] to throw Stormbreaker or [Caps Lock] for a heavy Thor lightning strike.'},
-  'Mark 50 Nanotech':{carry:.84,gauntlet:1.25,guard:.10,tip:'Infinity War Nanotech Arsenal: [7] Repulsors, [8] Auto-Cannons, [9] Blade, [0] Shield, [-] Heavy Jump Hammer.'}
+  'Mark 50 Nanotech':{carry:.84,gauntlet:1.25,guard:.10,tip:'Infinity War Nanotech Arsenal: [7] Repulsors, [8] Auto-Cannons, [9] Blade, [0] Shield, [-] Heavy Jump Hammer.'},
+  'Mark 1':{throttle:3.1,run:5.6,sprint:10.2,gauntlet:1.35,guard:.11,tip:'LMB fires Dual Wrist Flamethrowers. RMB launches a heavy Wrist Micro-Rocket.'},
+  'War Machine':{throttle:4.3,run:6.7,sprint:12.1,gauntlet:1.25,guard:.10,tip:'LMB fires rapid Dual Wrist Machine Guns. Hold RMB for Shoulder Rotary Minigun + Micro-Missiles.'}
 }
 export const suits=manifest.map(([title,spec,cruise,boost,damage,charge,jet],i)=>({
  title,spec,cruise,boost,damage,charge,jet,color:finishes[i][7],
  throttle:4.1,run:6.9,sprint:12.6,carry:0,gauntlet:1,guard:.18,...hardware[title]
 }))
 
-// Final playable suit roster (4 active suits):
-// Suit 1 = Titan (0), Suit 2 = Mark 85 (27), Suit 3 = Mark 46 (29),
-// Suit 4 (old Mark Octane, 30) REMOVED, Stormbreaker = Mark 85 Stormbreaker (31).
-export const PLAYABLE=[0,27,29,31]
+// Active playable suit roster (7 suits):
+// 1: Titan (0), 2: Mark 85 (27), 3: Mark 46 (29), 4: Mark 85 Stormbreaker (31),
+// 5: Mark 1 (33), 6: War Machine (34), 7: Hulkbuster Mark 44 (28).
+export const PLAYABLE=[0,27,29,31,33,34,28]
 export const roster=PLAYABLE.map(i=>({...suits[i],slot:i}))
 
 // Panels are drawn in millimetres. Build a single indexed mesh per joint so
@@ -903,7 +909,9 @@ const movement=[
   [.11,.15,.19,.24,.16,-.06,3.7,-.15,.11],
   [-.09,.24,.28,.12,.18,.11,5.9,.22,.07],
   [.26,.34,.22,.28,.19,.08,4.9,-.21,.14],
-  [-.09,.24,.28,.12,.18,.11,5.9,.22,.07]
+  [-.09,.24,.28,.12,.18,.11,5.9,.22,.07],
+  [.34,.38,.12,.48,.20,.05,2.6,.14,.19],
+  [.20,.24,.15,.26,.16,.06,4.1,-.16,.13]
 ]
 export function suitRig(rig){
   const {spine,head,limbs}=rig

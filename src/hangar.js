@@ -415,9 +415,10 @@ export function hangar(world,hero,suits){
 
     const yEye=portrait?2.04:1.53,zEye=portrait?14.6:8.67
     const depression=portrait?.06:.084,shift=portrait?.254:.069
-    const z=lerp(mobile?8.72:4.46,mobile?2.42:1.425,zoom)
+    const isHb=suits[chosen]?.slot===28
+    const z=lerp((mobile?8.72:4.46)+(isHb?2.25:0),(mobile?2.42:1.425)+(isHb?1.15:0),zoom)
     camera.fov=34
-    camera.position.set(0,lerp(1.13+.534*zoom,yEye,overview),lerp(z,zEye,overview))
+    camera.position.set(0,lerp(1.13+(isHb?.52:0)+.534*zoom,yEye,overview),lerp(z,zEye,overview))
     camera.rotation.set(-lerp(.002,depression,overview),0,0,'YXZ')
     const cx=mobile?0:-.12*(1-overview)
     const cy=lerp(mobile?.185:.045-.097*zoom,shift,overview)

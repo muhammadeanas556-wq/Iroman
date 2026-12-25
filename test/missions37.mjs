@@ -10,7 +10,12 @@ const m=makeMissions(scene,hooks),w=m.world
 const run=(sec,pl,dt=1/30)=>{for(let t=0;t<sec;t+=dt)m.update(dt,pl)}
 const finite=()=>{for(const u of w.units){assert.ok(Number.isFinite(u.pos.x+u.pos.y+u.pos.z),u.type+' position')}}
 
-assert.equal(registry.length,12);assert.equal(m.active,false)
+assert.ok(registry.length>=14,'all missions including Mission 14 are registered');assert.equal(m.active,false)
+// Default lock state: ONLY Mission 1 is unlocked; Missions 2..14 are all locked!
+assert.equal(m.isUnlocked(registry[0].id),true,'Mission 1 unlocked by default')
+for(let idx=1;idx<registry.length;idx++){
+ assert.equal(m.isUnlocked(registry[idx].id),false,'Mission '+(idx+1)+' ('+registry[idx].id+') locked by default')
+}
 const spawn=m.start('escape')
 assert.ok(spawn&&m.active&&m.fighting)
 const pl=spawn.pos.clone()
@@ -319,9 +324,21 @@ console.log('PASS missions37 mission 3')
  console.log('PASS missions37 final mission (Victor Von Doom 100 HP in Real City)')
 }
 
-// ---- Unlock All helper (used by secret cheat code) ------------------------------------
+// ---- Unlock All & Cheat Code Progression Tests ----------------------------------------
 m.progress.unlocked=1
-m.unlockAll()
-assert.equal(m.progress.unlocked,12,'unlockAll unlocks all 12 pure-combat missions')
+m.progress.completed.length=0
+m.progress.cheatUnlocked=false
+assert.equal(m.isUnlocked(registry[0].id),true,'Mission 1 unlocked on reset')
+assert.equal(m.isUnlocked(registry[1].id),false,'Mission 2 locked on reset')
+assert.equal(m.isUnlocked('age_of_ultron'),false,'Mission 13 locked by default')
+assert.equal(m.isUnlocked('war_of_destruction'),false,'Mission 14 locked by default')
+assert.equal(m.applyCheatCode('wrongcode'),false,'invalid cheat code rejected')
+assert.equal(m.isUnlocked('war_of_destruction'),false,'Mission 14 remains locked after invalid cheat code')
+assert.equal(m.applyCheatCode('mrnobody12'),true,'existing cheat code mrnobody12 accepted')
+assert.equal(m.progress.unlocked,registry.length,'unlockAll unlocks all registered missions dynamically')
+assert.equal(m.progress.cheatUnlocked,true,'cheatUnlocked flag persisted')
+for(const entry of registry){
+ assert.equal(m.isUnlocked(entry.id),true,'cheat unlocks '+entry.id)
+}
 m.clear();assert.equal(m.active,false)
-console.log('PASS missions37 all 12 missions + unlockAll')
+console.log('PASS missions37 all '+registry.length+' missions + progression + cheat code')

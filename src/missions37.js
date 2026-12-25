@@ -19,6 +19,16 @@ import {createGeminiDirector} from './age-of-ultron/gemini-director.js'
 import {loadMissionAssets,hasModel,isSettled} from './missions37-assets.js'
 import {giantMonster,monster,available as monsterReady} from './missions37-monsters.js'
 import {apc,enemyStructure,soldier} from './missions37-kit.js'
+import {
+ ALLOWED_CHEAT_CODES,
+ sanitizeAndVerifySavedProgress,
+ serializeSealedProgress,
+ validateCheatAttempt,
+ getCheatCooldownSec,
+ recordSecurityEvent,
+ syncCheatWithBackend,
+ syncCompletionWithBackend
+} from './security.js'
 const V=T.Vector3
 const {sin,cos,atan2,hypot,min,max,abs,sqrt,random}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
@@ -26,14 +36,23 @@ const UP=new V(0,1,0)
 
 // Pure-combat campaign missions (no lap/ring courses). Every mission uses real 3D
 // compound models or the full Free-Flight City.
-export const registry=[escape01,arsenal03,factories04,compound05,fortress06,arctic07,destroyer08,defense09,rescue10,island11,tether12,doom13,ageOfUltron13,warOfDestruction14]
+export const registry=Object.freeze([escape01,arsenal03,factories04,compound05,fortress06,arctic07,destroyer08,defense09,rescue10,island11,tether12,doom13,ageOfUltron13,warOfDestruction14])
+const MISSION_ORDER=Object.freeze(registry.map(m=>m.id))
 
 const KEY='aegis.missions37'
+export const CHEAT_CODE=ALLOWED_CHEAT_CODES[0]
 function loadProgress(){
- try{const p=JSON.parse(globalThis.localStorage?.getItem(KEY)||'null');if(p&&typeof p==='object')return {unlocked:p.unlocked|0||1,best:p.best||{}}}catch{}
- return {unlocked:1,best:{}}
+ try{
+  const p=JSON.parse(globalThis.localStorage?.getItem(KEY)||'null')
+  return sanitizeAndVerifySavedProgress(p,MISSION_ORDER)
+ }catch{}
+ return sanitizeAndVerifySavedProgress(null,MISSION_ORDER)
 }
-function saveProgress(p){try{globalThis.localStorage?.setItem(KEY,JSON.stringify(p))}catch{}}
+function saveProgress(p){
+ try{
+  globalThis.localStorage?.setItem(KEY,JSON.stringify(serializeSealedProgress(p,MISSION_ORDER)))
+ }catch{}
+}
 
 // ---- Geometry helpers -------------------------------------------------------
 function rayBox(o,d,limit,mn,mx,r){
@@ -108,6 +127,41 @@ export function makeMissions(scene,hooks){
  function getDef(id){
   const i=registry.findIndex(e=>e.id===id)
   return i>=0?{def:registry[i],index:i}:null
+ }
+ function isCompleted(id){
+  return progress.completed.includes(id)||Boolean(progress.best[id])
+ }
+ function isUnlocked(id){
+  const i=registry.findIndex(e=>e.id===id)
+  if(i<0)return false
+  if(progress.cheatUnlocked)return true
+  if(i===0)return true
+  if(i<progress.unlocked)return true
+  const prev=registry[i-1]
+  return Boolean(prev&&isCompleted(prev.id))
+ }
+ function getMissionStatus(id){
+  if(isCompleted(id))return 'completed'
+  if(isUnlocked(id))return 'unlocked'
+  return 'locked'
+ }
+ function getMissionEntries(){
+  return registry.map((m,i)=>{
+   const completed=isCompleted(m.id)
+   const unlocked=isUnlocked(m.id)
+   return {
+    id:m.id,
+    number:i+1,
+    title:m.title,
+    location:m.location,
+    locked:!unlocked,
+    unlocked,
+    completed,
+    cheatUnlocked:Boolean(progress.cheatUnlocked),
+    status:completed?'completed':unlocked?'unlocked':'locked',
+    best:progress.best[m.id]?'Best '+Math.floor(progress.best[m.id].time/60)+':'+String(Math.floor(progress.best[m.id].time%60)).padStart(2,'0'):''
+   }
+  })
  }
  const player=new V(),chestV=new V()
  const w={
@@ -621,25 +675,48 @@ export function makeMissions(scene,hooks){
   state=success?'complete':'failed'
   w.stats.time=w.time
   const secondary=w.objectives.filter(o=>o.kind==='side'),got=secondary.filter(o=>o.done).length
+  const nextDef=registry[index+1]||null
+  let unlockedNext=null
   if(success){
+   const wasNextLocked=nextDef?!isUnlocked(nextDef.id):false
    const prev=progress.best[def.id]
    const best={time:prev?min(prev.time,w.time):w.time,side:prev?max(prev.side,got):got}
    progress.best[def.id]=best
-   progress.unlocked=max(progress.unlocked,index+2)
+   if(!progress.completed.includes(def.id))progress.completed.push(def.id)
+   if(nextDef)progress.unlocked=max(progress.unlocked,min(registry.length,index+2))
    saveProgress(progress)
+   syncCompletionWithBackend({
+    missionId:def.id,
+    durationSec:w.time,
+    kills:w.stats.kills,
+    damageTaken:w.stats.damage,
+    token:progress.token
+   }).then(res=>{
+    if(res?.ok&&res.token){progress.token=res.token;saveProgress(progress)}
+   })
+   if(nextDef&&wasNextLocked){
+    unlockedNext={number:index+2,id:nextDef.id,title:nextDef.title}
+   }
   }
   const t=Math.floor(w.time)
   const rows=[['Time',Math.floor(t/60)+':'+String(t%60).padStart(2,'0')],['Enemies eliminated',w.stats.kills],['Vehicles destroyed',w.stats.vehicles]]
   if(def.statRows)rows.push(...def.statRows(w))
   rows.push(['Bonus objectives',got+' / '+secondary.length],['Damage taken',Math.round(w.stats.damage)])
-  const nextDef=registry[index+1]
   const buttons=[]
   if(success&&nextDef)buttons.push({label:'Next mission  /  '+nextDef.title,primary:true,run:()=>hooks.launch?.(nextDef.id)})
   buttons.push({label:success?'Replay mission':'Retry mission',primary:!success||!nextDef,run:()=>hooks.launch?.(def.id)})
   buttons.push({label:'Main menu',run:()=>hooks.exit?.()})
-  end={success,title:def.title,stats:rows,note:success?(def.outro||''):(reason||''),buttons}
+  end={success,title:def.title,stats:rows,note:success?(def.outro||''):(reason||''),unlockedNext,buttons}
   hud?.finish(end,buttons)
-  hooks.notify?.(success?'Mission complete':'Mission failed',3)
+  if(success){
+   const banner=unlockedNext
+    ?`MISSION COMPLETED  /  NEW MISSION UNLOCKED: Mission ${String(unlockedNext.number).padStart(2,'0')} — ${unlockedNext.title}`
+    :'MISSION COMPLETED'
+   hooks.notify?.(banner,4.2)
+  }else{
+   hooks.notify?.('Mission failed',3)
+  }
+  if(hud?.open)openSelect()
   w.prompt=null;w.marks.length=0
   if(success&&typeof document!=='undefined')document.exitPointerLock?.()
  }
@@ -741,17 +818,55 @@ export function makeMissions(scene,hooks){
  }
  function openSelect(){
   warmCore()
-  hud?.list(registry.map((m,i)=>({id:m.id,title:m.title,location:m.location,locked:m.alwaysOpen?false:i>=progress.unlocked,
-   best:progress.best[m.id]?'Best '+Math.floor(progress.best[m.id].time/60)+':'+String(Math.floor(progress.best[m.id].time%60)).padStart(2,'0'):''})),
-   id=>hooks.launch?.(id))
+  hud?.list(
+   getMissionEntries(),
+   id=>{
+    if(!isUnlocked(id)){
+     recordSecurityEvent('locked_mission_click',{missionId:id})
+     hooks.notify?.('Mission locked  /  Complete previous mission to unlock',2.4)
+     return
+    }
+    hooks.launch?.(id)
+   },
+   undefined,
+   {
+    cheatUnlocked:Boolean(progress.cheatUnlocked),
+    onCheatSubmit:code=>{
+     const wait=getCheatCooldownSec()
+     if(wait>0){
+      hooks.notify?.(`Too many invalid attempts  /  Wait ${wait}s`,2.4)
+      return {ok:false,message:`Too many attempts. Wait ${wait}s.`}
+     }
+     const ok=applyCheatCode(code)
+     if(ok){
+      hooks.sound?.click?.()
+      hooks.notify?.('CHEAT ACTIVATED  /  ALL MISSIONS UNLOCKED',3.4)
+      return {ok:true,message:'ALL MISSIONS UNLOCKED'}
+     }
+     const nextWait=getCheatCooldownSec()
+     return {ok:false,message:nextWait>0?`Too many attempts. Wait ${nextWait}s.`:'Invalid cheat code'}
+    }
+   }
+  )
  }
- function unlockAll(){
+ function unlockAll(opts={fromCheat:true}){
+  if(opts?.fromCheat!==false)progress.cheatUnlocked=true
   progress.unlocked=max(progress.unlocked,registry.length)
   saveProgress(progress)
   if(hud?.open)openSelect()
+  return {unlocked:progress.unlocked,cheatUnlocked:progress.cheatUnlocked}
+ }
+ function applyCheatCode(raw){
+  const check=validateCheatAttempt(raw)
+  if(!check.ok)return false
+  unlockAll({fromCheat:true})
+  syncCheatWithBackend(check.code,progress.token).then(res=>{
+   if(res?.ok&&res.token){progress.token=res.token;saveProgress(progress)}
+  })
+  return true
  }
  return {
-  start,update,clear,ray,target,openSelect,unlockAll,progress,ready,ensureAssets,hasAssetsFor,getDef,
+  start,update,clear,ray,target,openSelect,unlockAll,applyCheatCode,isUnlocked,isCompleted,getMissionStatus,getMissionEntries,progress,ready,ensureAssets,hasAssetsFor,getDef,
   loading:{
    show:(title,kicker)=>hud?.showLoading?.(title,kicker),
    update:(pct,stage)=>hud?.updateLoading?.(pct,stage),

@@ -12,7 +12,6 @@ export const warOfDestruction14 = {
   title: 'IRON MAN: WAR OF DESTRUCTION',
   location: 'ARES has taken control of an advanced robotic army. Stop the machines before humanity becomes extinct.',
   inCity: true,
-  alwaysOpen: true,
   skipAutoExtras: true,
   assets: ['m14Drone', 'm14Cyber', 'm14BombBot', 'm14Turret', 'm14Mech', 'm14Spider', 'm14Hunter', 'm14Wolf', 'm14Golem', 'scoutTank', 'heavyTank', 'rocketTruck', 'teslaTower', 'mortarTower', 'spawnPortal'],
   introSeconds: 3.0,

@@ -10,7 +10,9 @@ export const MARK7_SUIT = 29
 export const MARK50_SUIT = 30
 export const STORMBREAKER_SUIT = 31
 export const MARK50_NANO_SUIT = 32
-export const isCustomSuit = index => index >= MARK85_SUIT && index <= MARK50_NANO_SUIT
+export const MARK1_SUIT = 33
+export const WARMACHINE_SUIT = 34
+export const isCustomSuit = index => index >= MARK85_SUIT && index <= WARMACHINE_SUIT
 
 const SUIT_CFG = {
   [MARK85_SUIT]: {
@@ -24,9 +26,9 @@ const SUIT_CFG = {
   [HULKBUSTER_SUIT]: {
     tpl: 'hulkbuster',
     name: 'Hulkbuster',
-    armAngle: 0.35,
-    handYaw: Math.PI / 2,
-    relaxStatue: 0.16,
+    armAngle: 0,
+    handYaw: 0,
+    relaxStatue: 0,
     stormbreaker: false
   },
   [MARK7_SUIT]: {
@@ -61,6 +63,22 @@ const SUIT_CFG = {
     relaxStatue: 0.72,
     stormbreaker: false,
     nanoWings: true
+  },
+  [MARK1_SUIT]: {
+    tpl: 'mark1',
+    name: 'Mark 1',
+    armAngle: 0,
+    handYaw: 0,
+    relaxStatue: 0,
+    stormbreaker: false
+  },
+  [WARMACHINE_SUIT]: {
+    tpl: 'warmachine',
+    name: 'War Machine',
+    armAngle: 0.32,
+    handYaw: 0,
+    relaxStatue: 0.18,
+    stormbreaker: false
   }
 }
 
@@ -149,6 +167,32 @@ function polishScene(scene, key) {
           if (typeof m.roughness === 'number') m.roughness = Math.min(m.roughness, 0.26)
         } else if ('envMapIntensity' in m) {
           m.envMapIntensity = 1.15
+        }
+      } else if (key === 'mark1') {
+        if (/reactor/i.test(m.name)) {
+          m.emissive = new T.Color(0x9ceeff)
+          m.emissiveIntensity = 3.2
+          m.toneMapped = false
+          m.userData.dynamicGlow = 'mark1'
+        } else {
+          if ('envMapIntensity' in m) m.envMapIntensity = 1.28
+        }
+      } else if (key === 'warmachine') {
+        if ('envMapIntensity' in m) m.envMapIntensity = 1.38
+        if (m.emissiveMap) {
+          m.emissive = new T.Color(0xff2620)
+          m.emissiveIntensity = 3.0
+          m.toneMapped = false
+          m.userData.dynamicGlow = 'warmachine'
+        }
+      } else if (key === 'hulkbuster') {
+        if (/ArcGlow|glow|reactor/i.test(m.name)) {
+          m.emissive = new T.Color(0x7ef4ff)
+          m.emissiveIntensity = 3.5
+          m.toneMapped = false
+          m.userData.dynamicGlow = 'hulkbuster'
+        } else {
+          if ('envMapIntensity' in m) m.envMapIntensity = 1.48
         }
       } else {
         if ('envMapIntensity' in m) m.envMapIntensity = 1.3
@@ -556,9 +600,15 @@ export function attachMark85(rig) {
     const qHandYawR = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -cfg.handYaw)
 
     let rightMidBone = null
+    const RIG_NODES = new Set([
+      'Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head',
+      'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand',
+      'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand',
+      'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'
+    ])
     markRoot.traverse(o => {
-      if (!o.isBone) return
       const short = o.name.replace(/^mixamorig:?/, '')
+      if (!o.isBone && !RIG_NODES.has(short)) return
       if (short === 'RightHandMiddle1') rightMidBone = o
       if (!bones[short]) {
         bones[short] = o
@@ -603,7 +653,14 @@ export function attachMark85(rig) {
       if (bones.RightHand) storm = buildHeldStormbreaker(bones.RightHand, markRoot, rightMidBone, sceneRef)
     }
 
-    const entry = { cfg, markRoot, bones, rest, hipsRestRoot, storm, backStorm }
+    const glowMats = []
+    markRoot.traverse(o => {
+      if (!o.isMesh) return
+      for (const m of [].concat(o.material || [])) {
+        if (m?.userData?.dynamicGlow && !glowMats.includes(m)) glowMats.push(m)
+      }
+    })
+    const entry = { cfg, markRoot, bones, rest, hipsRestRoot, storm, backStorm, glowMats }
     syncStormVisibility(entry)
     instances.set(suitIndex, entry)
     return entry
@@ -920,7 +977,24 @@ export function attachMark85(rig) {
       // Unrigged custom suit GLBs (Suit 4 Mark 46, Suit 5 Mark Octane): follow full flight/hover/banking pivot!
       markRoot.position.set(pivot.position.x, pivot.position.y - REST_PIVOT_Y, pivot.position.z)
       markRoot.quaternion.copy(qPivotHip)
-      markRoot.updateMatrixWorld(true)
+      // 7. Dynamic suit lighting (Mark 1 flickering prototype reactor, War Machine crimson optics, Hulkbuster multi-reactors).
+    if (entry.glowMats?.length) {
+      const t = state?.time || 0
+      const boostPow = state?.boost || 0
+      const firing = state?.firing ? 1 : 0
+      for (const gm of entry.glowMats) {
+        const kind = gm.userData.dynamicGlow
+        if (kind === 'mark1') {
+          gm.emissiveIntensity = 2.9 + 0.45 * Math.sin(t * 21) + boostPow * 0.9 + firing * 1.1
+        } else if (kind === 'warmachine') {
+          gm.emissiveIntensity = 2.8 + 0.3 * Math.sin(t * 7) + boostPow * 0.9 + firing * 1.2
+        } else if (kind === 'hulkbuster') {
+          gm.emissiveIntensity = 3.4 + 0.35 * Math.sin(t * 9) + boostPow * 1.1 + firing * 1.4
+        }
+      }
+    }
+
+    markRoot.updateMatrixWorld(true)
       return
     }
     if (bones.Hips && hipsRestRoot) {
@@ -1026,6 +1100,23 @@ export function attachMark85(rig) {
           pts[base + 3] = x2; pts[base + 4] = y2; pts[base + 5] = z2
         }
         storm.arcGeo.attributes.position.needsUpdate = true
+      }
+    }
+
+    // 7. Dynamic suit lighting (Mark 1 flickering prototype reactor, War Machine crimson optics, Hulkbuster multi-reactors).
+    if (entry.glowMats?.length) {
+      const t = state?.time || 0
+      const boostPow = state?.boost || 0
+      const firing = state?.firing ? 1 : 0
+      for (const gm of entry.glowMats) {
+        const kind = gm.userData.dynamicGlow
+        if (kind === 'mark1') {
+          gm.emissiveIntensity = 2.9 + 0.45 * Math.sin(t * 21) + boostPow * 0.9 + firing * 1.1
+        } else if (kind === 'warmachine') {
+          gm.emissiveIntensity = 2.8 + 0.3 * Math.sin(t * 7) + boostPow * 0.9 + firing * 1.2
+        } else if (kind === 'hulkbuster') {
+          gm.emissiveIntensity = 3.4 + 0.35 * Math.sin(t * 9) + boostPow * 1.1 + firing * 1.4
+        }
       }
     }
 

@@ -62,7 +62,8 @@ export function createGeminiDirector({ onCallout } = {}) {
     const killer = ctrl ? setTimeout(() => ctrl.abort(), 2800) : null
 
     try {
-      // 1. Prefer secure Vercel server-side proxy (/api/gemini-director using process.env.GEMINI_API_KEY)
+      // Strictly use the Vercel server-side proxy (/api/gemini-director using process.env.GEMINI_API_KEY).
+      // Never read or transmit Gemini API keys in client-side browser storage or globals.
       let data = null
       const res = await fetch('/api/gemini-director', {
         method: 'POST',
@@ -73,26 +74,6 @@ export function createGeminiDirector({ onCallout } = {}) {
 
       if (res && res.ok) {
         data = await res.json().catch(() => null)
-      } else {
-        // 2. Optional runtime user-supplied key in localStorage/window (never hardcoded in source!)
-        const runtimeKey = (typeof window !== 'undefined' && (window.__GEMINI_API_KEY || localStorage?.getItem('aegis_gemini_key'))) || null
-        if (runtimeKey) {
-          const prompt = `You are the AI Battle Director for an Avengers 3D action game. Snapshot: ${JSON.stringify(snap)}. Return ONLY valid JSON with keys: squadOrder (FOCUS_TITAN|FLANK_SURROUND|PROTECT_PLAYER|AGGRESSIVE_PUSH), monsterStrategy (COORDINATED_SIEGE|PINCER_FLANK|TITAN_RAMPAGE|SWARM_PRESSURE), difficultyScale (0.85..1.30), callout (short 6-10 word tactical radio update).`
-          const gRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(runtimeKey)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { temperature: 0.4, maxOutputTokens: 120, responseMimeType: 'application/json' }
-            }),
-            signal: ctrl?.signal
-          }).catch(() => null)
-          if (gRes && gRes.ok) {
-            const j = await gRes.json().catch(() => null)
-            const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text
-            if (txt) data = JSON.parse(txt)
-          }
-        }
       }
 
       if (data && data.squadOrder && data.monsterStrategy) {

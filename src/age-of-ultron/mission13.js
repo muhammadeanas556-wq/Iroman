@@ -341,7 +341,6 @@ export const ageOfUltron13 = {
   title: 'Age of Ultron',
   location: 'New York Invasion  /  Avengers Crossover',
   inCity: true,
-  alwaysOpen: true,
   needsHeroSelect: true,
   assets: ['fireDragon', 'forestGolem', 'doomreaver', 'voidNemesis', 'aetherion', 'protector', 'ironvex', 'umbraxon', 'auric', 'nyxarion', 'scoutTank', 'rocketTruck', 'vtolJet', 'stealthJet'],
   introSeconds: 3.0,
