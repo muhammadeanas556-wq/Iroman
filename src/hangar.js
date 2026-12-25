@@ -2,6 +2,8 @@ import {makePodium} from './podium21.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {Reflector} from 'three/addons/objects/Reflector.js'
+import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js'
+import {getTonyTemplate} from './mark85.js'
 
 const PI=Math.PI, TAU=2*PI, {clamp,lerp,smoothstep}=T.MathUtils
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
@@ -327,10 +329,103 @@ export function hangar(world,hero,suits){
   box(steel,0,-.195,.524,1,.018,.036)
   const truss=bake()
   const balconies=Array.from({length:5},()=>truss.clone())
+  for(const b of balconies)b.visible=false
   const stands=[],pilots=statues(hero,suits),plate=new T.PlaneGeometry(1.37,.278)
   const cases=new T.Group()
   cases.add(...balconies)
   hall.add(cases)
+
+  // ---- Circular Hall of Armor Laboratory Room (Reference Image Composition) ----
+  const labRoom=new T.Group()
+  labRoom.name='HallOfArmorCircularRoom'
+  cases.add(labRoom)
+  const wallMat=new T.MeshStandardMaterial({color:0x101722,metalness:.78,roughness:.44,side:T.BackSide})
+  const ceilMat=new T.MeshStandardMaterial({color:0x0b1018,metalness:.72,roughness:.52})
+  const platformMat=new T.MeshStandardMaterial({color:0x192332,metalness:.84,roughness:.30})
+  const segGlowMat=new T.MeshBasicMaterial({color:0x8beeff,toneMapped:false})
+  const wallCyl=new T.Mesh(new T.CylinderGeometry(8.6,8.6,6.2,48,1,true),wallMat)
+  wallCyl.position.y=2.8
+  labRoom.add(wallCyl)
+  const ceilDisc=new T.Mesh(new T.CircleGeometry(8.6,48).rotateX(PI/2),ceilMat)
+  ceilDisc.position.y=5.8
+  labRoom.add(ceilDisc)
+  // Illuminated circular central platform with 12 segmented blue-white light pads (for Tony Stark)
+  const centerPlat=new T.Mesh(new T.CylinderGeometry(1.42,1.62,.14,36),platformMat)
+  centerPlat.position.y=.07
+  labRoom.add(centerPlat)
+  const centerInnerRing=new T.Mesh(new T.TorusGeometry(1.18,.025,8,48).rotateX(PI/2),segGlowMat)
+  centerInnerRing.position.y=.145
+  labRoom.add(centerInnerRing)
+  for(let k=0;k<12;k++){
+    const a=(k/12)*TAU
+    const seg=new T.Mesh(new T.BoxGeometry(.34,.022,.16),segGlowMat)
+    seg.position.set(Math.sin(a)*1.32,.148,Math.cos(a)*1.32)
+    seg.rotation.y=a
+    labRoom.add(seg)
+  }
+  const centerLight=new T.PointLight(0x74dcff,3.4,7.5)
+  centerLight.position.set(0,1.2,0)
+  labRoom.add(centerLight)
+
+  // Central Tony Stark character standing upright on the circular platform facing the suit arc
+  const tonyHolder=new T.Group()
+  tonyHolder.name='HangarTonyCenter'
+  tonyHolder.position.set(0,.36,0)
+  tonyHolder.rotation.y=0 // faces -Z toward the semicircular suit pods (camera behind Tony!)
+  labRoom.add(tonyHolder)
+  let tonyAvatar=null
+  function ensureTonyCenter(){
+    if(tonyAvatar)return
+    const tpl=getTonyTemplate()
+    if(!tpl)return
+    tonyAvatar=cloneSkinned(tpl)
+    tonyAvatar.name='TonyStarkHangarCenter'
+    // Relax T-pose arms naturally down at his sides
+    const qL=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-0.95)
+    const qR=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),0.95)
+    tonyAvatar.traverse(o=>{
+      if(o.isBone&&o.name==='LeftArm')o.quaternion.premultiply(qL)
+      if(o.isBone&&o.name==='RightArm')o.quaternion.premultiply(qR)
+    })
+    tonyHolder.add(tonyAvatar)
+    tonyAvatar.updateMatrixWorld(true)
+  }
+
+  // Cinematic Hangar Suit-Up flying armor pieces (launch from clicked pod onto Tony Stark!)
+  const equipFx=new T.Group()
+  equipFx.name='HangarEquipFX'
+  equipFx.visible=false
+  labRoom.add(equipFx)
+  const eqShellMat=new T.MeshStandardMaterial({color:0xa60f16,metalness:.86,roughness:.24})
+  const eqGoldMat=new T.MeshStandardMaterial({color:0xd8a83e,metalness:.88,roughness:.22})
+  const eqPieces=[
+    {sz:[.34,.34,.22],tgt:[0,1.32,-.06],t0:.05,t1:.45,gold:false},
+    {sz:[.32,.36,.16],tgt:[0,1.34,.10],t0:.08,t1:.48,gold:false},
+    {sz:[.14,.34,.14],tgt:[-.30,1.22,0],t0:.18,t1:.62,gold:true},
+    {sz:[.14,.34,.14],tgt:[.30,1.22,0],t0:.18,t1:.62,gold:true},
+    {sz:[.17,.44,.18],tgt:[-.12,.68,0],t0:.30,t1:.74,gold:false},
+    {sz:[.17,.44,.18],tgt:[.12,.68,0],t0:.30,t1:.74,gold:false},
+    {sz:[.24,.28,.26],tgt:[0,1.69,-.01],t0:.52,t1:.92,gold:true}
+  ].map(sp=>{
+    const m=new T.Mesh(new T.BoxGeometry(...sp.sz),sp.gold?eqGoldMat:eqShellMat)
+    equipFx.add(m)
+    return {...sp,mesh:m,start:new T.Vector3(),target:new T.Vector3(...sp.tgt)}
+  })
+  let equipAnim=0,equipActive=false
+  function triggerHangarEquip(podIdx){
+    if(!cases.visible||!stands[podIdx])return
+    const podPos=stands[podIdx].stand.position
+    const col=suits[podIdx]?.color??0x6ef2ff
+    eqShellMat.color.setHex(suits[podIdx]?.slot===33?0x666460:suits[podIdx]?.slot===34?0x3b3f48:0xa60f16)
+    eqGoldMat.color.setHex(suits[podIdx]?.slot===34?0xd62420:0xd8a83e)
+    centerLight.color.setHex(col)
+    for(const p of eqPieces){
+      p.start.set(podPos.x,p.target.y+.25,podPos.z)
+    }
+    equipAnim=0
+    equipActive=true
+    equipFx.visible=true
+  }
   // Cradles use the same metal, cutouts, contact shadows and light wash.
   // Batch by finish and update transforms only during rack travel or resize.
   const instance=(g,m)=>{
@@ -382,17 +477,23 @@ export function hangar(world,hero,suits){
     stands[chosen].badge.paint(true,innerWidth<880)
     station.select(index,init)
     stands[chosen].rack.add(active)
+    if(!init&&expanded)triggerHangarEquip(index)
   }
   select(0,true)
   let customStatuesBuilt=false
   function ensureCustomStatues(){
+    ensureTonyCenter()
     if(customStatuesBuilt)return
     customStatuesBuilt=true
-    for(const s of stands){
+    for(let i=0;i<stands.length;i++){
+      const s=stands[i]
       const idx=s.pilot.userData?.lazySuit
       if(idx!==undefined){
         const built=hero.mark85?.statue?.(idx)
-        if(built)s.pilot.add(built)
+        if(built){
+          if(idx===28)built.scale.setScalar(.62)
+          s.pilot.add(built)
+        }
         delete s.pilot.userData.lazySuit
       }
     }
@@ -413,77 +514,70 @@ export function hangar(world,hero,suits){
     key.intensity=3.88-1.14*zoom+.16*overview
     edge.intensity=7.3-1.85*zoom+.42*overview
 
-    const yEye=portrait?2.04:1.53,zEye=portrait?14.6:8.67
-    const depression=portrait?.06:.084,shift=portrait?.254:.069
+    const yEye=portrait?2.35:1.92,zEye=portrait?6.6:4.45
+    const depression=portrait?.12:.10,shift=portrait?.14:.04
     const isHb=suits[chosen]?.slot===28
     const z=lerp((mobile?8.72:4.46)+(isHb?2.25:0),(mobile?2.42:1.425)+(isHb?1.15:0),zoom)
-    camera.fov=34
+    camera.fov=lerp(34,portrait?54:46,overview)
     camera.position.set(0,lerp(1.13+(isHb?.52:0)+.534*zoom,yEye,overview),lerp(z,zEye,overview))
     camera.rotation.set(-lerp(.002,depression,overview),0,0,'YXZ')
     const cx=mobile?0:-.12*(1-overview)
     const cy=lerp(mobile?.185:.045-.097*zoom,shift,overview)
     camera.setViewOffset(w,h,cx*w,cy*h,w,h)
     camera.updateProjectionMatrix();camera.updateMatrixWorld()
-    const deckY=lerp(-.348,portrait?-1.53:-1.64,overview)
+    const deckY=lerp(-.348,-.348,overview)
     rail.position.y=deckY+.348
     station.update(dt,overview,zoom,ratio,portrait,deckY,under,rim,hero)
     sparks.rotation.y=.026*t;sparks.position.y=.117*Math.sin(t*.51)
     cases.visible=overview>.018
-    if(!cases.visible||!layout)return
+    // Hide the single-suit showcase hero during circular Hall of Armor overview so Tony Stark stands cleanly at center
+    if(hero?.root)hero.root.visible=overview<.25
+    if(!cases.visible)return
 
-    // Specify the rack centres in display fractions, then unproject into
-    // real bays. Their bodies, badges and selecting rays share one transform.
-    const a=Math.sin(depression),b=Math.cos(depression)
-    const tangent=2*Math.tan(17*PI/180)
-    // Keep the outer cases inside the field of view. The camera looks
-    // through the gap between the wings, over the shorter front tier.
-    const short=h<510
-    const span=portrait?.18:.089
-    const bottom=short?.646:.693
-    const pedestal=portrait?Math.min(.0275,.083*ratio):Math.min(short?.06:.069,.041*ratio)
-    const pCols=Math.ceil(n/5)
+    // Animate Tony Stark subtle idle breathing/look & active Hangar suit-up sequence
+    labRoom.position.y=deckY
+    if(tonyAvatar){
+      tonyAvatar.position.y=.008*Math.sin(t*2.1)
+      tonyAvatar.rotation.y=.08*Math.sin(t*.65)
+    }
+    if(equipActive){
+      equipAnim+=dt
+      const p=Math.min(1,equipAnim/1.05)
+      for(const ep of eqPieces){
+        const lp=clamp((p-ep.t0)/(ep.t1-ep.t0),0,1)
+        const ease=1-Math.pow(1-lp,3)
+        ep.mesh.visible=lp>0.01&&p<0.98
+        ep.mesh.position.lerpVectors(ep.start,ep.target,ease)
+        ep.mesh.position.y+=.14
+        ep.mesh.rotation.y=(1-ease)*1.4
+      }
+      centerLight.intensity=3.4+4.5*Math.sin(p*PI)
+      if(p>=1){equipActive=false;equipFx.visible=false;centerLight.intensity=3.4}
+    }
+
+    if(!layout)return
+
+    // Circular Hall of Armor Semicircle surrounding central Tony Stark!
+    const radius=portrait?5.2:4.65
+    const arcSpan=portrait?PI*.82:PI*.86
+    const podScale=portrait?.92:.98
+    post.count=0
     for(let i=0;i<n;i++){
       const column=stands[i]
-      const front=!portrait&&i>=16
-      const row=portrait?Math.floor(i/pCols):front?2:Math.floor(i/8)
-      const wing=portrait||front?0:i%8<4?-1:1
-      const cols=portrait?pCols:front?n-16:4
-      const shelf=portrait?row:front?4:row*2+(wing>0?1:0)
-      const slot=front?i-16:i%cols
-      const layoutY=portrait?.457+.078*row:front?bottom:short?.215+.202*row:.222+.215*row
-      const stride=front?.964/cols:portrait?.94/pCols:span
-      const depth=portrait?8.23-row*.345:front?6.6:11.86-.46*row
-      const view=depth*tangent
-      const scale=view*pedestal
-      const progress=smoothstep(overview,.04+row*.044,.86+row*.034)
-      const y=(.5-layoutY-shift-(wing?0:(1-progress)*.73))*view
-      const mid=wing*(.3015+(1-progress)*.39)
-      const x=(mid+(slot-(cols-1)*.5)*stride)*ratio*view
-      const foot=yEye+y*b-depth*a-scale*1.03
-      const depthZ=zEye-y*a-depth*b
-      const turn=-Math.atan2(x,zEye-depthZ)
-      if(!slot){
-        const balcony=balconies[shelf]
-        balcony.position.set(mid*ratio*view,foot,depthZ)
-        balcony.scale.set((cols-1)*stride*ratio*view+1.61*scale,scale,scale)
-      }
-      const lift=Math.max(.08,foot-deckY-.177*scale)
-      pose.makeScale(scale,lift,scale)
-      pose.setPosition(x,deckY+lift*.5,depthZ-.714*scale)
-      post.setMatrixAt(i,pose)
-      column.stand.position.set(x,foot,depthZ)
-      column.stand.scale.setScalar(scale)
+      const frac=n>1?(i/(n-1)-.5):0
+      const ang=frac*arcSpan // -arcSpan/2 (left) .. +arcSpan/2 (right) in front of Tony (-Z)
+      const x=Math.sin(ang)*radius
+      const zPos=-Math.cos(ang)*radius
+      const turn=-ang // Face radially inward toward Tony Stark at (0,0,0)!
+
+      column.stand.position.set(x,deckY+.08,zPos)
+      column.stand.scale.setScalar(podScale)
       column.rack.rotation.y=turn
-      column.pilot.rotation.y=PI+turn*.87-.16
+      column.pilot.rotation.y=turn+PI // Suit faces inward toward Tony Stark (chests & Arc Reactors visible!)
       column.badge.paint(i===chosen,w<880)
-      const plateWidth=clamp(stride*ratio*view/(1.37*scale)*.832,1.06,portrait?3.26:2.33)
-      column.badge.scale.set(plateWidth,portrait?1.67:w<880?1.4:Math.min(1.35,plateWidth),1)
-      // Signboards face the lens. Projecting each one back along its
-      // cradle's centre ray avoids side labels overlapping on wide screens.
-      const offset=column.badge.position.z
-      column.badge.rotation.x=-depression
-      column.badge.position.x=-x*offset/(zEye-depthZ)
-      column.badge.position.y=-.177+(yEye-foot)*offset/(zEye-depthZ)
+      column.badge.scale.set(1.15,1.15,1)
+      column.badge.rotation.set(0,turn,0)
+      column.badge.position.set(Math.sin(turn)*.72,-.04,Math.cos(turn)*.72)
 
       column.stand.updateMatrix()
       column.rack.updateMatrix()
@@ -532,7 +626,9 @@ export function hangar(world,hero,suits){
     }
     return winner
   }
-  return {scene:hall,update,select,pick,screen,
+  return {scene:hall,update,select,pick,screen,triggerHangarEquip,
     get visibleCount(){return cases.visible?n:1},
+    get hasTonyCenter(){return !!tonyAvatar},
+    get equipActive(){return equipActive},
     overview(value){expanded=!!value},get isOverview(){return expanded}}
 }

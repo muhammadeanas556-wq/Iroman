@@ -1,4 +1,4 @@
-// Embedded optimised custom suit & Stormbreaker GLBs.
+// Embedded optimised custom suit, Stormbreaker, and Tony Stark GLBs.
 // Suit 2 = Mark 85, Suit 3 = Mark 46, Suit 4 = Mark 85 Stormbreaker,
 // Suit 5 = Mark 1, Suit 6 = War Machine (Civil War), Suit 7 = Hulkbuster (Mark 44).
 import mark85 from './assets37/mark85.glb'
@@ -7,5 +7,6 @@ import stormbreaker from './assets37/stormbreaker.glb'
 import mark1 from './assets37/mark1.glb'
 import warmachine from './assets37/warmachine.glb'
 import hulkbuster from './assets37/hulkbuster44.glb'
+import tony from './assets37/tony-stark.glb'
 
-export default { mark85, mark7, stormbreaker, mark1, warmachine, hulkbuster }
+export default { mark85, mark7, stormbreaker, mark1, warmachine, hulkbuster, tony }

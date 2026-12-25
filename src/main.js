@@ -41,6 +41,8 @@ import {maneuvers} from './aero.js'
 import {assemblyDuration,latches} from './assembly.js'
 import {prepare19} from './assets19.js'
 import {prepareMark85, HULKBUSTER_SUIT, MARK1_SUIT, WARMACHINE_SUIT, MARK50_SUIT, MARK50_NANO_SUIT, STORMBREAKER_SUIT} from './mark85.js'
+import {createTonyArmorSystem, loadSavedSuitSlot, saveSelectedSuitSlot} from './tony-armor.js'
+import {createHelicarrierDefense} from './helicarrier-defense.js'
 import {createStormbreaker} from './stormbreaker.js'
 import {createMark50Nano} from './mark50-nano.js'
 import {createIronManCharge} from './ironman-charge.js'
@@ -116,7 +118,7 @@ async function launch(){
  const launchTip='Hold W + Shift   /   Lean and launch',jumpTip='Take off with Space, then tap U'
  const padLaunch='Left stick ↑ + RB   /   Lean and launch',psLaunch=padLaunch.replace('RB','R1')
  const padJump='Take off with A, then LB + LT',psJump='Take off with ✕, then L1 + L2'
- let touch,carrier,deckFight,invasion,missions,stormbreaker,mark50Nano,ironmanCharge,targetLock,interiors,encounterVisible=false
+ let touch,carrier,deckFight,helicarrierDefense,tonyArmor,invasion,missions,stormbreaker,mark50Nano,ironmanCharge,targetLock,interiors,encounterVisible=false
  const hintFor=(keys,ps,xbox)=>touch?.enabled?(keys===launchTip?'Push the stick fully forward to launch':'Tap Lift, then Moves'): document.body.dataset.input==='gamepad'?document.body.dataset.pad==='ps'?ps:xbox:keys
  let practiceStart=false,padOpen=true,nextPadCheck=0
  let brace=0,braceTimer=0,preload=0,lastGust=-20
@@ -212,6 +214,8 @@ async function launch(){
    lockSuit()
    if(!init){sound.init();sound.click();poseFlash=1}
    const at=((n%PLAYABLE.length)+PLAYABLE.length)%PLAYABLE.length;suit=PLAYABLE[at];kit=suits[suit]
+   if(!init)saveSelectedSuitSlot(suit)
+   tonyArmor?.setSelectedSuit?.(suit)
    hero.setSuit(suit);bay.select(at);fx.tint(suit?kit.color:null,kit);sound.suit(suit)
    if(by('boostStat')){
      by('boostStat').textContent=Math.round(kit.boost*3.6)
@@ -344,6 +348,20 @@ async function launch(){
  deckFight=deck33(scene,carrier,{notify,dead:()=>actions.dead,
    hurt:(n,from,d)=>actions.hurt(n,d??pos.clone().sub(from).normalize()),
    sound:name=>sound.combat(name),spark:(p,c)=>fx.flash(p,c,1,.1)})
+ helicarrierDefense=createHelicarrierDefense(scene,carrier,{notify,fx,sound,dead:()=>actions.dead,
+   hurt:(n,d)=>actions.hurt(n,d),
+   hurtMissionUnit:(u,dmg,info)=>missions?.world?.hurtUnit?.(u,dmg,info)})
+ tonyArmor=createTonyArmorSystem(hero,{sound,fx,notify})
+ function syncMissionHelicarrier(spawnPos){
+   if(!carrier)return
+   if(missions?.active&&!missions.inCity&&spawnPos){
+     carrier.setAnchor(spawnPos.x-95,spawnPos.y+128,spawnPos.z-135)
+   }else{
+     carrier.restoreHome()
+   }
+   carrier.reset()
+   helicarrierDefense?.reset?.()
+ }
  invasion=invasion33(scene,{camera,notify,ground:land.ground,quality:()=>model.video.preset,
    phone:()=>touch?.enabled??false,
    block:(o,d,l,r)=>blocks.ray(o,d,l,r),
@@ -403,6 +421,7 @@ async function launch(){
      if(invasion.active)invasion.reset()
      reset(false)
      const spawn=missions.start('age_of_ultron',{heroId:def.id,heroName:def.name})
+     syncMissionHelicarrier(spawn?.pos)
      missions.loading.update(94,'Preparing Graphics')
      await nextFrame()
      if(spawn)placeAt(spawn.pos,spawn.yaw)
@@ -452,6 +471,7 @@ async function launch(){
      if(invasion.active)invasion.reset()
      reset(false)
      const spawn=missions.start(id)
+     syncMissionHelicarrier(spawn?.pos)
      missions.loading.update(95,'Preparing Graphics')
      await nextFrame()
      if(spawn)placeAt(spawn.pos,spawn.yaw)
@@ -476,6 +496,7 @@ async function launch(){
      const extra=(source==='carrier'?0:carrier.damage(p,r,d,stormPct,hitSet))+
        (envOnly||source==='invasion'||!invasion.active?0:invasion.damage(p,r,d,directHit))+
        (envOnly||!deckFight.active?0:deckFight.damage(p,r,d))+
+       (envOnly?0:(helicarrierDefense?.damage?.(p,r,d*18)||0))+
        (missions.active&&(!envOnly||!directHit?.unit)?missions.damage(p,r,d,directHit,continuous):0)
      const objects=works30.damage(p,r,stormPct,hitSet)+city.damage(p,r,d)+port.damage(p,r,d,stormPct,hitSet)+pier.damage(p,r,stormPct,hitSet)+districts.damage(p,r,d,stormPct,hitSet)
      const surface=(objects>0&&r<8&&p.y>.08)?0:land.damage(p,r)
@@ -509,6 +530,7 @@ async function launch(){
    if(jump){
      if(missions.active){
        const s=missions.start(missions.id)
+       syncMissionHelicarrier(s?.pos)
        if(s)placeAt(s.pos,s.yaw)
      }else if(invade){
        actions.clear();course.clear();invasion.start()
@@ -618,6 +640,8 @@ async function launch(){
  function menu(){
    avengerCtrl.deactivate();mission13Hud.hide();avengerSelect.close()
    missions?.clear()
+   carrier?.restoreHome?.()
+   tonyArmor?.forceArmored?.(suit)
    if(pier.riding)leaveRide()
    clearKeys();course.clear();actions.clear();reset(false)
    mode='home';document.body.dataset.mode=mode
@@ -920,8 +944,12 @@ async function launch(){
      }
      return
    }
+   if(k==='KeyK'&&!e.repeat&&!avengerCtrl.isCustomHero){
+     tonyArmor?.toggleArmor?.()
+     return
+   }
    if(k==='Space'&&!flying&&landed)preload=.001
-   if(['KeyJ','KeyK','KeyL','KeyT','Digit1','Digit2','Digit3','Digit4','Tab'].includes(k))actions.input(k,yaw,landed&&!flying)
+   if(['KeyJ','KeyL','KeyT','Digit1','Digit2','Digit3','Digit4','Tab'].includes(k))actions.input(k,yaw,landed&&!flying)
    if(actions.state.action==='sweep'&&k!=='KeyR'&&k!=='KeyP'&&k!=='Escape'&&k!=='KeyH'&&k!=='KeyM')return
    if(actions.state.action==='backroll'&&(k==='KeyV'||k==='KeyF'))return
    if(k==='KeyV'&&landed&&!flying&&avengerCtrl.canFly){
@@ -1664,7 +1692,8 @@ async function launch(){
  touch=touch33({canvas,mode:()=>mode,aim:lookMove,shoot:shootButton,pause,
    riding:()=>!!pier.riding,dead:()=>actions.dead,options:()=>model.controls})
  graphics(model.video)
- setSuit(0,true);menu()
+ const savedSlot=loadSavedSuitSlot(PLAYABLE)
+ setSuit(Math.max(0,PLAYABLE.indexOf(savedSlot)),true);menu()
  pose(.8);cameraFrame(.01);view.showcase(bay.scene)
  function preflight(){
    return view.warm?.(hero.root,()=>mode==='home',deck,
@@ -1743,6 +1772,7 @@ async function launch(){
        }
        if(!actions.dead){
          deckFight.update(dt,pos)
+         helicarrierDefense?.update?.(dt,pos,missions.active?missions.world.units:null)
          if(invasion.active)invasion.update(dt,pos)
          if(missions.active)missions.update(dt,pos,{flying,vel,boost,landed})
          if(avengerCtrl.active)avengerCtrl.update(dt,pos,{speed:vel.length(),flying,airborne:!landed&&!flying,vy:vel.y,yaw,sprint})
@@ -1757,7 +1787,7 @@ async function launch(){
      port.update(dt,pos,vel,flying,!flying&&landed)
      port.separate(pos,vel)
      scene.userData.classicFlight=mode==='play'&&!invasion.active&&!course.active&&!actions.incidents.active
-     pose(dt);cameraFrame(dt)
+     pose(dt);if(mode==='play')tonyArmor?.update?.(dt,time);cameraFrame(dt)
      targetLock?.update(camera,eye(),mode==='play'&&!actions.dead&&!pier.riding)
      if(mode==='play'){
        actions.render(dt,yaw);if(!actions.dead)activateRift(dt);shoot();gear.draw();course.update(dt,eye(),camera,notify,sound.click);hud(dt);rideInfo()
@@ -1792,7 +1822,7 @@ addEventListener('touchstart',e=>{
 },{passive:false})
 addEventListener('error',e=>{__telemetry.errors++;__telemetry.lastErr=e.message;if(DEBUG)console.warn('[AEGIS Guard] Recovered runtime error:',e.message)})
 addEventListener('unhandledrejection',e=>{__telemetry.errors++;__telemetry.lastErr=String(e.reason);if(DEBUG)console.warn('[AEGIS Guard] Recovered rejection:',e.reason);e.preventDefault()})
- if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
+ if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,tonyArmor,helicarrierDefense,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping)requestAnimationFrame(frame)
 }

@@ -194,6 +194,14 @@ function polishScene(scene, key) {
         } else {
           if ('envMapIntensity' in m) m.envMapIntensity = 1.48
         }
+      } else if (key === 'tony') {
+        if (/WristHolo/i.test(m.name)) {
+          m.emissive = new T.Color(0x4ee8ff)
+          m.emissiveIntensity = 1.8
+          m.toneMapped = false
+        } else if ('envMapIntensity' in m) {
+          m.envMapIntensity = 0.85
+        }
       } else {
         if ('envMapIntensity' in m) m.envMapIntensity = 1.3
         if (m.emissiveMap) {
@@ -216,6 +224,10 @@ export function registerMirrorSkip(rootObj, scene) {
 
 export function getStormbreakerTemplate() {
   return templates.stormbreaker || null
+}
+
+export function getTonyTemplate() {
+  return templates.tony || null
 }
 
 // Load custom suit GLBs + Thor's Stormbreaker once with their original PBR maps.

@@ -277,12 +277,23 @@ export function carrier33(scene,hooks={}){
     }
     if(drawRotors)setRotors()
   }
+  let anchor=home.clone()
+  function setAnchor(x,y,z){
+    anchor.set(x,y,z)
+    if(!falling&&!wrecked){
+      root.position.copy(anchor)
+      root.rotation.set(0,0,0)
+      inverse.identity()
+      root.updateMatrixWorld(true)
+    }
+  }
+  function restoreHome(){setAnchor(home.x,home.y,home.z)}
   function reset(){
     broken.reset()
     falling=wrecked=false
     nextRotor=clock=shake=fallSpeed=pitchVel=rollVel=pitchLoss=rollLoss=emergencyTime=nextSpark=0
     activeFans=4;remaining=panels.length
-    root.position.copy(home)
+    root.position.copy(anchor)
     root.rotation.set(0,0,0)
     root.visible=true
     inverse.identity()
@@ -299,5 +310,5 @@ export function carrier33(scene,hooks={}){
       activeFans,sections:panels.length,remaining,...broken.stats(),fans:fans.map(state),panels:panels.map(state)}
   }
   reset()
-  return {root,ray,rubbleRay:broken.rubbleRay,damage,update,reset,stats,hover,deckAt,world,local,get falling(){return falling},get wrecked(){return wrecked}}
+  return {root,ray,rubbleRay:broken.rubbleRay,damage,update,reset,setAnchor,restoreHome,stats,hover,deckAt,world,local,get falling(){return falling},get wrecked(){return wrecked}}
 }
