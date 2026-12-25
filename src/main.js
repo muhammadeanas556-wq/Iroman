@@ -55,7 +55,9 @@ const up=new V(0,1,0),down=new V(0,-1,0)
 const canvas=by('game')
 import {suits,roster,PLAYABLE} from './suits.js'
 import {pilotActions} from './pilot-actions.js'
+import {initOfflinePwa} from './offline-pwa.js'
 async function launch(){
+ const offlinePwa=initOfflinePwa()
  const model=readOptions()
  const [view]=await Promise.all([makeView(canvas,model.video),prepare19(),prepareMark85(()=>import('./mark85-url.js').then(m=>m.default))])
  const {scene,camera}=view

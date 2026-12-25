@@ -8,9 +8,9 @@
 //   4. Graceful WebGL context-loss & restoration handling
 
 export const PUBG_PRESET_LABELS = Object.freeze({
-  low: 'Smooth',
+  low: 'Performance',
   medium: 'Balanced',
-  high: 'HD',
+  high: 'High',
   ultra: 'Ultra'
 })
 

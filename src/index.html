@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#060b14"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MR NOBODY"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="MR_NOBODY_LOGO">
 <title>MR NOBODY</title><style>/*STYLE*/</style></head>
 <body data-mode="boot">
 <canvas id="game"></canvas>
@@ -39,7 +40,8 @@
    <button id="settingsOpen" title="Settings [,]" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings32"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.8 1.8 1 2.7-.85 2 3.5-2.1 2v3.1l2.1 2-2 3.5-2.7-.85-1.8 1L14 22h-4l-.6-2.8-1.8-1-2.7.85-2-3.5 2.1-2v-3.1l-2.1-2 2-3.5 2.7.85 1.8-1Z"/><circle cx="12" cy="12" r="3.3"/></svg></button>
    <button id="pauseSettings" class="paused" title="Settings [,]" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings32"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.8 1.8 1 2.7-.85 2 3.5-2.1 2v3.1l2.1 2-2 3.5-2.7-.85-1.8 1L14 22h-4l-.6-2.8-1.8-1-2.7.85-2-3.5 2.1-2v-3.1l-2.1-2 2-3.5 2.7.85 1.8-1Z"/><circle cx="12" cy="12" r="3.3"/></svg></button>
    <button id="stats" title="Statistics" aria-label="Statistics" aria-haspopup="dialog" aria-controls="statistics"><svg aria-hidden="true"><use href="#i-stats"/></svg><span>Statistics</span></button>
-   <button type="button" id="qualityMode" title="Graphics quality · Low / Medium / High / Ultra" aria-label="Graphics quality"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4M7 13l3-3 2 2 5-5"/></svg><span>Ultra</span></button>
+   <button type="button" id="offlineBtn" hidden title="Offline & App Install" aria-label="Offline status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>Offline</span></button>
+   <button type="button" id="qualityMode" title="Graphics quality · Performance / Balanced / High / Ultra" aria-label="Graphics quality"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4M7 13l3-3 2 2 5-5"/></svg><span>Ultra</span></button>
    <button id="lightMode" title="City light [N] · Auto selects sunset at the launch deck" aria-label="City light · Auto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20M6 20h12M6 14a6 6 0 0 1 12 0M12 2v3M4 5l2 2M1 12l2 .4M20 5l-2 2m5 5-2 .4"/></svg><span>Auto</span></button>
    <button type="button" id="weatherMode" title="Weather [O] · Auto" aria-label="Weather · Auto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16h11a4 4 0 0 0 .1-8 6.1 6.1 0 0 0-11.45 1A3.55 3.55 0 0 0 7 16Z"/><path d="m8 19-1 2m6-2-1 2m6-2-1 2"/></svg><span>Weather</span></button>
    <button id="sound" title="Mute sound [M]" aria-label="Game sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="none"/><path id="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>

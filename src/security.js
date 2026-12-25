@@ -195,7 +195,8 @@ export function resetCheatCooldownForTest() {
 
 function canUseBackendApi() {
   const proto = globalThis.location?.protocol
-  return typeof fetch === 'function' && (proto === 'http:' || proto === 'https:')
+  const online = globalThis.navigator ? globalThis.navigator.onLine !== false : true
+  return online && typeof fetch === 'function' && (proto === 'http:' || proto === 'https:')
 }
 
 export async function syncCheatWithBackend(code, token) {
