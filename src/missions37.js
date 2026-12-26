@@ -741,7 +741,7 @@ export function makeMissions(scene,hooks){
      if(d2>160*160){if(((aiTick+u.id)&3)!==0)continue;u.update(dt*4);continue}
      if(d2>85*85){if(((aiTick+u.id)&1)!==0)continue;u.update(dt*2);continue}
     }
-    u.update(dt)
+    try{u.update(dt)}catch(err){console.warn('[Mission] Unit update recovered:',err)}
     if((u.type==='barrel'||u.type==='depot')&&u.alive&&u.pos){
      const gy=w.groundAt(u.pos.x,u.pos.z)
      if(u.pos.y>gy+.08||(u.vy||0)>0){
@@ -766,15 +766,15 @@ export function makeMissions(scene,hooks){
      }
     }
    }
-   def.update?.(w,dt)
-   if(def.id!=='age_of_ultron')w.director?.update(dt,w,index+1)
-   w._autoDestruction?.update(dt,w.time)
+   try{def.update?.(w,dt)}catch(err){console.warn('[Mission] Script update recovered:',err)}
+   try{if(def.id!=='age_of_ultron')w.director?.update(dt,w,index+1)}catch(err){console.warn('[Mission] Director recovered:',err)}
+   try{w._autoDestruction?.update(dt,w.time)}catch(err){console.warn('[Mission] Destruction recovered:',err)}
    if(state==='active'&&def.isComplete?.(w))finish(true)
    if(pos.y<w.floor-22&&w.checkpoint){hooks.teleport?.(w.checkpoint.pos,w.checkpoint.yaw);w.say('Out of bounds  /  Returning to the camp',2)}
   }else{
-   for(const u of w.units)if(u.type==='soldier'||u.type==='barrel'||u.type==='depot'||u.type==='tower')u.update?.(dt)
+   for(const u of w.units)if(u.type==='soldier'||u.type==='barrel'||u.type==='depot'||u.type==='tower'){try{u.update?.(dt)}catch{}}
   }
-  updateBolts(dt)
+  try{updateBolts(dt)}catch(err){console.warn('[Mission] Bolts recovered:',err)}
   if(dust){
    dust.visible=!def?.inCity
    if(dust.visible){
@@ -796,7 +796,7 @@ export function makeMissions(scene,hooks){
    if(k>=1){q.live=false;q.mesh.visible=false;continue}
    q.mesh.position.y+=q.rise*dt;q.mesh.scale.setScalar(q.size*(.5+k*1.1));q.mesh.material.opacity=(1-k)*(q.rise>3?.8:.55)
   }
-  for(let i=timers.length-1;i>=0;i--){timers[i].t-=dt;if(timers[i].t<=0){const f=timers.splice(i,1)[0].fn;f()}}
+  for(let i=timers.length-1;i>=0;i--){timers[i].t-=dt;if(timers[i].t<=0){const f=timers.splice(i,1)[0].fn;try{f()}catch(err){console.warn('[Mission] Timer recovered:',err)}}}
   // Alert level for the HUD: 0 hidden, 1 suspicious, 2 engaged.
   let lvl=0
   for(const u of w.units)if(u.alive&&u.type==='soldier')lvl=max(lvl,u.state==='engage'?2:u.state==='alert'?1:0)
@@ -817,7 +817,10 @@ export function makeMissions(scene,hooks){
   if(dust)dust.visible=false
  }
  function openSelect(){
-  warmCore()
+  // On mobile/low-end devices, do NOT eagerly load 5 heavy core monster GLBs just for opening the mission list!
+  // Assets load cleanly on-demand for the exact mission the player selects, preventing iPhone Safari OOM crashes.
+  const isMob=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||'')||(navigator.maxTouchPoints>1&&innerWidth<1024)
+  if(!isMob)warmCore()
   hud?.list(
    getMissionEntries(),
    id=>{

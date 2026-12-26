@@ -614,7 +614,7 @@ export function hangar(world,hero,suits){
     const motion=station.switching||layout||Math.abs(close-priorZoom)>.0005
     floor.tick(t,motion,close<.45)
     oldWidth=w;oldHeight=h;priorZoom=close
-    pull=reduced?.matches?+expanded:clamp(pull+(expanded?1:-1)*dt/.69,0,1)
+    pull=reduced?.matches?+expanded:clamp(pull+(expanded?1:-1)*dt/.36,0,1)
     const overview=smoothstep(pull,0,1)
     hall.fog.density=lerp(.048,.031,overview)
     hall.environmentIntensity=.37+.097*overview-.118*close*(1-overview)

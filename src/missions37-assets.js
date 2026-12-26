@@ -42,17 +42,16 @@ function disposeSceneResources(obj){
  })
 }
 
-// Evict non-core mission GLBs from previous missions on mobile/low-RAM devices so
-// repeated mission switching never accumulates GPU memory or triggers WebGL context loss.
+// Evict ALL unused mission GLBs from previous missions on mobile/low-RAM devices so
+// entering or switching missions NEVER accumulates GPU memory or crashes iPhone Safari.
 export function evictUnusedMissionAssets(keepKeys=[]){
  if(!isMobileOrLow())return 0
- const keep=new Set([...CORE,...(keepKeys||[])])
+ const keep=new Set(keepKeys||[])
  const cachedKeys=Object.keys(models).filter(k=>!keep.has(k))
- if(cachedKeys.length<=4)return 0
+ if(!cachedKeys.length)return 0
  cachedKeys.sort((a,b)=>(lastUsed.get(a)||0)-(lastUsed.get(b)||0))
  let evicted=0
  for(const k of cachedKeys){
-  if(Object.keys(models).length<=10)break
   const g=models[k]
   if(g?.scene)disposeSceneResources(g.scene)
   delete models[k]
@@ -123,9 +122,9 @@ export async function loadMissionAssets(keys=CORE,opts={}){
  if(typeof document==='undefined')return models
  const mobile=isMobileOrLow()
  const onProgress=opts.onProgress
- // Include core monsters + mission-specific keys (deduplicated, already-cached skipped immediately).
- // On low-end/mobile devices, skip preloading all 5 heavy CORE monsters when the mission already brings its own models!
- const coreList=opts.includeCore===false?[]:(mobile&&(keys||[]).length>=2?['demon']:(mobile?['demon','brute']:CORE))
+ // On mobile/low-end devices, load ONLY the specific assets required by the chosen mission
+ // (never preload all 5 extra CORE monsters on top of mission models — prevents iPhone Safari OOM crash!).
+ const coreList=opts.includeCore===false?[]:(mobile?[]:CORE)
  const rawList=[...new Set([...coreList,...(keys||[])])]
  if(mobile)evictUnusedMissionAssets(rawList)
  const need=rawList.filter(k=>!models[k])

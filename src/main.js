@@ -385,7 +385,7 @@ async function launch(){
    updateMission13Hud:st=>mission13Hud.update({...st,cooldowns:avengerCtrl.cooldowns,rage:avengerCtrl.rage}),
    hurt:(n,d)=>{const loss=actions.hurt(((suit===MARK50_SUIT||suit===MARK50_NANO_SUIT)?mark50Nano.onIncomingDamage(n,d):n)*avengerCtrl.damageScale,d);if(loss>0){avengerCtrl.animator?.hit?.(n>=16);shake=Math.max(shake,Math.min(.22,n*.007));fx.flash(eye(),0xff5533,2.5,.1)}return loss},boom:(p,n,s)=>debris.hit(p,n,s),
    kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},
-   teleport:(p,y)=>placeAt(p,y),launch:id=>launchMission(id),exit:()=>menu()})
+   teleport:(p,y)=>placeAt(p,y),launch:id=>launchMission(id),exit:()=>menu(true)})
  const avengerCtrl=createAvengerController({scene,hero,fx,sound,aimTrace:actions.aimTrace,breakAt,debris,kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
  const mission13Hud=createMission13Hud({onTriggerSlot:idx=>{
    if(mode==='play'&&avengerCtrl.active)avengerCtrl.triggerSlot(idx,{origin:eye(),forward:heading,pos})
@@ -644,7 +644,13 @@ async function launch(){
    by('course').querySelector('span').textContent=course.active?'Free flight':'Gate run'
    sound.update(false,0,0,false)
  }
- function menu(){
+ function menu(intentional=false){
+   // CRITICAL MISSION LIFECYCLE GUARD: Never allow unintended return to main menu during an active mission
+   // (e.g., from explosions, combat events, destruction, or accidental callbacks). Only intentional exits may leave!
+   if(mode==='play'&&missions?.active&&!intentional){
+     console.warn('[AEGIS Guard] Blocked unintended menu() call during active mission:',missions.id)
+     return
+   }
    avengerCtrl.deactivate();mission13Hud.hide();avengerSelect.close()
    missions?.clear()
    carrier?.restoreHome?.()
@@ -742,7 +748,7 @@ async function launch(){
  by('course').onclick=()=>{if(course.active){course.clear();play()}else play(true)}
  by('restart').onclick=()=>play(false,true)
  by('next').onclick=()=>setSuit(PLAYABLE.indexOf(suit)+1);by('prev').onclick=()=>setSuit(PLAYABLE.indexOf(suit)-1)
- by('hangar').onclick=menu
+ by('hangar').onclick=()=>menu(true)
  function inspect(){
    if(mode!=='home')return
    if(bay.isOverview)overview(false)
@@ -1832,7 +1838,7 @@ async function launch(){
          deckFight.update(dt,pos)
          helicarrierDefense?.update?.(dt,pos,missions.active?missions.world.units:null)
          if(invasion.active)invasion.update(dt,pos)
-         if(missions.active)missions.update(dt,pos,{flying,vel,boost,landed})
+         if(missions.active){try{missions.update(dt,pos,{flying,vel,boost,landed})}catch(err){console.warn('[AEGIS Guard] Mission frame recovered:',err)}}
          if(avengerCtrl.active)avengerCtrl.update(dt,pos,{speed:vel.length(),flying,airborne:!landed&&!flying,vy:vel.y,yaw,sprint})
          interiors?.update(dt,pos,time)
        }
