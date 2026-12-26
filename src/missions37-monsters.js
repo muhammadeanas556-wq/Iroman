@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {instance,hasModel} from './missions37-assets.js'
+import {buildTonyAnimationClips} from './tony-anims.js'
 const V=T.Vector3
 const {PI,sin,cos,atan2,hypot,min,max,abs,random}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
@@ -130,11 +131,13 @@ export function monster(w,kind,x,z,o={}){
   walkPhase:rnd(0,6.28),moveSpeed:0,curSpeed:0,dieFall:0,atkCombo:0,hasClips:inst.clips.length>0}
  w.units.push(u)
  const model=inst.scene;model.scale.setScalar(K.scale);g.add(model);u.model=model
- // Collect Mixamo bones for our 13 newly rigged humanoid monster GLBs (enables real leg/knee/arm/weapon animation!)
+ // Collect Mixamo bones for our 13 rigged 18-bone humanoid monster GLBs and bind real mocap Idle/Walk/Sprint!
  const rigBones={},rigRest={}
+ let bonePrefix=''
  if(!u.hasClips){
   model.traverse(o=>{
    if(!o.isBone)return
+   if(!bonePrefix&&o.name.startsWith('mixamorig'))bonePrefix=o.name.startsWith('mixamorig:')?'mixamorig:':'mixamorig'
    const short=o.name.replace(/^mixamorig:?/,'')
    if(!rigBones[short]){rigBones[short]=o;rigRest[short]=o.quaternion.clone()}
   })
@@ -150,6 +153,14 @@ export function monster(w,kind,x,z,o={}){
  for(const c of inst.clips){
   const a=mixer.clipAction(c);acts[c.name]=a
   if(['Attack','Roar','Die'].includes(c.name)){a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true}
+ }
+ // Bind real retargeted mocap Idle / Walk / Run(Sprint) clips to 18-bone Mixamo monsters!
+ if(!u.hasClips&&u.rigBones){
+  const mocap=buildTonyAnimationClips(u.rigBones.Hips.position,bonePrefix)
+  acts.Idle=mixer.clipAction(mocap.idle)
+  acts.Walk=mixer.clipAction(mocap.walk)
+  acts.Run=mixer.clipAction(mocap.sprint)
+  u.hasMocap=true
  }
  u.mixer=mixer;u.acts=acts
  const play=(name,fade=.2,speed=1,restart=false)=>{
@@ -246,7 +257,17 @@ function animateProceduralMonster(u,dt){
  const spd=u.moveSpeed||0
  const baseSc=u.baseScale||(u.baseScale=u.model.scale.x)
  if(u.rigBones){
-  // REAL 18-BONE MIXAMO SKELETAL LOCOMOTION & WEAPON COMBAT (ZERO rigid sliding, ZERO hopping!)
+  // Use real retargeted mocap AnimationMixer for grounded Idle/Walk/Sprint (zero sliding!),
+  // and layer crisp 18-bone weapon-arm swings during attack, roar, and hit stagger!
+  if(u.hasMocap&&u.act!=='attack'&&u.act!=='roar'){
+   u.mixer.update(dt)
+   if(u.stagger>0){
+    const stA=clamp(u.stagger/.25,0,1)
+    setMonBone(u,'Spine',-0.28*stA,0,0,0.45)
+   }
+   u.model.position.set(0,0,0);u.model.rotation.set(0,0,0);u.model.scale.set(baseSc,baseSc,baseSc)
+   return
+  }
   const a=clamp(1-Math.exp(-14*max(0.005,dt)),0.18,1)
   let hRx=0,hRy=0,spRx=0,spRy=0,lAX=0,lAZ=-0.12,lFX=-0.2,rAX=0,rAZ=0.12,rFX=-0.2,lUX=0,lLX=0,rUX=0,rLX=0
   if(spd>.2){
@@ -550,8 +571,10 @@ function strike(u,w,dist,face){
    w.hooks.fx?.wave(new V(sx,sy,sz),K.slam*1.35);w.hooks.kick?.(.10,.08)
    w.hooks.boom?.(new V(sx,sy,sz),new V(0,1,0),1.3)
   }else{
-   // Visible weapon slash / claw impact flash!
-   w.hooks.fx?.flash(new V(sx,sy+1.2,sz),0xff6a3a,3.2,.12)
+   // Synchronized weapon-hand impact flash & sparks right where the sword/axe/claw strikes!
+   const wPt=u.rigBones?.RightHand?u.rigBones.RightHand.getWorldPosition(new V()):new V(sx,sy+1.2,sz)
+   w.hooks.fx?.flash(wPt,0xff6a3a,3.4,.13)
+   w.hooks.fx?.hit?.(wPt,dir,.45)
   }
   if(pDist<=effReach&&vertOk&&facingOk)dealToPlayer(u,w,K.dmg,dir)
   return

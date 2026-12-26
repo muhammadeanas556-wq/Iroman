@@ -2,6 +2,7 @@ import * as T from 'three'
 import { createMission14Dialogue, M14_SCRIPTS } from './dialogue.js'
 import { spawnRobot, spawnAresNode } from './units.js'
 import { apc, tank } from '../missions37-kit.js'
+import { loadMissionAssets } from '../missions37-assets.js'
 
 const V = T.Vector3
 
@@ -13,7 +14,9 @@ export const warOfDestruction14 = {
   location: 'ARES has taken control of an advanced robotic army. Stop the machines before humanity becomes extinct.',
   inCity: true,
   skipAutoExtras: true,
-  assets: ['m14Drone', 'm14Cyber', 'm14BombBot', 'm14Turret', 'm14Mech', 'm14Spider', 'm14Hunter', 'm14Wolf', 'm14Golem', 'scoutTank', 'heavyTank', 'rocketTruck', 'teslaTower', 'mortarTower', 'spawnPortal'],
+  // Fast Phase 1 boot: load ONLY Phase 1 real 3D models up front (~9.5 MB instead of 42 MB!),
+  // then stream Phase 2/3/4 models quietly in the background during Phase 1 combat!
+  assets: ['ironvex', 'protector', 'm14Drone', 'm14Wolf'],
   introSeconds: 3.0,
   origin: [156, 0, -240],
   briefing: 'ARES has taken control of an advanced robotic army. The city is under attack. Stop the machines before humanity becomes extinct.',
@@ -74,8 +77,14 @@ export const warOfDestruction14 = {
 
     // Play opening cinematic dialogue (Tony, FRIDAY, ARES city network takeover)
     comms.play(M14_SCRIPTS.opening)
+    // Quietly preload Phase 2/3/4 real 3D assets in background after Phase 1 begins (zero startup freeze!)
+    if (typeof document !== 'undefined') {
+      setTimeout(() => {
+        loadMissionAssets(['teslaTower', 'scoutTank', 'rocketTruck', 'm14Turret', 'm14Mech'], { includeCore: false }).catch(() => {})
+      }, 1500)
+    }
 
-    // PHASE 1: Combat Robots (combat-robot-17a943.glb), Shock Assault Bots (bomb-disposal-robot.glb) & Flying Iron Drones (rotor-drone.glb)
+    // PHASE 1: Real Textured ARES Cyber Troopers (ironvex), Shock Enforcers (protector) & Merged Flying Iron Drones (rotor-drone)
     const squadSpots = [[-22, -32], [22, -34], [-10, -48], [14, -46], [-28, -52], [28, -50]]
     squadSpots.forEach(([dx, dz], idx) => {
       spawnRobot(w, idx < 3 ? 'cyberSoldier' : 'shockTrooper', ox + dx, oz + dz, {
@@ -95,6 +104,9 @@ export const warOfDestruction14 = {
       w.phase = 'PHASE 2 · THE HIDDEN FACTORY'
       w.reveal('p2_gens'); w.reveal('p2_waves')
       comms.play(M14_SCRIPTS.phase2)
+      if (typeof document !== 'undefined') {
+        loadMissionAssets(['mortarTower', 'm14Hunter', 'm14Spider', 'm14Golem', 'brute', 'gargoyle', 'heavyTank', 'spawnPortal'], { includeCore: false }).catch(() => {})
+      }
       const fx = ox - 110, fz = oz - 110
       // 3 Destructible Factory Power Generators
       ;[[-24, -18], [0, -32], [24, -18]].forEach(([dx, dz], idx) => {
@@ -127,11 +139,11 @@ export const warOfDestruction14 = {
       // 2 Drone Command Centers
       spawnAresNode(w, sx - 26, sz - 14, { name: 'Drone Command Center Alpha', model: 'mortarTower', hp: 195, onDestroy: () => inc('p3_hubs') })
       spawnAresNode(w, sx + 26, sz - 14, { name: 'Drone Command Center Beta', model: 'mortarTower', hp: 195, onDestroy: () => inc('p3_hubs') })
-      // Hunter Mechs (robot-dog.glb), Death Walkers (spider-robot.glb), Heavy Battle Tank (veh-heavy-tank.glb) & Titan War Machine (stone-golem.glb)!
+      // Hunter Mechs (robot-dog), Death Walkers (spider-robot), Lava Siege Brute (lava-brute), Winged Gargoyle (gargoyle) & Titan War Machine (stone-golem)!
       spawnRobot(w, 'hunterMech', sx - 20, sz + 14, { onDefeat: () => inc('p3_siege') })
-      spawnRobot(w, 'hunterMech', sx + 20, sz + 14, { onDefeat: () => inc('p3_siege') })
+      spawnRobot(w, 'skyGargoyle', sx + 20, sz + 14, { alt: 14, onDefeat: () => inc('p3_siege') })
       spawnRobot(w, 'deathWalker', sx - 12, sz - 2, { onDefeat: () => inc('p3_siege') })
-      spawnRobot(w, 'deathWalker', sx + 12, sz - 2, { onDefeat: () => inc('p3_siege') })
+      spawnRobot(w, 'siegeBrute', sx + 12, sz - 2, { onDefeat: () => inc('p3_siege') })
       const hTank = tank(w, sx, sz + 22, 0, { hp: 260, name: 'ARES Heavy Battle Tank' })
       if (hTank) { const prev = hTank.onDeath; hTank.onDeath = () => { prev?.(); inc('p3_siege') } }
       spawnRobot(w, 'titanWarMachine', sx, sz - 28, { onDefeat: () => inc('p3_siege') })

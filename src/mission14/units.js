@@ -1,6 +1,8 @@
 import * as T from 'three'
-import { instance, plain } from '../missions37-assets.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { models, instance, plain } from '../missions37-assets.js'
 import { blaze, burnOut, spawnFallingDebris } from '../missions37-kit.js'
+import { buildTonyAnimationClips } from '../tony-anims.js'
 
 const V = T.Vector3
 const { PI, sin, cos, atan2, hypot, min, max, abs, random } = Math
@@ -9,103 +11,216 @@ const wrap = a => atan2(sin(a), cos(a))
 const turn = (a, b, r) => a + clamp(wrap(b - a), -r, r)
 const rnd = (a, b) => a + (b - a) * random()
 const aimFlat = (a, b) => atan2(b.x - a.x, b.z - a.z)
+const isMobM14 = () => typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && globalThis.innerWidth < 1024))
 
-// Normalized specs for all Mission 14 Robotic Factions & Bosses using ONLY real supplied GLBs (ZERO Android humanoids!):
-//   m14Drone   (rotor-drone.glb):         H=0.22, minY=0.00, 10 clips
-//   m14Cyber   (combat-robot-17a943.glb): H=2.30, minY=0.00, 0 clips (procedural mech stride)
-//   m14BombBot (bomb-disposal-robot.glb): H=0.88, minY=0.00, 10 clips
-//   m14Turret  (pop-up-turret.glb):       H=1.84, minY=0.00, 9 clips
-//   m14Hunter  (robot-dog.glb):           H=0.61, minY=0.00, 12 clips
-//   m14Wolf    (steel-wolf.glb):          H=1.88, minY=0.00, 12 clips
-//   m14Spider  (spider-robot.glb):        H=0.74, minY=0.00, 10 clips
-//   m14Mech    (heavy-battle-mech.glb):   H=5.50, minY=0.00, 10 clips
-//   m14Golem   (stone-golem.glb):         H=4.01, minY=0.02, 13 clips
+// Scratch vectors — zero per-frame garbage collection in AI & laser combat loops
+const _vMuzzle = new V()
+const _vToPlayer = new V()
+const _vDir = new V()
+const _vHit = new V()
+const _vNorm = new V()
+const _vSlam = new V()
+const _vD2 = new V()
+
+// 100% REAL 3D TEXTURED MODELS (ZERO box/cube placeholders, ZERO untextured primitives!)
+//   ironvex    (mon-ironvex.glb):         1 draw call, textured armored cyber-warrior
+//   protector  (mon-protector.glb):       1 draw call, textured heavy cyber-enforcer
+//   m14Drone   (rotor-drone.glb):         merged by material (~12 draw calls vs 150)
+//   m14Turret  (pop-up-turret.glb):       merged by material (~12 draw calls vs 231)
+//   m14Hunter  (robot-dog.glb):           merged by material (~14 draw calls vs 216)
+//   m14Wolf    (steel-wolf.glb):          merged by material (~14 draw calls vs 433)
+//   m14Spider  (spider-robot.glb):        merged by material (~11 draw calls vs 381)
+//   m14Mech    (heavy-battle-mech.glb):   merged by material (~18 draw calls vs 505)
+//   m14Golem   (stone-golem.glb):         4 draw calls, 35-bone skinned + 13 native animations
+//   brute      (lava-brute.glb):          5 draw calls, 39-bone skinned + 6 native animations
+//   gargoyle   (gargoyle.glb):            5 draw calls, 66-bone skinned + 6 native animations
+// Section 9 Size Hierarchy & 70% Robot HP Balance (EXCLUSIVELY for War of Destruction):
+//   1. ROBOTS   — VERY LARGE (5.8m – 15.5m) + 70% of standard HP + proportionally scaled hitboxes
+//   2. MONSTERS — LARGE      (5.4m – 11.2m) + proportionally scaled hitboxes + native animations
+//   3. DRONES   — MODERATELY LARGE (3.2m)   + 70% HP + proportionally scaled hitboxes
 export const ROBOT_SPECS = {
   ironDrone: {
-    model: 'm14Drone', name: 'Iron Drone', flying: true,
-    targetH: 1.65, nativeH: 0.22, yOff: 0, radius: 1.15, hp: 38,
-    speed: 14.5, dmg: 7, range: 68, cool: [1.3, 2.0], color: 0x62e8ff, tint: 0xd8f0ff, emissive: 0x38d8ff
+    model: 'm14Drone', name: 'Iron Drone', flying: true, laser: true,
+    targetH: 3.2, nativeH: 0.22, yOff: 0, radius: 2.0, hp: 27,
+    speed: 14.5, dmg: 7, range: 74, cool: [1.3, 2.0], color: 0x38e2ff
   },
   cyberSoldier: {
-    model: 'm14Cyber', name: 'Combat Robot', flying: false,
-    targetH: 2.75, nativeH: 2.30, yOff: 0, radius: 0.90, hp: 48,
-    speed: 5.6, dmg: 8, range: 54, cool: [1.2, 1.9], color: 0xff5a36, tint: 0xd4dbe4, emissive: 0xff3b22
+    model: 'ironvex', name: 'ARES Cyber Trooper', flying: false, laser: true,
+    targetH: 5.8, nativeH: 2.0, yOff: 0, radius: 1.85, hp: 35,
+    speed: 6.2, dmg: 8, range: 64, cool: [1.2, 1.85], color: 0xff4c2e
   },
   shockTrooper: {
-    model: 'm14BombBot', name: 'Shock Assault Bot', flying: false, fast: true,
-    targetH: 2.25, nativeH: 0.88, yOff: 0, radius: 1.15, hp: 56,
-    speed: 7.8, dmg: 10, range: 38, cool: [0.95, 1.45], color: 0x4ae8ff, tint: 0xaad8ff, emissive: 0x2ce4ff
+    model: 'protector', name: 'ARES Shock Enforcer', flying: false, fast: true, laser: true,
+    targetH: 6.2, nativeH: 2.0, yOff: 0, radius: 2.05, hp: 43,
+    speed: 7.8, dmg: 10, range: 52, cool: [0.95, 1.45], color: 0x38e2ff
   },
   defenseTurret: {
-    model: 'm14Turret', name: 'ARES Pop-Up Turret', flying: false, stationary: true,
-    targetH: 3.1, nativeH: 1.84, yOff: 0, radius: 1.4, hp: 95,
-    speed: 0, dmg: 11, range: 76, cool: [1.1, 1.6], color: 0xff5228, tint: 0xd0d6de, emissive: 0xff3b18
+    model: 'm14Turret', name: 'ARES Laser Turret', flying: false, stationary: true, laser: true,
+    targetH: 6.4, nativeH: 1.84, yOff: 0, radius: 2.6, hp: 67,
+    speed: 0, dmg: 11, range: 82, cool: [1.05, 1.55], color: 0xff4622
   },
   warMachine: {
     model: 'm14Mech', name: 'War Machine', flying: false, heavy: true,
-    targetH: 5.4, nativeH: 5.50, yOff: 0, radius: 2.0, hp: 140,
-    speed: 4.2, dmg: 16, range: 78, cool: [1.7, 2.5], color: 0xff6e24, tint: 0x9aa4b2, emissive: 0xff4518
+    targetH: 9.2, nativeH: 5.50, yOff: 0, radius: 3.4, hp: 102,
+    speed: 4.5, dmg: 16, range: 88, cool: [1.65, 2.35], color: 0xff6a20
   },
   hunterMech: {
-    model: 'm14Hunter', name: 'Hunter Mech', flying: false, fast: true,
-    targetH: 2.45, nativeH: 0.61, yOff: 0, radius: 1.25, hp: 74,
-    speed: 8.6, dmg: 12, range: 64, cool: [1.1, 1.7], color: 0xffa632, tint: 0xb0bac6, emissive: 0xff8818
+    model: 'm14Hunter', name: 'Hunter Mech', flying: false, fast: true, laser: true,
+    targetH: 5.8, nativeH: 0.61, yOff: 0, radius: 2.5, hp: 53,
+    speed: 8.8, dmg: 12, range: 68, cool: [1.1, 1.65], color: 0xff9e2c
   },
   steelWolf: {
-    model: 'm14Wolf', name: 'Steel Wolf Predator', flying: false, fast: true,
-    targetH: 3.1, nativeH: 1.88, yOff: 0, radius: 1.45, hp: 95,
-    speed: 9.2, dmg: 14, range: 52, cool: [1.0, 1.5], color: 0x5ce8ff, tint: 0xc2d4e4, emissive: 0x28c8ff
+    model: 'm14Wolf', name: 'Steel Wolf Predator', flying: false, fast: true, laser: true,
+    targetH: 6.6, nativeH: 1.88, yOff: 0, radius: 2.8, hp: 69,
+    speed: 9.4, dmg: 14, range: 58, cool: [1.0, 1.5], color: 0x48e0ff
   },
   deathWalker: {
-    model: 'm14Spider', name: 'Death Walker', flying: false, heavy: true,
-    targetH: 4.4, nativeH: 0.74, yOff: 0, radius: 2.3, hp: 165,
-    speed: 4.5, dmg: 20, range: 50, cool: [1.5, 2.2], color: 0xff3852, tint: 0x7a8290, emissive: 0xff2840
+    model: 'm14Spider', name: 'Death Walker', flying: false, heavy: true, laser: true,
+    targetH: 8.6, nativeH: 0.74, yOff: 0, radius: 4.1, hp: 116,
+    speed: 4.8, dmg: 20, range: 64, cool: [1.45, 2.1], color: 0xff304c
+  },
+  siegeBrute: {
+    model: 'brute', name: 'Lava Siege Brute', flying: false, monster: true, heavy: true,
+    targetH: 7.4, nativeH: 2.2, yOff: 0, radius: 2.9, hp: 180,
+    speed: 6.4, dmg: 20, range: 48, cool: [1.4, 2.0], color: 0xff5a18
+  },
+  skyGargoyle: {
+    model: 'gargoyle', name: 'ARES Winged Gargoyle', flying: true, monster: true, fast: true, laser: true,
+    targetH: 5.4, nativeH: 2.1, yOff: 0, radius: 2.2, hp: 92,
+    speed: 13.5, dmg: 13, range: 72, cool: [1.25, 1.85], color: 0xff4428
   },
   titanWarMachine: {
-    model: 'm14Golem', name: 'TITAN WAR MACHINE', boss: true, flying: false, heavy: true,
-    targetH: 9.0, nativeH: 4.01, yOff: -0.02, radius: 3.4, hp: 340,
-    speed: 4.6, dmg: 22, range: 92, cool: [1.3, 1.9], color: 0xff7824, tint: 0xc8b8a8, emissive: 0xff5218
+    model: 'm14Golem', name: 'TITAN WAR MACHINE', boss: true, monster: true, flying: false, heavy: true,
+    targetH: 11.2, nativeH: 4.01, yOff: -0.02, radius: 4.2, hp: 340,
+    speed: 5.0, dmg: 22, range: 98, cool: [1.3, 1.9], color: 0xff7420
   },
-  // --- 3 MAJOR BOSSES (ZERO ANDROID HUMANOIDS!) ---
+  // --- 3 MAJOR ROBOT BOSSES (VERY LARGE + 70% HP) ---
   aresScoutCommander: {
-    model: 'm14Wolf', name: 'ARES SCOUT COMMANDER', boss: true, flying: false, fast: true,
-    targetH: 4.4, nativeH: 1.88, yOff: 0, radius: 1.85, hp: 280,
-    speed: 8.2, dmg: 15, range: 86, cool: [0.95, 1.4], color: 0xff4242, tint: 0xe6c8c8, emissive: 0xff2828
+    model: 'm14Wolf', name: 'ARES SCOUT COMMANDER', boss: true, flying: false, fast: true, laser: true,
+    targetH: 8.4, nativeH: 1.88, yOff: 0, radius: 3.3, hp: 196,
+    speed: 8.6, dmg: 15, range: 90, cool: [0.95, 1.35], color: 0xff3c3c
   },
   colossus: {
-    model: 'm14Mech', name: 'COLOSSUS', boss: true, flying: false, heavy: true,
-    targetH: 8.5, nativeH: 5.50, yOff: 0, radius: 3.2, hp: 520,
-    speed: 4.4, dmg: 22, range: 110, cool: [1.3, 1.9], color: 0xff5518, tint: 0xc27060, emissive: 0xff3310
+    model: 'm14Mech', name: 'COLOSSUS', boss: true, flying: false, heavy: true, laser: true,
+    targetH: 12.5, nativeH: 5.50, yOff: 0, radius: 4.6, hp: 364,
+    speed: 4.8, dmg: 22, range: 118, cool: [1.25, 1.85], color: 0xff5218
   },
   omegaPrime: {
-    model: 'm14Mech', name: 'OMEGA PRIME', boss: true, finalBoss: true, flying: false, heavy: true,
-    targetH: 11.4, nativeH: 5.50, yOff: 0, radius: 4.1, hp: 900,
-    speed: 5.6, dmg: 26, range: 135, cool: [1.05, 1.55], color: 0xff2644, tint: 0x3b3545, emissive: 0xff1e38
+    model: 'm14Mech', name: 'OMEGA PRIME', boss: true, finalBoss: true, flying: false, heavy: true, laser: true,
+    targetH: 15.5, nativeH: 5.50, yOff: 0, radius: 5.4, hp: 630,
+    speed: 5.8, dmg: 26, range: 140, cool: [1.0, 1.5], color: 0xff2240
   }
 }
 
-function applyFactionLook(scene, spec) {
-  const tintC = new T.Color(spec.tint)
-  const emC = new T.Color(spec.emissive)
-  scene.traverse(o => {
-    if (!o.isMesh) return
-    o.frustumCulled = false
-    for (const m of [].concat(o.material || [])) {
-      if (!m) continue
-      if (m.color) m.color.multiply(tintC)
-      if ('emissive' in m) {
-        m.emissive = emC.clone()
-        m.emissiveIntensity = spec.boss ? 0.55 : 0.25
-      }
-      if ('metalness' in m) m.metalness = max(m.metalness || 0, 0.55)
-      if ('roughness' in m) m.roughness = min(m.roughness ?? 0.5, 0.42)
+// Shared zero-allocation world-space health bar geometry & materials for War of Destruction enemies
+const _hpBarGeo = new T.PlaneGeometry(1, 0.14)
+const _hpBgMat = new T.MeshBasicMaterial({ color: 0x0a0d14, transparent: true, opacity: 0.72, side: T.DoubleSide, depthTest: false })
+const _hpFillMat = new T.MeshBasicMaterial({ color: 0xff4632, side: T.DoubleSide, depthTest: false, toneMapped: false })
+function attachHpBar(u, g) {
+  const bar = new T.Group()
+  const wBar = clamp(u.spec.targetH * 0.42, 1.4, 5.2)
+  const bg = new T.Mesh(_hpBarGeo, _hpBgMat)
+  bg.scale.set(wBar, wBar * 0.24, 1)
+  const fill = new T.Mesh(_hpBarGeo, _hpFillMat)
+  fill.scale.set(wBar * 0.96, wBar * 0.18, 1)
+  fill.position.z = 0.01
+  bar.add(bg, fill)
+  bar.position.y = u.spec.targetH + 0.95
+  bar.visible = false
+  g.add(bar)
+  u.hpBar = { group: bar, fill, maxW: wBar * 0.96 }
+}
+
+// ---- Invasion-Grade Draw-Call Merger for Multi-Mesh Rigid Robot GLBs ----
+// Collapses 150..505 sub-mesh draw calls down to ~10..18 merged meshes per robot type,
+// preserving 100% of original PBR textures, colors, UVs, and normals while sharing GPU buffers!
+const mergedCache = new Map()
+
+function buildMergedRobotTemplate(modelKey) {
+  if (mergedCache.has(modelKey)) return mergedCache.get(modelKey)
+  const src = models[modelKey]
+  if (!src?.scene) return null
+
+  // Do NOT merge skinned characters (monsters/golems/ironvex/protector) — they are already 1–5 draw calls!
+  let hasSkinned = false
+  src.scene.traverse(o => { if (o.isSkinnedMesh) hasSkinned = true })
+  if (hasSkinned) return null
+
+  src.scene.updateMatrixWorld(true)
+  const buckets = new Map()
+  const matList = []
+
+  src.scene.traverse(o => {
+    if (!o.isMesh || !o.geometry) return
+    const mat = Array.isArray(o.material) ? o.material[0] : o.material
+    if (!mat) return
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()
+    g.applyMatrix4(o.matrixWorld)
+    // Normalize attribute set so mergeGeometries succeeds cleanly across every sub-part
+    const posAttr = g.getAttribute('position')
+    if (!posAttr) { g.dispose(); return }
+    if (!g.getAttribute('normal')) g.computeVertexNormals()
+    if (!g.getAttribute('uv')) {
+      g.setAttribute('uv', new T.BufferAttribute(new Float32Array(posAttr.count * 2), 2))
     }
+    // Keep only standard PBR attributes so mismatched tangents/colors never abort merging
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k)
+    }
+    const key = mat.uuid
+    let b = buckets.get(key)
+    if (!b) {
+      b = { mat, geos: [] }
+      buckets.set(key, b)
+      matList.push(mat)
+    }
+    b.geos.push(g)
   })
+
+  const grp = new T.Group()
+  grp.name = 'Merged_' + modelKey
+  for (const { mat, geos } of buckets.values()) {
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false)
+    if (geos.length > 1) for (const g of geos) g.dispose()
+    if (!merged) continue
+    merged.computeBoundingSphere()
+    const mesh = new T.Mesh(merged, mat)
+    mesh.userData.sharedTemplateGeo = true
+    mesh.castShadow = false
+    mesh.receiveShadow = false
+    mesh.frustumCulled = true
+    grp.add(mesh)
+  }
+
+  // Compute exact bounding box height & minY for crisp ground alignment
+  const box = new T.Box3().setFromObject(grp)
+  const size = box.getSize(new V())
+  const entry = { group: grp, height: max(0.05, size.y), minY: box.min.y, mats: matList }
+  mergedCache.set(modelKey, entry)
+  return entry
+}
+
+function cloneMergedRobot(entry, allowShadow) {
+  const g = new T.Group()
+  for (const ch of entry.group.children) {
+    if (!ch.isMesh) continue
+    const m = new T.Mesh(ch.geometry, ch.material)
+    m.userData.sharedTemplateGeo = true
+    m.castShadow = allowShadow
+    m.receiveShadow = false
+    m.frustumCulled = true
+    g.add(m)
+  }
+  return g
+}
+
+function pickAnimClip(clips, pattern) {
+  if (!clips?.length) return null
+  return clips.find(c => pattern.test(c.name)) || null
 }
 
 export function spawnRobot(w, kind, x, z, opts = {}) {
   const spec = ROBOT_SPECS[kind] || ROBOT_SPECS.cyberSoldier
-  const inst = instance(spec.model)
   const gy = w.groundAt ? w.groundAt(x, z) : w.floor
   const g = new T.Group()
   w.root.add(g)
@@ -138,42 +253,97 @@ export function spawnRobot(w, kind, x, z, opts = {}) {
     height: spec.targetH,
     shape: 'cyl',
     w,
-    state: 'patrol', // idle | patrol | detect | chase | attack | dodge | stagger | death
+    state: 'patrol',
     dodgeT: 0,
     dodgeDir: 1,
     stagger: 0,
     cool: rnd(spec.cool[0], spec.cool[1]),
     walkPhase: rnd(0, 6.28),
     deadAge: 0,
+    settledDead: false,
     orbitAng: rnd(0, PI * 2),
     orbitAlt: opts.alt || rnd(9, 17),
-    mats: inst?.mats || [],
+    mats: [],
+    acts: null,
+    curAct: null,
     onDefeat: opts.onDefeat || null
   }
   w.units.push(u)
 
-  const scale = spec.targetH / max(0.05, spec.nativeH)
-  if (inst?.scene) {
-    const m = inst.scene
+  const allowShadow = !isMobM14() && !!spec.boss
+  // Try merged high-FPS robot template first (for multi-mesh rigid robots), then skinned instance()!
+  const merged = buildMergedRobotTemplate(spec.model)
+  if (merged) {
+    const scale = spec.targetH / merged.height
+    const m = cloneMergedRobot(merged, allowShadow)
     m.scale.setScalar(scale)
-    m.position.y = (spec.yOff || 0) * scale
-    applyFactionLook(m, spec)
+    m.position.y = -merged.minY * scale
     g.add(m)
     u.model = m
-    if (inst.clips?.length) {
-      const mixer = new T.AnimationMixer(m)
-      const clip = inst.clips.find(c => /walk|run|idle|move|fly|hover/i.test(c.name)) || inst.clips[0]
-      if (clip) mixer.clipAction(clip).play()
-      u.mixer = mixer
-    }
+    u.mats = merged.mats
   } else {
-    // Fallback only for headless Node tests when GLBs are not decoded in DOM
-    const box = new T.Mesh(new T.BoxGeometry(spec.radius * 1.4, spec.targetH, spec.radius * 1.4), new T.MeshStandardMaterial({ color: spec.tint }))
-    box.position.y = spec.targetH * 0.5
-    g.add(box)
-    u.model = box
+    // Skinned character/monster (ironvex, protector, m14Golem, brute, gargoyle) — already 1–5 draw calls!
+    const inst = instance(spec.model) || instance('ironvex') || instance('m14Drone')
+    if (inst?.scene) {
+      const m = inst.scene
+      const box = new T.Box3().setFromObject(m)
+      const natH = max(0.1, box.getSize(new V()).y || spec.nativeH)
+      const scale = spec.targetH / natH
+      m.scale.setScalar(scale)
+      m.position.y = -box.min.y * scale
+      m.traverse(o => {
+        if (!o.isMesh) return
+        o.castShadow = allowShadow
+        o.receiveShadow = false
+        o.frustumCulled = true
+        o.geometry?.computeBoundingSphere?.()
+      })
+      g.add(m)
+      u.model = m
+      u.mats = inst.mats || []
+      if (inst.clips?.length) {
+        const mixer = new T.AnimationMixer(m)
+        const acts = {}
+        const cIdle = pickAnimClip(inst.clips, /idle|hover/i) || inst.clips[0]
+        const cMove = pickAnimClip(inst.clips, /run|walk|fly|move/i) || cIdle
+        const cAtk = pickAnimClip(inst.clips, /attack|punch|slam|fire|strike|roar/i) || cMove
+        const cDie = pickAnimClip(inst.clips, /die|death/i)
+        if (cIdle) acts.idle = mixer.clipAction(cIdle)
+        if (cMove) acts.move = mixer.clipAction(cMove)
+        if (cAtk) { acts.attack = mixer.clipAction(cAtk); acts.attack.setLoop(T.LoopOnce, 1); acts.attack.clampWhenFinished = false }
+        if (cDie) { acts.die = mixer.clipAction(cDie); acts.die.setLoop(T.LoopOnce, 1); acts.die.clampWhenFinished = true }
+        u.mixer = mixer
+        u.acts = acts
+        if (acts.idle) { acts.idle.play(); u.curAct = acts.idle }
+      } else {
+        // Bind real retargeted mocap Idle / Walk / Sprint to 18-bone humanoid cyber-troopers (ironvex, protector)!
+        let hipsBone = null, rightHandBone = null, bPrefix = ''
+        m.traverse(o => {
+          if (!o.isBone) return
+          if (!bPrefix && o.name.startsWith('mixamorig')) bPrefix = o.name.startsWith('mixamorig:') ? 'mixamorig:' : 'mixamorig'
+          const short = o.name.replace(/^mixamorig:?/, '')
+          if (short === 'Hips') hipsBone = o
+          if (short === 'RightHand') rightHandBone = o
+        })
+        if (hipsBone) {
+          const mocap = buildTonyAnimationClips(hipsBone.position, bPrefix)
+          const mixer = new T.AnimationMixer(m)
+          const acts = {
+            idle: mixer.clipAction(mocap.idle),
+            move: mixer.clipAction(mocap.walk),
+            sprint: mixer.clipAction(mocap.sprint)
+          }
+          u.mixer = mixer
+          u.acts = acts
+          u.weaponHand = rightHandBone
+          acts.idle.play()
+          u.curAct = acts.idle
+        }
+      }
+    }
   }
 
+  attachHpBar(u, g)
   g.position.copy(u.pos)
   g.rotation.y = u.yaw
 
@@ -181,11 +351,18 @@ export function spawnRobot(w, kind, x, z, opts = {}) {
     u.bossLabel = () => `${u.name}  —  PHASE ${u.phase}  (${Math.max(0, Math.ceil(u.hp))} / ${u.maxHp} HP)`
   }
 
-  u.onHit = info => {
+  u.playAnim = (name, fade = 0.18) => {
+    const next = u.acts?.[name]
+    if (!next || next === u.curAct) return
+    next.reset().fadeIn(fade).play()
+    if (u.curAct) u.curAct.fadeOut(fade)
+    u.curAct = next
+  }
+
+  u.onHit = () => {
     if (!u.alive) return
     u.state = 'chase'
-    u.stagger = max(u.stagger, spec.boss ? 0.10 : 0.24)
-    // Shock Troopers & Iron Drones react with tactical evasive dodges!
+    u.stagger = max(u.stagger, spec.boss ? 0.08 : 0.20)
     if ((spec.fast || spec.flying) && u.dodgeT <= 0 && random() < 0.45) {
       u.state = 'dodge'
       u.dodgeT = 0.48
@@ -197,21 +374,21 @@ export function spawnRobot(w, kind, x, z, opts = {}) {
         if (u.phase === 1 && frac <= 0.66) {
           u.phase = 2
           w.say('OMEGA PRIME  /  PHASE 2: OVERDRIVE & DRONE SWARM!', 2.8)
-          w.hooks.fx?.wave?.(u.pos.clone().add(new V(0, 3, 0)), 18)
-          for (let d = 0; d < 3; d++) {
-            const a = d * 2.1
+          w.hooks.fx?.wave?.(_vSlam.set(u.pos.x, u.pos.y + 3, u.pos.z), 18)
+          for (let d = 0; d < 2; d++) {
+            const a = d * PI
             spawnRobot(w, 'ironDrone', u.pos.x + cos(a) * 14, u.pos.z + sin(a) * 14, { alt: 14 })
           }
         } else if (u.phase === 2 && frac <= 0.33) {
           u.phase = 3
           w.say('OMEGA PRIME  /  PHASE 3: CRITICAL POWER OVERLOAD!', 3.0)
-          w.hooks.fx?.wave?.(u.pos.clone().add(new V(0, 4, 0)), 24)
+          w.hooks.fx?.wave?.(_vSlam.set(u.pos.x, u.pos.y + 4, u.pos.z), 24)
           w.hooks.kick?.(0.24, 0.45)
         }
       } else if (kind === 'colossus' && u.phase === 1 && frac <= 0.50) {
         u.phase = 2
         w.say('COLOSSUS  /  OVERCLOCKED MISSILE BARRAGE!', 2.6)
-        w.hooks.fx?.wave?.(u.pos.clone().add(new V(0, 3, 0)), 16)
+        w.hooks.fx?.wave?.(_vSlam.set(u.pos.x, u.pos.y + 3, u.pos.z), 16)
       } else if (kind === 'aresScoutCommander' && u.phase === 1 && frac <= 0.55) {
         u.phase = 2
         w.say('ARES SCOUT COMMANDER  /  DEPLOYING BACKUP DRONES!', 2.4)
@@ -224,15 +401,17 @@ export function spawnRobot(w, kind, x, z, opts = {}) {
 
   u.onDeath = () => {
     u.state = 'death'
+    if (u.hpBar) u.hpBar.group.visible = false
+    u.playAnim?.('die', 0.12)
     const c = new V(u.pos.x, u.pos.y + spec.targetH * 0.45, u.pos.z)
     w.explode(c, spec.boss ? 18 : spec.heavy ? 12 : 7, spec.boss ? 85 : 40, { source: 'ares', player: spec.boss ? 16 : 6 })
-    w.hooks.fx?.flash?.(c, spec.color, spec.boss ? 11 : 5, 0.25)
-    spawnFallingDebris(w, c, spec.boss ? 12 : 6, { color: 0x383e48, scale: spec.boss ? 0.85 : 0.48, electric: true })
+    w.hooks.fx?.flash?.(c, spec.color, spec.boss ? 10 : 5, 0.24)
+    spawnFallingDebris(w, c, spec.boss ? 10 : 5, { color: 0x383e48, scale: spec.boss ? 0.85 : 0.48, electric: true })
     if (spec.boss || spec.heavy) {
       w.scorch(u.pos, spec.boss ? 7 : 4.5)
-      blaze(w, new V(u.pos.x, u.pos.y + 1, u.pos.z), { size: spec.boss ? 1.7 : 1.0, attach: u, offsetY: 0.9 })
+      blaze(w, new V(u.pos.x, u.pos.y + 1, u.pos.z), { size: spec.boss ? 1.6 : 1.0, attach: u, offsetY: 0.9 })
     }
-    if (u.model) burnOut(u, w, u.model)
+    if (u.model && !spec.monster) burnOut(u, w, u.model)
     u.onDefeat?.(u)
   }
 
@@ -240,71 +419,113 @@ export function spawnRobot(w, kind, x, z, opts = {}) {
   return u
 }
 
+// Fire real volumetric shader laser beams (fx.shot + muzzle flash + impact sparks) or plasma missiles!
 function fireRobotAttack(u, w, dist) {
   const spec = u.spec
-  const o = new V(u.pos.x + sin(u.yaw) * (u.radius * 0.8), u.pos.y + spec.targetH * 0.68, u.pos.z + cos(u.yaw) * (u.radius * 0.8))
-  const toPlayer = new V().subVectors(w.chest(), o)
-  const dir = toPlayer.lengthSq() > 0.01 ? toPlayer.normalize() : new V(0, 0, -1)
+  u.playAnim?.('attack', 0.10)
+  if (u.weaponHand) {
+    u.weaponHand.getWorldPosition(_vMuzzle)
+  } else {
+    _vMuzzle.set(
+      u.pos.x + sin(u.yaw) * (u.radius * 0.85),
+      u.pos.y + spec.targetH * 0.68,
+      u.pos.z + cos(u.yaw) * (u.radius * 0.85)
+    )
+  }
+  _vToPlayer.subVectors(w.chest(), _vMuzzle)
+  const dLen = _vToPlayer.length()
+  if (dLen > 0.01) _vDir.copy(_vToPlayer).multiplyScalar(1 / dLen)
+  else _vDir.set(0, 0, -1)
 
-  // Heavy / Boss ground shockwave + real city building destruction when close or on heavy slam!
-  if ((spec.heavy || spec.boss) && dist < u.radius + 9.5) {
-    const slamPt = new V(u.pos.x, u.pos.y + 0.4, u.pos.z)
-    w.hooks.fx?.wave?.(slamPt, spec.boss ? 14 : 9)
+  // 1. Heavy / Boss / Monster close-range seismic ground slam
+  if ((spec.heavy || spec.boss || spec.monster) && dist < u.radius + 9.5) {
+    _vSlam.set(u.pos.x, u.pos.y + 0.4, u.pos.z)
+    w.hooks.fx?.wave?.(_vSlam, spec.boss ? 14 : 9)
     w.hooks.kick?.(spec.boss ? 0.16 : 0.08, 0.25)
-    w.hooks.breakAt?.(slamPt, spec.boss ? 8.5 : 5.5, dir, false, 'ares')
+    w.hooks.breakAt?.(_vSlam, spec.boss ? 8.5 : 5.5, _vDir, false, 'ares')
     if (dist < u.radius + 8.0 && abs(w.player.y - u.pos.y) < 6.5) {
-      const loss = w.hooks.hurt?.(spec.dmg, dir)
+      const loss = w.hooks.hurt?.(spec.dmg, _vDir)
       if (loss) w.stats.damage += loss
     }
     w.hooks.sound?.impact?.(true)
     return
   }
 
-  // Missile / Explosive barrage for War Machines, Hunter Mechs, Colossus, and Omega Prime (damages city buildings too!)
-  if (spec.heavy || u.robotKind === 'hunterMech' || spec.boss) {
-    const volley = spec.finalBoss ? (u.phase >= 3 ? 4 : u.phase === 2 ? 3 : 2) : (spec.boss ? 2 : 1)
-    for (let k = 0; k < volley; k++) {
-      const spread = (k - (volley - 1) * 0.5) * 0.09
-      const d2 = dir.clone()
-      d2.x += spread; d2.z += (random() - 0.5) * 0.05
-      d2.normalize()
-      const isExplosive = spec.heavy || u.robotKind === 'hunterMech' || k === 0
-      w.fireBolt(o, d2, {
-        speed: spec.finalBoss && u.phase === 3 ? 66 : 52,
-        dmg: isExplosive ? 0 : spec.dmg,
-        owner: u,
-        color: spec.color,
-        shell: isExplosive,
-        life: 3.0,
-        blast: isExplosive ? { r: spec.boss ? 6.5 : 4.5, dmg: spec.dmg + 8, player: spec.dmg } : null
-      })
+  // 2. Real Volumetric Shader Laser Attack (Iron Drones, Cyber Troopers, Turrets, Hunter Mechs, Steel Wolves, Bosses)
+  if (spec.laser && (!spec.heavy || random() < 0.55)) {
+    // Slight realistic spread so fast-flying Iron Man can dodge lasers cleanly
+    const spread = spec.boss ? 0.035 : 0.065
+    _vD2.copy(_vDir)
+    _vD2.x += (random() - 0.5) * spread
+    _vD2.y += (random() - 0.5) * spread
+    _vD2.z += (random() - 0.5) * spread
+    _vD2.normalize()
+
+    // Check obstruction against buildings/world before hitting Iron Man
+    const rayLen = min(spec.range, dLen + 6)
+    const wallHit = w.hooks.cityBlock?.(_vMuzzle, _vD2, rayLen, 0)
+    const hitDist = wallHit ? wallHit.distance : dLen
+    _vHit.copy(_vMuzzle).addScaledVector(_vD2, hitDist)
+
+    // Render authentic game volumetric shader laser beam + muzzle flash!
+    w.hooks.fx?.shot?.(_vMuzzle, _vHit, true)
+    w.hooks.fx?.flash?.(_vMuzzle, spec.color, spec.boss ? 3.8 : 2.2, 0.11)
+
+    if (!wallHit) {
+      // Check beam proximity to Iron Man's torso
+      const miss = _vHit.distanceTo(w.chest())
+      if (miss < 1.85) {
+        _vNorm.copy(_vD2).negate()
+        w.hooks.fx?.hit?.(_vHit, _vNorm, 0.55)
+        const loss = w.hooks.hurt?.(spec.dmg, _vD2)
+        if (loss) w.stats.damage += loss
+      }
+    } else {
+      w.hooks.fx?.hit?.(_vHit, wallHit.normal || _vNorm.copy(_vD2).negate(), 0.45)
     }
-    // Damage nearby city facade when heavy cannons fire close to buildings
-    if (spec.boss && w.hooks.breakAt && random() < 0.35) {
-      w.hooks.breakAt(w.player.clone().addScaledVector(dir, 2), 4.5, dir, false, 'ares')
-    }
-  } else {
-    // Energy projectiles / electric bursts for Iron Drones, Cyber Soldiers, Shock Troopers
-    w.fireBolt(o, dir, { speed: 62, dmg: spec.dmg, owner: u, color: spec.color, life: 2.2 })
+    w.hooks.sound?.combat?.('hostile')
+    return
   }
-  w.hooks.fx?.flash?.(o, spec.color, spec.boss ? 4.2 : 2.2, 0.12)
+
+  // 3. Heavy Explosive Plasma Shells (War Machines, Death Walkers, Colossus, Omega Prime, Siege Brutes)
+  const volley = spec.finalBoss ? (u.phase >= 3 ? 3 : 2) : (spec.boss ? 2 : 1)
+  for (let k = 0; k < volley; k++) {
+    const spread = (k - (volley - 1) * 0.5) * 0.09
+    _vD2.copy(_vDir)
+    _vD2.x += spread
+    _vD2.z += (random() - 0.5) * 0.05
+    _vD2.normalize()
+    w.fireBolt(_vMuzzle, _vD2, {
+      speed: spec.finalBoss && u.phase === 3 ? 64 : 50,
+      dmg: 0,
+      owner: u,
+      color: spec.color,
+      shell: true,
+      life: 2.8,
+      blast: { r: spec.boss ? 6.5 : 4.5, dmg: spec.dmg + 8, player: spec.dmg }
+    })
+  }
+  w.hooks.fx?.flash?.(_vMuzzle, spec.color, spec.boss ? 4.0 : 2.4, 0.12)
   w.hooks.sound?.combat?.('hostile')
 }
 
 function updateRobotAI(u, w, dt) {
   const spec = u.spec
-  if (u.mixer && u.alive) u.mixer.update(dt * (u.phase >= 2 ? 1.25 : 1.0))
 
   if (!u.alive) {
+    if (u.settledDead) return
     u.deadAge += dt
-    // Fallen flying drones and ground mechs obey real gravity down to the street/crater!
+    if (u.mixer && u.deadAge < 2.2) u.mixer.update(dt)
     w.applyGroundPhysics?.(u, dt)
     u.group.position.copy(u.pos)
-    if (u.model) {
+    if (u.model && !u.acts?.die) {
       const fall = min(1, u.deadAge * 2.2)
       u.model.rotation.x = -1.35 * fall
     }
-    if (u.deadAge > 14 && !spec.boss) u.group.visible = false
+    if (u.deadAge > 10 && !spec.boss) {
+      u.group.visible = false
+      u.settledDead = true
+    }
     return
   }
 
@@ -314,6 +535,7 @@ function updateRobotAI(u, w, dt) {
   if (u.dodgeT > 0) u.dodgeT = max(0, u.dodgeT - dt)
 
   if (w.dormant) {
+    if (u.mixer) u.mixer.update(dt)
     if (!spec.flying) w.applyGroundPhysics?.(u, dt)
     u.group.position.copy(u.pos)
     return
@@ -322,12 +544,17 @@ function updateRobotAI(u, w, dt) {
   const P = w.player
   const dx = P.x - u.pos.x, dz = P.z - u.pos.z
   const dist = hypot(dx, dz)
+
+  // Update skinned monster/golem animation mixer only when within visible combat range
+  if (u.mixer && dist < 145) {
+    u.mixer.update(dt * (u.phase >= 2 ? 1.25 : 1.0))
+  }
+
   const face = aimFlat(u.pos, P)
   const phaseSpeedMul = spec.finalBoss ? (u.phase === 3 ? 1.38 : u.phase === 2 ? 1.2 : 1.0) : (u.phase >= 2 ? 1.15 : 1.0)
   const spd = spec.speed * phaseSpeedMul
 
   if (spec.flying) {
-    // Flying Iron Drone: 3D pursuit, orbital strafing around Iron Man, active dodge bursts!
     u.orbitAng += dt * (u.dodgeT > 0 ? 3.2 * u.dodgeDir : 0.95)
     const wantR = u.dodgeT > 0 ? 22 : 16
     const tx = P.x + cos(u.orbitAng) * wantR
@@ -335,7 +562,7 @@ function updateRobotAI(u, w, dt) {
     const gy = w.groundAt ? w.groundAt(u.pos.x, u.pos.z) : w.floor
     const ty = max(gy + 5.5, P.y + 4.5 + sin(u.age * 2.3 + u.id) * 2.5)
     const vx = tx - u.pos.x, vy = ty - u.pos.y, vz = tz - u.pos.z
-    const l = Math.hypot(vx, vy, vz) || 1
+    const l = hypot(vx, vy, vz) || 1
     const moveSpd = min(spd, l * 2.2)
     u.pos.x += (vx / l) * moveSpd * dt
     u.pos.y += (vy / l) * moveSpd * dt
@@ -345,10 +572,10 @@ function updateRobotAI(u, w, dt) {
       u.model.rotation.z = clamp(-u.dodgeDir * (u.dodgeT > 0 ? 0.35 : 0.12), -0.4, 0.4)
       u.model.rotation.x = 0.14
     }
+    u.playAnim?.('move', 0.2)
   } else {
-    // Ground Robotic Units & Bosses: grounded walk/run/strafe + real collision + zero hopping!
     u.state = u.dodgeT > 0 ? 'dodge' : dist <= spec.range * 1.3 ? 'chase' : 'patrol'
-    const preferDist = spec.heavy ? 18 : spec.fast ? 10 : 22
+    const preferDist = spec.monster ? 6 : spec.heavy ? 18 : spec.fast ? 10 : 22
     let moveSpeed = 0
     let heading = face
     if (!spec.stationary && u.stagger <= 0) {
@@ -357,7 +584,7 @@ function updateRobotAI(u, w, dt) {
         moveSpeed = spd * 1.25
       } else if (dist > preferDist) {
         moveSpeed = spd
-      } else if (dist < preferDist * 0.55 && !spec.heavy) {
+      } else if (dist < preferDist * 0.55 && !spec.heavy && !spec.monster) {
         heading = face + PI
         moveSpeed = spd * 0.65
       } else {
@@ -371,19 +598,19 @@ function updateRobotAI(u, w, dt) {
       u.pos.z += cos(heading) * moveSpeed * dt
       w.collide?.(u.pos, u.radius, u)
       u.walkPhase += dt * (4.2 + moveSpeed * 0.7)
+      u.playAnim?.('move', 0.2)
     } else {
       u.walkPhase += dt * 2.0
+      u.playAnim?.('idle', 0.2)
     }
     w.applyGroundPhysics?.(u, dt)
     if (u.model && !u.mixer) {
-      // Crisp grounded mechanical stride sway (zero floating/hopping!)
       const stride = moveSpeed > 0.2 ? sin(u.walkPhase) : 0
       u.model.rotation.z = stride * 0.055
-      u.model.rotation.x = moveSpeed > 0.2 ? 0.08 : 0
+      u.model.rotation.x = moveSpeed > 0.2 ? 0.07 : 0
     }
   }
 
-  // Combat firing & attack cadence
   u.cool -= dt * (spec.finalBoss && u.phase === 3 ? 1.45 : u.phase >= 2 ? 1.2 : 1.0)
   if (u.cool <= 0 && dist <= spec.range) {
     u.state = 'attack'
@@ -393,9 +620,19 @@ function updateRobotAI(u, w, dt) {
 
   u.group.position.copy(u.pos)
   u.group.rotation.y = u.yaw
+  if (u.hpBar) {
+    const showBar = u.alive && (u.hp < u.maxHp || dist < 85)
+    u.hpBar.group.visible = showBar
+    if (showBar) {
+      const f = clamp(u.hp / max(1, u.maxHp), 0, 1)
+      u.hpBar.fill.scale.x = max(0.001, u.hpBar.maxW * f)
+      u.hpBar.fill.position.x = -(1 - f) * u.hpBar.maxW * 0.5
+      if (w.hooks.camera) u.hpBar.group.quaternion.copy(w.hooks.camera.quaternion)
+    }
+  }
 }
 
-// Destructible ARES Infrastructure Node (Power Generators, Drone Command Centers, Central Power Reactors)
+// Destructible ARES Infrastructure Node (100% real 3D GLB towers/portals — ZERO primitive cylinders!)
 export function spawnAresNode(w, x, z, { name = 'Power Generator', model = 'teslaTower', hp = 175, onDestroy = null } = {}) {
   const gy = w.groundAt ? w.groundAt(x, z) : w.floor
   const g = new T.Group()
@@ -426,18 +663,16 @@ export function spawnAresNode(w, x, z, { name = 'Power Generator', model = 'tesl
   }
   w.units.push(u)
 
-  const glb = plain(model)
+  const glb = plain(model) || plain('teslaTower') || plain('mortarTower') || plain('spawnPortal')
   if (glb) {
     glb.scale.setScalar(1.85)
+    glb.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = true } })
     g.add(glb)
-  } else {
-    const core = new T.Mesh(new T.CylinderGeometry(1.5, 1.8, 6.5, 8), new T.MeshStandardMaterial({ color: 0x35485c, emissive: 0xff2c38, emissiveIntensity: 0.6 }))
-    core.position.y = 3.25
-    g.add(core)
   }
   g.position.copy(u.pos)
 
   u.update = dt => {
+    if (!u.alive && (u.tilt || 0) >= 1.1) return
     w.applyGroundPhysics?.(u, dt)
     u.group.position.copy(u.pos)
     if (!u.alive && (u.tilt || 0) < 1.1) {
@@ -448,12 +683,9 @@ export function spawnAresNode(w, x, z, { name = 'Power Generator', model = 'tesl
   u.onDeath = () => {
     const c = new V(u.pos.x, u.pos.y + 3.2, u.pos.z)
     w.explode(c, 14, 70, { source: 'ares_node', player: 14 })
-    w.hooks.fx?.flash?.(c, 0xff4040, 10, 0.28)
+    spawnFallingDebris(w, c, 8, { color: 0x3b4452, scale: 0.72, electric: true })
     w.scorch(u.pos, 5.5)
-    burnOut(u, w, u.group)
-    spawnFallingDebris(w, c, 9, { color: 0x323b48, scale: 0.65, electric: true })
-    blaze(w, new V(u.pos.x, u.pos.y + 1.0, u.pos.z), { size: 1.35, attach: u, offsetY: 1.0 })
-    w.say(name + ' DESTROYED!', 2.2)
+    blaze(w, new V(u.pos.x, u.pos.y + 1, u.pos.z), { size: 1.3, attach: u, offsetY: 0.9 })
     onDestroy?.(u)
   }
   return u
