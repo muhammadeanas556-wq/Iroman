@@ -73,7 +73,9 @@ export function createSalvage(scene,Batch,mat,rnd){
     return scene.userData.ground?.(x,z)??0
   }
   function add(t,mesh,limit,normal,w,angular,extent,speed,seed,roof=false){
-    if(items.length>=48)retire(0)
+    const dCap=scene.userData?.debrisCap||1800
+    const maxItems=dCap<=260?16:dCap<=700?28:48
+    while(items.length>=maxItems)retire(0)
     const rand=rnd(seed),v=normal.clone().multiplyScalar(clip(speed*.09,1,4))
     const axis=new V(normal.z,0,-normal.x)
     const initial=mesh.quaternion.clone()

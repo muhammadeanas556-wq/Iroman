@@ -48,7 +48,9 @@ export function salvage29(parent,ground){
       v.x+=f*2;v.z+=t*2;v.y=1.3+2*t
       const axis=new V(t,.32*f,.6+f).normalize()
       bodies.push({chunk,v,axis,spin:(1+f*.65)*2.1,age:-.12*(1+t),bed,bounce:0,rest:false})
-      if(bodies.length>160)remove(bodies.shift())
+      const dCap=parent.userData?.debrisCap||1800
+      const maxBodies=dCap<=260?48:dCap<=700?96:160
+      while(bodies.length>maxBodies)remove(bodies.shift())
     }
   }
   function remove(o){parent.remove(o.chunk);o.chunk.geometry.dispose()}

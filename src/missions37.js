@@ -290,28 +290,44 @@ export function makeMissions(scene,hooks){
   }
  }
 
- // ---- Visual effects owned by the mission world ------------------------------
- const puffGeo=new T.SphereGeometry(1,10,8),discGeo=new T.CircleGeometry(1,24).rotateX(-Math.PI/2)
- function puff(p,size,color,life,rise=0,emissive=false){
-  let q=puffs.find(s=>!s.live)
-  if(!q){
-   if(puffs.length>120)return
-   const m=emissive?new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,toneMapped:false}):new T.MeshBasicMaterial({color,transparent:true,depthWrite:false})
-   q={mesh:new T.Mesh(puffGeo,m),live:false};puffs.push(q);root.add(q.mesh)
+  // ---- Visual effects owned by the mission world (pooled, device-capped, zero GPU leaks) ----
+  const isMobEnv=()=>typeof navigator!=='undefined'&&(/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||'')||(navigator.maxTouchPoints>1&&globalThis.innerWidth<1024))
+  const puffGeo=new T.SphereGeometry(1,10,8),discGeo=new T.CircleGeometry(1,24).rotateX(-Math.PI/2)
+  const boltCoreGeo=new T.SphereGeometry(.42,10,8),boltHaloGeo=new T.SphereGeometry(.78,10,8)
+  const boltTailGeo=new T.ConeGeometry(.48,2.2,8).rotateX(-Math.PI/2),boltBoxGeo=new T.BoxGeometry(.07,.07,1.3)
+  const scorchMat=new T.MeshBasicMaterial({color:0x0b0a09,transparent:true,opacity:.62,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})
+  let blastsThisFrame=0
+  function puff(p,size,color,life,rise=0,emissive=false){
+   const maxPuffs=isMobEnv()?42:110
+   let q=puffs.find(s=>!s.live)
+   if(!q){
+    if(puffs.length>=maxPuffs)return
+    const m=emissive?new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,toneMapped:false}):new T.MeshBasicMaterial({color,transparent:true,depthWrite:false})
+    const mesh=new T.Mesh(puffGeo,m);mesh.userData.clonedMats=true
+    q={mesh,live:false};puffs.push(q);root.add(mesh)
+   }
+   Object.assign(q,{live:true,t:0,life,size,rise})
+   q.mesh.material.color.setHex(color);q.mesh.position.copy(p);q.mesh.visible=true
+   return q
   }
-  Object.assign(q,{live:true,t:0,life,size,rise})
-  q.mesh.material.color.setHex(color);q.mesh.position.copy(p);q.mesh.visible=true
-  return q
- }
- w.dust=p=>{if(random()<.5)puff(p,1.4+random()*.8,0xb59f78,1.1,.9)}
- w.scorch=(p,r)=>{
-  if(decals.length>=36){const d=decals.shift();d.removeFromParent()}
-  const m=new T.Mesh(discGeo,new T.MeshBasicMaterial({color:0x0b0a09,transparent:true,opacity:.62,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
-  m.position.set(p.x,w.groundAt(p.x,p.z)+.05,p.z);m.scale.setScalar(r);m.rotation.y=random()*6;root.add(m);decals.push(m)
- }
+  w.dust=p=>{if(random()<.5)puff(p,1.4+random()*.8,0xb59f78,1.1,.9)}
+  w.scorch=(p,r)=>{
+   const maxDecals=isMobEnv()?18:36
+   let m
+   if(decals.length>=maxDecals){
+    m=decals.shift()
+   }else{
+    m=new T.Mesh(discGeo,scorchMat)
+    root.add(m)
+   }
+   m.position.set(p.x,w.groundAt(p.x,p.z)+.05,p.z);m.scale.setScalar(r);m.rotation.y=random()*6;m.visible=true
+   decals.push(m)
+  }
 
  // ---- Damage ---------------------------------------------------------------------
  function kill(u,info){
+  if(!u||u._destroyed)return
+  u._destroyed=true
   u.alive=false;u.hp=0;u.deadAge=0
   if(u.team!=='ally'){
    if(u.type==='soldier'||u.type==='drone'||u.type==='turret'||u.type==='battlesuit'||u.type==='dragon'){
@@ -366,11 +382,20 @@ export function makeMissions(scene,hooks){
  w.explode=(p,radius,dmg,o={})=>{
   if(o.delay){w.later(o.delay,()=>w.explode(p,radius,dmg,{...o,delay:0}));return}
   const id=++blastId;blasts.set(id,0)
-  hooks.fx?.flash(p,0xff9a3c,radius*.55,.32);hooks.fx?.wave(p,radius)
-  hooks.boom?.(p,UP,max(1.2,radius/5));hooks.sound?.impact?.(true)
-  hooks.kick?.(.14*min(1,40/max(8,p.distanceTo(player))),.22)
-  for(let i=0;i<5;i++)puff(new V(p.x+(random()-.5)*radius*.4,p.y+random()*radius*.2,p.z+(random()-.5)*radius*.4),radius*(.35+random()*.25),0xff9a2a,.55,radius*.5,true)
-  for(let i=0;i<4;i++)puff(new V(p.x+(random()-.5)*radius*.4,p.y+1,p.z+(random()-.5)*radius*.4),radius*(.4+random()*.3),0x2a2522,2.6,radius*.9)
+  const mob=isMobEnv()
+  const maxVfxPerFrame=mob?3:5
+  blastsThisFrame++
+  if(blastsThisFrame<=maxVfxPerFrame){
+   hooks.fx?.flash(p,0xff9a3c,radius*.55,.32);hooks.fx?.wave(p,radius)
+   hooks.boom?.(p,UP,max(1.2,radius/5));hooks.sound?.impact?.(true)
+   hooks.kick?.(.14*min(1,40/max(8,p.distanceTo(player))),.22)
+   const fireN=mob?2:4,smokeN=mob?2:3
+   for(let i=0;i<fireN;i++)puff(new V(p.x+(random()-.5)*radius*.4,p.y+random()*radius*.2,p.z+(random()-.5)*radius*.4),radius*(.35+random()*.25),0xff9a2a,.55,radius*.5,true)
+   for(let i=0;i<smokeN;i++)puff(new V(p.x+(random()-.5)*radius*.4,p.y+1,p.z+(random()-.5)*radius*.4),radius*(.4+random()*.3),0x2a2522,2.4,radius*.9)
+  }else{
+   // Throttle excess chain-reaction VFX in the same frame so GPU never spikes while damage still applies!
+   hooks.fx?.flash(p,0xff9a3c,radius*.4,.18)
+  }
   for(const u of w.units){
    if(!u.alive||u===o.skip)continue
    if(o.source==='player'&&u.team==='ally')continue
@@ -394,27 +419,29 @@ export function makeMissions(scene,hooks){
   }
   w.later(.02,()=>{
    const kills=blasts.get(id)||0
+   blasts.delete(id)
    w.stats.bestBlast=max(w.stats.bestBlast,kills)
    if(kills>0)def?.onBlast?.(w,{kills,radius,source:o.source})
   })
  }
 
- // ---- Projectiles (upgraded fiery fireball shell with incandescent core + flame halo) ---
+ // ---- Projectiles (pooled shared geometries + zero leak cleanup) ---
  w.fireBolt=(origin,dir,o)=>{
   let b=bolts.find(q=>!q.live&&q.shell===!!o.shell)
   if(!b){
-   if(bolts.length>96)return
+   const maxBolts=isMobEnv()?48:96
+   if(bolts.length>=maxBolts)return
    let mesh
    if(o.shell){
     mesh=new T.Group()
-    const core=new T.Mesh(new T.SphereGeometry(.42,10,8),boltMat(0xfff0a8))
-    const halo=new T.Mesh(new T.SphereGeometry(.78,10,8),new T.MeshBasicMaterial({color:o.color||0xff5a12,transparent:true,opacity:.72,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}))
-    const tail=new T.Mesh(new T.ConeGeometry(.48,2.2,8).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xff7a18,transparent:true,opacity:.65,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}))
+    const core=new T.Mesh(boltCoreGeo,boltMat(0xfff0a8));core.userData.clonedMats=true
+    const halo=new T.Mesh(boltHaloGeo,new T.MeshBasicMaterial({color:o.color||0xff5a12,transparent:true,opacity:.72,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));halo.userData.clonedMats=true
+    const tail=new T.Mesh(boltTailGeo,new T.MeshBasicMaterial({color:0xff7a18,transparent:true,opacity:.65,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));tail.userData.clonedMats=true
     tail.position.z=-1.1
     mesh.add(core,halo,tail)
     mesh.userData.haloMat=halo.material
    }else{
-    mesh=new T.Mesh(new T.BoxGeometry(.07,.07,1.3),boltMat(o.color))
+    mesh=new T.Mesh(boltBoxGeo,boltMat(o.color));mesh.userData.clonedMats=true
    }
    b={mesh,live:false,shell:!!o.shell,from:new V(),pos:new V(),vel:new V()};bolts.push(b);root.add(mesh)
   }
@@ -522,22 +549,24 @@ export function makeMissions(scene,hooks){
  // ---- Lifecycle -------------------------------------------------------------------------
  function wipe(){
   def?.cleanup?.(w)
-  // Dispose per-mission cloned materials & non-shared geometries to prevent mobile GPU memory leaks!
+  try{w._autoDestruction?.dispose?.()}catch{}
+  if(w.destruction&&w.destruction!==w._autoDestruction){try{w.destruction?.dispose?.()}catch{}}
+  // Dispose per-mission cloned materials & disposable geometries (meshes + points) to prevent mobile GPU leaks!
   root.traverse(o=>{
-   if(o.isMesh){
+   if(o.isMesh||o.isPoints){
     if(o.userData?.clonedMats){
      for(const m of [].concat(o.material||[]))m?.dispose?.()
     }
-    if(o.geometry&&!o.userData?.sharedTemplateGeo&&o.geometry!==puffGeo&&o.geometry!==discGeo){
-     // Keep shared unit primitives intact; dispose dynamically created buffer geometries
+    if(o.geometry&&!o.userData?.sharedTemplateGeo&&o.geometry!==puffGeo&&o.geometry!==discGeo&&o.geometry!==boltCoreGeo&&o.geometry!==boltHaloGeo&&o.geometry!==boltTailGeo&&o.geometry!==boltBoxGeo){
      if(o.geometry.userData?.disposable)o.geometry.dispose()
     }
    }
   })
   root.clear()
   w.units.length=w.solids.length=w.effects.length=w.rubble.length=w.marks.length=w.objectives.length=0
+  if(w._blazes)w._blazes.length=0
   bolts.length=puffs.length=decals.length=timers.length=0
-  blasts.clear()
+  blasts.clear();blastsThisFrame=0
   w.boss=null;w.prompt=null;w.phase='';w.dormant=false;w.onBossPhase=null;w.destruction=null;w._autoDestruction=null
  }
  function start(id,opts={}){
@@ -722,6 +751,7 @@ export function makeMissions(scene,hooks){
  }
  function update(dt,pos,pilot){
   if(state==='idle')return
+  blastsThisFrame=0
   dt=min(dt,.05)
   player.copy(pos)
   if(pilot){w.pilot.flying=!!pilot.flying;w.pilot.boost=pilot.boost||0;w.pilot.landed=pilot.landed!==false;if(pilot.vel)w.pilot.vel.copy(pilot.vel)}
@@ -789,7 +819,7 @@ export function makeMissions(scene,hooks){
     dust.geometry.attributes.position.needsUpdate=true
    }
   }
-  for(const e of w.effects)e.update(dt,w.time)
+  for(let i=w.effects.length-1;i>=0;i--){const ef=w.effects[i];if(ef)try{ef.update(dt,w.time)}catch(err){console.warn('[Mission] Effect recovered:',err)}}
   for(const q of puffs){
    if(!q.live)continue
    q.t+=dt;const k=q.t/q.life

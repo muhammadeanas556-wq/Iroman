@@ -627,17 +627,31 @@ async function launch(){
    mode='play';document.body.dataset.mode=mode;stats.anchor();syncStormUI()
   // Push browser history guard when entering play so accidental mobile/PC Back gestures pause instead of exiting the mission!
   try{if(!history.state?.aegisPlay)history.pushState({aegisPlay:true},'')}catch{}
+   resetExitConfirm()
    if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
    if(!actions.dead)requestLock()
+ }
+ let exitConfirmTimer=null,exitConfirmArmed=false
+ function resetExitConfirm(){
+   exitConfirmArmed=false
+   if(exitConfirmTimer){clearTimeout(exitConfirmTimer);exitConfirmTimer=null}
+   const hBtn=by('hangar')
+   if(hBtn){
+     const sp=hBtn.querySelector('span')
+     if(sp)sp.textContent=missions?.active?'Exit mission':'Main menu'
+     else hBtn.textContent=missions?.active?'Exit mission':'Main menu'
+     hBtn.classList.remove('confirm-exit')
+   }
  }
  function pause(){
    if(mode!=='play')return
    if(pier.riding)leaveRide()
    mode='pause';document.body.dataset.mode=mode;clearKeys();stats.flush()
+   resetExitConfirm()
    if(document.pointerLockElement===canvas)document.exitPointerLock()
-   by('meridian').disabled=carrier.falling||carrier.wrecked||actions.dead
-   by('meridian').querySelector('small').textContent=carrier.falling||carrier.wrecked?'Skyport down':'Visit the skyport'
-   by('restart').querySelector('span').textContent=invasion.active?'Restart invasion':'Restore city'
+   by('meridian').disabled=carrier.falling||carrier.wrecked||actions.dead||missions?.active
+   by('meridian').querySelector('small').textContent=missions?.active?'Finish or exit mission first':carrier.falling||carrier.wrecked?'Skyport down':'Visit the skyport'
+   by('restart').querySelector('span').textContent=missions?.active?'Restart mission':invasion.active?'Restart invasion':'Restore city'
    by('start').firstElementChild.textContent='Resume'
    by('start').querySelector('small').textContent='Continue playing'
    by('course').querySelector('small').textContent=course.active?'Leave the course':'Race the clock'
@@ -706,7 +720,10 @@ async function launch(){
    if(course.active)course.update(0,eye(),camera)
  }
  by('meridian').onclick=()=>{play();visitMeridian()}
- by('invasion').onclick=()=>play(false,true,false,false,true)
+ by('invasion').onclick=()=>{
+   if(missions?.active&&missions.fighting)return notify('Mission active  /  Exit mission first',1.8)
+   play(false,true,false,false,true)
+ }
  by('missions').onclick=()=>{sound.init();sound.click();missions.openSelect()}
  function visitPier(){
    if(!freeRoam())return notify('Northstar Pier   /   Switch to Free flight',2.1)
@@ -743,12 +760,38 @@ async function launch(){
    camDist=4;offset=.48;pitch=.1
    rideInfo();stats.anchor();sound.click();view.shadow()
  }
- by('patrol').onclick=()=>play(false,false,true)
- by('retry').onclick=()=>play(false,true)
- by('course').onclick=()=>{if(course.active){course.clear();play()}else play(true)}
- by('restart').onclick=()=>play(false,true)
+ by('patrol').onclick=()=>{
+   if(missions?.active&&missions.fighting)return notify('Mission active  /  Exit mission first',1.8)
+   play(false,false,true)
+ }
+ by('retry').onclick=()=>{
+   if(missions?.active){launchMission(missions.id);return}
+   play(false,true)
+ }
+ by('course').onclick=()=>{
+   if(missions?.active&&missions.fighting)return notify('Mission active  /  Exit mission first',1.8)
+   if(course.active){course.clear();play()}else play(true)
+ }
+ by('restart').onclick=()=>{
+   if(missions?.active){launchMission(missions.id);return}
+   play(false,true)
+ }
  by('next').onclick=()=>setSuit(PLAYABLE.indexOf(suit)+1);by('prev').onclick=()=>setSuit(PLAYABLE.indexOf(suit)-1)
- by('hangar').onclick=()=>menu(true)
+ by('hangar').onclick=()=>{
+   if(missions?.active&&missions.fighting&&!exitConfirmArmed){
+     exitConfirmArmed=true
+     const hBtn=by('hangar'),sp=hBtn?.querySelector('span')
+     if(sp)sp.textContent='Confirm exit mission?'
+     else if(hBtn)hBtn.textContent='Confirm exit mission?'
+     hBtn?.classList.add('confirm-exit')
+     notify('Tap again to exit mission (progress will not be saved)',3.6)
+     if(exitConfirmTimer)clearTimeout(exitConfirmTimer)
+     exitConfirmTimer=setTimeout(resetExitConfirm,4000)
+     return
+   }
+   resetExitConfirm()
+   menu(true)
+ }
  function inspect(){
    if(mode!=='home')return
    if(bay.isOverview)overview(false)
@@ -829,9 +872,23 @@ async function launch(){
  })
  addEventListener('blur',()=>{clearKeys();if(mode==='play'&&!missions?.active)pause()})
  addEventListener('popstate',()=>{
-  if(mode==='play'&&missions?.active){
+  if(missionLoading){
+   try{history.pushState({aegisPlay:true},'')}catch{}
+   return
+  }
+  if(mode==='play'){
    try{history.pushState({aegisPlay:true},'')}catch{}
    pause()
+   return
+  }
+  if(mode==='pause'&&missions?.active){
+   try{history.pushState({aegisPlay:true},'')}catch{}
+   play()
+  }
+ })
+ addEventListener('beforeunload',e=>{
+  if(!stepping&&missions?.active&&missions.fighting){
+   e.preventDefault();e.returnValue=''
   }
  })
  addEventListener('contextmenu',e=>e.preventDefault())
@@ -898,7 +955,7 @@ async function launch(){
    }
    if(mode!=='play'){
      if(k==='Enter'&&document.activeElement.tagName!=='BUTTON')play()
-     if(mode==='pause'&&k==='KeyP')play()
+     if(mode==='pause'&&(k==='KeyP'||k==='Escape')){e.preventDefault();play()}
      return
    }
    if(actions.dead){
@@ -1010,7 +1067,10 @@ async function launch(){
      if(!acro.name)aero.key(k,pos,vel,heading,lateral)
    }
    if(k==='KeyU'&&!flying&&!manual.pinned)notify(hintFor(jumpTip,psJump,padJump),1.25)
-   if(k==='KeyR'){if(invasion.active)play(false,true);else reset();return}
+   if(k==='KeyR'){
+     if(missions?.active){notify('Pause [Esc / P] to restart mission',1.6);return}
+     if(invasion.active)play(false,true);else reset();return
+   }
    if(k==='KeyX'&&!isTonyHuman()&&ruptureCD<=0&&actions.startAction('fracture')){
      rupture={age:0,stage:0}
      ruptureCD=6
@@ -1737,6 +1797,7 @@ async function launch(){
  meter.hidden=new URLSearchParams(location.search).get('fps')!=='1'&&!model.video.meter
  let recovery=0,lastVideo=''
  const gpuProbe=probeGpuCapabilities()
+ let webglLost=false
  const adaptiveGraphics=createAdaptiveGraphics({
    onScale:nextScale=>{scale=nextScale;view.scale(scale)},
    onAutoAdjust:(reason)=>{
@@ -1747,8 +1808,16 @@ async function launch(){
        options.preset(order[idx+1],true)
      }
    },
-   onContextLost:()=>notify('WebGL context lost  /  Restoring graphics...',2.6),
-   onContextRestored:()=>{lastVideo='';graphics(model.video);notify('Graphics restored',1.8)}
+   onContextLost:()=>{
+     webglLost=true
+     try{fx.clear();debris.reset()}catch{}
+     notify('WebGL context lost  /  Restoring graphics...',2.6)
+   },
+   onContextRestored:()=>{
+     webglLost=false
+     lastVideo='';graphics(model.video)
+     notify('Graphics restored',1.8)
+   }
  })
  adaptiveGraphics.bindContextGuard(canvas)
  function graphics(v){
@@ -1792,8 +1861,10 @@ async function launch(){
  }
  let prev=null,shadowCooldown=0,camWallDist=5.3,simTick=0
  function frame(stamp){
+   try{
    if(prev===null)prev=stamp
    const raw=clamp((stamp-prev)*.001,0,.05);prev=stamp
+   if(webglLost)return
    pad.poll(raw)
    drawMeter(raw)
    if(!stepping&&mode==='play'&&model.video.adaptive&&!document.hidden){
@@ -1826,7 +1897,6 @@ async function launch(){
        sound.update(false,speed,0,true,{altitude:pos.y,suit,grounded:false,ride:pier.riding})
        view.render(time,pos,0,0,vel)
        if(end)leaveRide()
-       if(!stepping)requestAnimationFrame(frame)
        return
      }
      if(mode==='play'){
@@ -1874,23 +1944,27 @@ async function launch(){
        actions.render(dt,yaw);if(!actions.dead)activateRift(dt);shoot();gear.draw();course.update(dt,eye(),camera,notify,sound.click);hud(dt);rideInfo()
      }else{
        view.showcase(bay.scene)
-       if(!stepping)requestAnimationFrame(frame)
        return
      }
-     fx.update(dt,camera,boost)
+     try{fx.update(dt,camera,boost)}catch(err){console.warn('[AEGIS Guard] FX recovered:',err)}
      if(flying&&pos.y<10&&vel.lengthSq()>34*34&&time-lastGust>.18){
        crowd.alarm(pos,14);pier.alarm(pos,14);lastGust=time
      }
      simTick++
-     if(!lightCpu||(simTick&1)===0)city.update(lightCpu?dt*2:dt,time,land.ground,pos,vel)
-     if(!lightCpu||(simTick%3)===1){crowd.update(lightCpu?dt*3:dt,pos,land.ground);if(!lightCpu||Math.hypot(pos.x-820,pos.z-250)<700)pier.drawGuests(pos,camera)}
+     if(!lightCpu||(simTick&1)===0){try{city.update(lightCpu?dt*2:dt,time,land.ground,pos,vel)}catch(err){console.warn('[AEGIS Guard] City recovered:',err)}}
+     if(!lightCpu||(simTick%3)===1){try{crowd.update(lightCpu?dt*3:dt,pos,land.ground);if(!lightCpu||Math.hypot(pos.x-820,pos.z-250)<700)pier.drawGuests(pos,camera)}catch{}}
      try{if(blocks.update(dt)&&shadowCooldown<=0){view.shadow();shadowCooldown=.085}}catch(err){console.warn('Building update recovered:',err)}
      stats.update(dt,flying,landed,port.carry)
      try{debris.update(dt,camera)}catch(err){console.warn('Debris update recovered:',err)}
      sound.update(flying,vel.length(),boost,mode==='play',{spill:works30.flood.open?Math.max(0,1-Math.hypot(pos.x-858,pos.z+1116)/260):0,laser:rmb&&suit!==26&&actions.canFire,pulse:lmb&&!rmb&&actions.canFire,flame:actions.state.action==='flame',stride:hero.stridePhase,drift:aero.drift,dive:+diving,roll:aero.roll,turn,grounded:landed,suit,altitude:pos.y,action:actions.state.action,vertical:vel.y,charge:Math.max(deckLoad,Math.min(1,preload/.105)),cover:roofTone,glide:wingCarry,runway:launchAssist&&pressed('ShiftLeft','ShiftRight')&&pressed('KeyW')})
      view.render(time,pos,Math.min(1,vel.length()/110),turn,vel)
    }
-   if(!stepping)requestAnimationFrame(frame)
+   }catch(err){
+     __telemetry.errors++;__telemetry.lastErr=err?.message||String(err)
+     console.warn('[AEGIS Guard] Frame recovered:',err)
+   }finally{
+     if(!stepping)requestAnimationFrame(frame)
+   }
  }
  addEventListener('resize',()=>{if(mode==='pause')view.render(time,pos)})
 // Mobile Stability Guards (iOS Safari & Android Chrome): prevent edge-swipe auto-back, pull-to-refresh, and uncaught crashes!
@@ -1898,8 +1972,9 @@ const __telemetry={fps:60,errors:0,lastErr:null,mobile:/iPhone|iPad|iPod|Android
 if(DEBUG)window.__AEGIS_TELEMETRY=__telemetry
 addEventListener('touchstart',e=>{
   if(mode!=='play'||!e.touches?.length)return
+  if(e.target instanceof HTMLElement&&e.target.closest('button,input,select,a'))return
   const x=e.touches[0].clientX
-  if(x<22||x>innerWidth-22)e.preventDefault()
+  if(x<36||x>innerWidth-36)e.preventDefault()
 },{passive:false})
 addEventListener('error',e=>{__telemetry.errors++;__telemetry.lastErr=e.message;if(DEBUG)console.warn('[AEGIS Guard] Recovered runtime error:',e.message)})
 addEventListener('unhandledrejection',e=>{__telemetry.errors++;__telemetry.lastErr=String(e.reason);if(DEBUG)console.warn('[AEGIS Guard] Recovered rejection:',e.reason);e.preventDefault()})

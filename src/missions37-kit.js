@@ -163,20 +163,55 @@ export function rocks(w,count,area,seed=7){
  inst.castShadow=inst.receiveShadow=true;w.root.add(inst);return inst
 }
 
-// ---- Fire and smoke (strictly grounded/attached to destroyed object, zero anti-gravity) ----
-export function blaze(w,p,{size=1,smoke=true,attach=null,offsetY=.9}={}){
+// ---- Fire and smoke (pooled, capped, auto-expiring, strictly grounded, zero GPU leaks) ----
+const _isMobKit = () => typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && globalThis.innerWidth < 1024))
+const _blazeMatCache = new Map()
+function _emberMat(size){
+ const k = Math.round(size * 10)
+ let m = _blazeMatCache.get(k)
+ if(!m){
+  m = new T.PointsMaterial({color:0xffa040,size:.24*(k/10),transparent:true,opacity:.92,blending:T.AdditiveBlending,depthWrite:false})
+  _blazeMatCache.set(k, m)
+ }
+ return m
+}
+function _retireBlaze(w, fx){
+ if(!fx || fx._retired) return
+ fx._retired = true
+ if(fx._emberGeo) fx._emberGeo.dispose()
+ fx.group?.removeFromParent()
+ const idx = w.effects.indexOf(fx)
+ if(idx >= 0) w.effects.splice(idx, 1)
+ if(w._blazes){
+  const bi = w._blazes.indexOf(fx)
+  if(bi >= 0) w._blazes.splice(bi, 1)
+ }
+}
+export function blaze(w,p,{size=1,smoke=true,attach=null,offsetY=.9,duration=24}={}){
+ if(!w._blazes) w._blazes = []
+ const maxBlazes = _isMobKit() ? 6 : 16
+ while(w._blazes.length >= maxBlazes){
+  const oldest = w._blazes.shift()
+  _retireBlaze(w, oldest)
+ }
  const g=new T.Group();g.position.copy(p);w.root.add(g)
  const flames=[0,1,2].map(i=>{
   const f=part(unitCone,palette.hot(),.48*size,1.45*size,.48*size,(i-1)*.38*size,.65*size,(i%2-.5)*.34*size,g);f.castShadow=false;return f
  })
- const puffs=smoke?[0,1,2,3].map(i=>{
+ const puffs=smoke?[0,1,2].map(i=>{
   const q=part(unitSphere,mat('smoke',0x25201c,1,0,{transparent:true,opacity:.48,depthWrite:false}),1,1,1,0,0,0,g)
-  q.castShadow=false;q.userData.t=i/4;return q
+  q.castShadow=false;q.userData.t=i/3;return q
  }):[]
- const N=24,ep=new Float32Array(N*3),ph=Float32Array.from({length:N},()=>random())
- const ember=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(ep,3)),new T.PointsMaterial({color:0xffa040,size:.24*size,transparent:true,opacity:.92,blending:T.AdditiveBlending,depthWrite:false}))
+ const N=_isMobKit()?12:20,ep=new Float32Array(N*3),ph=Float32Array.from({length:N},()=>random())
+ const emberGeo=new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(ep,3))
+ emberGeo.userData.disposable=true
+ const ember=new T.Points(emberGeo,_emberMat(size))
  ember.frustumCulled=false;g.add(ember)
- const fx={group:g,update(dt,t){
+ let age=0
+ const maxLife=attach?.boss?90:duration
+ const fx={group:g,_emberGeo:emberGeo,_retired:false,update(dt,t){
+  age+=dt
+  if(age>=maxLife){_retireBlaze(w,fx);return}
   // Keep fire physically anchored to the destroyed hull or crater ground (never floating in mid-air!)
   if(attach?.pos){
    g.position.set(attach.pos.x,attach.pos.y+offsetY,attach.pos.z)
@@ -184,39 +219,58 @@ export function blaze(w,p,{size=1,smoke=true,attach=null,offsetY=.9}={}){
    const gy=w.groundAt(g.position.x,g.position.z)
    if(g.position.y>gy+offsetY+.1)g.position.y=max(gy+offsetY,g.position.y-18*dt)
   }
-  flames.forEach((f,i)=>{f.scale.y=(1.1+.5*sin(t*11+i*2.1))*size;f.scale.x=f.scale.z=(.42+.11*sin(t*13+i))*size})
+  const fade=age>maxLife-3?max(0,(maxLife-age)/3):1
+  flames.forEach((f,i)=>{f.scale.y=(1.1+.5*sin(t*11+i*2.1))*size*fade;f.scale.x=f.scale.z=(.42+.11*sin(t*13+i))*size*fade})
   for(const q of puffs){
    q.userData.t=(q.userData.t+dt*.28)%1;const k=q.userData.t
    q.position.set(sin(k*5+q.id)*.45*size*k,1.2*size+k*4.5*size,cos(k*4+q.id)*.45*size*k)
-   q.scale.setScalar((.65+k*1.9)*size);q.material.opacity=.46*(1-k)
+   q.scale.setScalar((.65+k*1.9)*size*fade)
   }
   for(let i=0;i<N;i++){
    ph[i]=(ph[i]+dt*(.20+(i%5)*.05))%1;const k=ph[i]
    ep[i*3]=sin(i*7.1+k*3)*.95*size*(.25+k);ep[i*3+1]=.5*size+k*6.5*size;ep[i*3+2]=cos(i*5.3+k*2)*.95*size*(.25+k)
   }
-  ember.geometry.attributes.position.needsUpdate=true
+  emberGeo.attributes.position.needsUpdate=true
  }}
+ w._blazes.push(fx)
  w.effects.push(fx);return fx
 }
 
-// Gravity-obeying falling debris shards for destroyed tanks, servers, and structures (zero anti-gravity / zero floating).
+// Gravity-obeying falling debris shards (capped pool + auto-retiring updater once settled = zero CPU/VRAM leak).
 export function spawnFallingDebris(w,origin,count=8,{color=0x3a3d44,scale=.55,electric=false}={}){
+ const mob=_isMobKit()
+ const maxRubble=mob?32:96
+ const spawnCount=mob?min(count,4):min(count,10)
  const debrisMat=mat(electric?'elecDebris':'burntDebris',color,.82,.42)
  const pieces=[]
- for(let i=0;i<count;i++){
+ for(let i=0;i<spawnCount;i++){
   const s=scale*(.6+random()*.8)
-  const m=new T.Mesh(unitBox,debrisMat)
+  let m
+  if(w.rubble.length>=maxRubble){
+   // Recycle oldest settled rubble mesh instead of allocating new scene objects!
+   m=w.rubble.shift()
+   m.material=debrisMat
+   m.visible=true
+  }else{
+   m=new T.Mesh(unitBox,debrisMat)
+   w.root.add(m)
+  }
   m.scale.set(s*(.8+random()*.7),s*(.45+random()*.6),s*(.8+random()*.7))
   m.position.set(origin.x+rnd(-1.4,1.4),origin.y+rnd(.6,2.2),origin.z+rnd(-1.4,1.4))
   m.rotation.set(random()*6,random()*6,random()*6)
-  w.root.add(m);w.rubble.push(m)
+  w.rubble.push(m)
   const ang=random()*PI*2,spd=rnd(3.5,11)
   pieces.push({mesh:m,vx:cos(ang)*spd,vy:rnd(4,10),vz:sin(ang)*spd,rx:rnd(-5,5),ry:rnd(-5,5),rz:rnd(-5,5),halfH:s*.35,settled:false})
  }
- w.effects.push({update(dt){
+ let elapsed=0
+ const fx={update(dt){
+  elapsed+=dt
+  let activeCount=0
   for(const c of pieces){
+   if(!c.mesh.parent)continue
    const gy=(w.groundAt?w.groundAt(c.mesh.position.x,c.mesh.position.z):w.floor)+c.halfH
    if(c.settled&&c.mesh.position.y<=gy+.08)continue
+   activeCount++
    c.settled=false
    c.vy=max(-46,c.vy-28*dt)
    c.mesh.position.x+=c.vx*dt;c.mesh.position.y+=c.vy*dt;c.mesh.position.z+=c.vz*dt
@@ -227,7 +281,13 @@ export function spawnFallingDebris(w,origin,count=8,{color=0x3a3d44,scale=.55,el
     else{c.vy*=-.28;c.vx*=.55;c.vz*=.55}
    }
   }
- }})
+  // Auto-retire updater once all shards have settled or 6s elapsed so settled rubble costs 0 CPU!
+  if(activeCount===0||elapsed>6){
+   const idx=w.effects.indexOf(fx)
+   if(idx>=0)w.effects.splice(idx,1)
+  }
+ }}
+ w.effects.push(fx)
 }
 
 // ---- Soldiers -----------------------------------------------------------------

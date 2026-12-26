@@ -106,6 +106,7 @@ export function effects(scene,hero){
  }))
  glows.name='Impact glows';glows.frustumCulled=false;glows.visible=false;glows.renderOrder=2;scene.add(glows)
  function emit(mesh,size,alpha,vel){
+   if(geo.instanceCount>=128)return
    const {position:p,material:{color:c}}=mesh,i=geo.instanceCount++
    if(vel)stretch.setXYZW(i,vel.x,vel.y,vel.z,detail);else stretch.setXYZW(i,0,0,0,0)
    point.setXYZW(i,p.x,p.y,p.z,size);light.setXYZW(i,c.r,c.g,c.b,alpha)
@@ -225,7 +226,8 @@ export function effects(scene,hero){
   const spread=continuous?.6:1
   flash(flare,0xff7926,11*scale*spread,continuous?.125:.32);flash(flare,0xffedb5,4.7*scale*spread,continuous?.09:.19)
   impactLight.position.copy(p).addScaledVector(n,2.7);impactLight.intensity=(continuous?144:380)*scale*scale
-  for(let j=0;j<(continuous?8:12+scale*4);j++){
+  const maxP=detail===0?Math.ceil((continuous?4:7+scale*2)):Math.ceil(continuous?8:12+scale*4)
+  for(let j=0;j<maxP;j++){
    const smoke=j<(continuous?1:3)
    const s=particles[smoke?(dust++%32):32+(spark++%88)]
    s.mesh.position.copy(p).addScaledVector(n,.4)

@@ -46,17 +46,22 @@ export function createBattlefieldDestruction(w, { cityGround, breakAt, debris })
   const matTaxi = new T.MeshStandardMaterial({ color: 0xb88c1e, roughness: 0.65, metalness: 0.35 })
   const matSteel = new T.MeshStandardMaterial({ color: 0x4b515b, roughness: 0.55, metalness: 0.72 })
 
-  const MAX_CRATERS = 28
-  const MAX_CHUNKS = 36
+  const isMob = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && globalThis.innerWidth < 1024))
+  const MAX_CRATERS = isMob ? 14 : 28
+  const MAX_CHUNKS = isMob ? 18 : 36
   const craters = []
   const dynamicChunks = []
   const fires = []
+  const extraDisposables = []
+  const flameGeo = new T.ConeGeometry(0.65, 1.8, 7)
+  const flameMat = new T.MeshBasicMaterial({ color: 0xff6e22, transparent: true, opacity: 0.78, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
 
   // Spawn initial Manhattan invasion street destruction across all 4 combat zones!
   function seedInitialStreetDamage(zones) {
     // 1. Scattered rubble clusters (single InstancedMesh -> 1 draw call!)
-    const RUBBLE_COUNT = 120
+    const RUBBLE_COUNT = isMob ? 64 : 120
     const inst = new T.InstancedMesh(rubbleGeo, matRubble, RUBBLE_COUNT)
+    extraDisposables.push(inst)
     const dummy = new T.Object3D()
     for (let i = 0; i < RUBBLE_COUNT; i++) {
       const z = zones[i % zones.length]
@@ -94,11 +99,8 @@ export function createBattlefieldDestruction(w, { cityGround, breakAt, debris })
       wreck.add(b, c)
       root.add(wreck)
 
-      // Flickering flame plume on wrecked car
-      const flame = new T.Mesh(
-        new T.ConeGeometry(0.65, 1.8, 7),
-        new T.MeshBasicMaterial({ color: 0xff6e22, transparent: true, opacity: 0.78, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
-      )
+      // Flickering flame plume on wrecked car (shared geometry & material = zero leak!)
+      const flame = new T.Mesh(flameGeo, flameMat)
       flame.position.set(vx, gy + 1.35, vz)
       root.add(flame)
       fires.push({ mesh: flame, wreck, x: vx, z: vz, seed: zi * 2.1 })
@@ -252,6 +254,11 @@ export function createBattlefieldDestruction(w, { cityGround, breakAt, debris })
 
   function dispose() {
     root.removeFromParent()
+    for (const inst of extraDisposables) inst.dispose?.()
+    extraDisposables.length = 0
+    for (const g of [craterGeo, ringGeo, rubbleGeo, barrierGeo, carBodyGeo, carCabGeo, poleGeo, flameGeo]) g.dispose()
+    for (const m of [matCraterDark, matCrackSeismic, matElectricBurn, matFireBurn, matRubble, matBarrier, matWreck, matTaxi, matSteel, flameMat]) m.dispose()
+    root.clear()
     craters.length = 0
     dynamicChunks.length = 0
     fires.length = 0

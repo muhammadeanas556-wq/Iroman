@@ -90,14 +90,21 @@ function haze(scene,land){
  obj.name='Airborne dust';obj.frustumCulled=false;obj.renderOrder=3;scene.add(obj)
  const list=[]
  let movingDust=0
+ const tmpFlameV=new V()
+ function maxClouds(){
+   const cap=scene.userData?.debrisCap||1800
+   return cap<=260?96:cap<=700?190:N
+ }
  function add(p,v,size,life,dark=0,alpha=.72){
-   if(list.length>=N&&list.shift().dark<0)movingDust--
+   const lim=maxClouds()
+   while(list.length>=lim){if(list.shift().dark<0)movingDust--}
    const e={p,v,size,life,dark,alpha,age:0,turn:spin()*.35,rot:spin()*PI,seed:rand()*8}
    list.push(e)
    return e
  }
  function jet(p,x,z,speed,delay,low){
-   if(movingDust>=64||list.length>=N-42)return
+   const lim=maxClouds(),maxJet=lim<=96?24:lim<=190?42:64
+   if(movingDust>=maxJet||list.length>=lim-18)return
    const size=low?5.8+rand()*1.23:5.4+rand()*1.4
    const life=low?1.38+rand()*.63:.63+rand()*.29
    const e=add(p.clone(),new V(x,0,z),size,life,low?-2:-1,low?.52:.76)
@@ -149,7 +156,8 @@ function haze(scene,land){
    for(const e of flames){
      for(let i=0;i<3;i++){
        let size=e.scale*(1.9+.5*Math.sin(t*14.1+i*3.1))*(i?1:1.45)
-       put(e.p.clone().add(new V(Math.sin(e.seed+i*2.1)*.39,size*.24,Math.cos(e.seed+i*2.1)*.39)),size,.1*Math.sin(t*5+i),Math.min(1,e.life*2),2,e.seed+i)
+       tmpFlameV.set(e.p.x+Math.sin(e.seed+i*2.1)*.39,e.p.y+size*.24,e.p.z+Math.cos(e.seed+i*2.1)*.39)
+       put(tmpFlameV,size,.1*Math.sin(t*5+i),Math.min(1,e.life*2),2,e.seed+i)
      }
    }
    geo.instanceCount=count;a.needsUpdate=b.needsUpdate=axis.needsUpdate=true
@@ -205,7 +213,8 @@ export function aftermath(scene,land,blocks,audio,city){
  const down=new V(0,-1,0)
  function ember(p,scale,vehicle=null){
    if(flames.some(f=>f.p.distanceToSquared(p)<1.9))return
-   if(flames.length>=14)flames.splice(3,1)
+   const maxF=(scene.userData?.debrisCap||1800)<=260?6:14
+   while(flames.length>=maxF)flames.splice(Math.min(2,flames.length-1),1)
    flames.push({p,vehicle,scale,life:6+rand()*8,seed:rand()*4,next:0})
  }
  // A fast pass through a facade blows the dust away from the pilot.
@@ -225,12 +234,14 @@ export function aftermath(scene,land,blocks,audio,city){
    }
  }
  function hit(p,n,intensity=1,force=false){
-   if(t-last<.068&&!force)return
+   const minGap=(scene.userData?.debrisCap||1800)<=260?.11:.068
+   if(t-last<minGap&&!force)return
    last=t
    const size=clamp(intensity,.62,2.4)
    scatter(p,n,size,Math.ceil(43*size),false)
    const low=p.y<1
-   for(let k=0;k<8*size;k++){
+   const cloudMult=(scene.userData?.debrisCap||1800)<=260?4:8
+   for(let k=0;k<cloudMult*size;k++){
     const v=new V(spin()*7,rand()*8,spin()*7).addScaledVector(n,rand()*10)
     const start=p.clone().addScaledVector(v,.13)
     cloud.add(start,v, (4+rand()*8)*size,1.17+rand()*1.7,k%4===0?.85:rand()*.32,.75)
