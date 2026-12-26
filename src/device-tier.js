@@ -4,7 +4,7 @@
 
 const LOW_END_GPU_RE = /Intel.*(?:HD Graphics(?:\s*(?:Family|2\d{3}|3\d{3}|4\d{3}|5\d{3}|5[123]0|6[12]0))?|UHD Graphics\s*6[012]\d|GMA)|0x00000A16|0x0000041|0x0000161|Mali-(?:4\d\d|T\d+|G31|G51|G52|G57\s*MC[12])|Adreno\s*\(TM\)\s*(?:[2345]\d\d|61[025689])|PowerVR|VideoCore|SwiftShader|llvmpipe|Software|Microsoft Basic Render/i
 
-const HIGH_END_GPU_RE = /(?:NVIDIA|GeForce)\s*(?:RTX\s*[2345]\d\d\d|GTX\s*(?:10[78]0|1660|980))|Radeon\s*RX\s*(?:5[7]\d\d|6[6789]\d\d|7[6789]\d\d|90\d\d)|Apple\s*M[1234]\s*(?:Pro|Max|Ultra)|Apple\s*M[34]\b|Adreno\s*\(TM\)\s*(?:7[45]\d|8\d\d)/i
+const HIGH_END_GPU_RE = /(?:NVIDIA|GeForce)\s*(?:RTX\s*[2345]\d\d\d|GTX\s*(?:10[78]0|1660|980))|Radeon\s*RX\s*(?:5[7]\d\d|6[6789]\d\d|7[6789]\d\d|8[6789]\d\d|90\d\d)|Radeon\s*780M|Apple\s*M[1234]\s*(?:Pro|Max|Ultra)|Apple\s*M[234]\b|Intel.*Arc\s*(?:A[57]\d\d|B\d\d\d|Graphics)|Adreno\s*\(TM\)\s*(?:7[45]\d|8\d\d)/i
 
 const MID_RANGE_GPU_RE = /Iris|Intel.*Arc|GeForce\s*(?:MX\d+|GTX\s*(?:7\d\d|9[567]0|10[56]0|1650))|Radeon\s*(?:Vega|Graphics|[678]\d0M|RX\s*(?:4\d\d|5[5689]0|6[45]\d\d))|Apple\s*(?:M[12]\b|A1[45678]|GPU)|Adreno\s*\(TM\)\s*(?:6[3456789]\d|7[123]\d)|Mali-G(?:7[678]|610|710|715|720)/i
 
@@ -44,9 +44,9 @@ export const PERFORMANCE_PROFILES = {
     label: 'High-End Device',
     recommendedPreset: 'ultra',
     maxAnisotropy: 8,
-    maxPixelBudgetDesktop: 3686400,
+    maxPixelBudgetDesktop: 5184000,
     maxPixelBudgetMobile: 1650000,
-    maxDprDesktop: 1.5,
+    maxDprDesktop: 2.0,
     maxDprMobile: 1.75,
     trafficMaxDist: 380,
     crowdRadius: 105,

@@ -235,7 +235,7 @@ export async function makeView(canvas,video) {
   water.rotation.x=-Math.PI/2;water.position.y=-5.02;scene.add(water)
   const hw=detectDeviceProfile()
   const last=new V(1e5,0,0)
-  let ratio=1,renderScale=1,reflections=2,shadowInterval=.079,dirty=true,lastShadow=-Infinity,currentSpan=96
+  let ratio=1,renderScale=1,inShowcase=false,reflections=2,shadowInterval=.079,dirty=true,lastShadow=-Infinity,currentSpan=96
   function sunset(value){
     dusk.value=+value
     weather.apply()
@@ -248,7 +248,11 @@ export async function makeView(canvas,video) {
     const coarse=matchMedia('(pointer:coarse)').matches||hw.isMobile
     const pixelBudget=coarse?hw.maxPixelBudgetMobile:hw.maxPixelBudgetDesktop
     const maxDpr=coarse?hw.maxDprMobile:hw.maxDprDesktop
-    renderer.setPixelRatio(Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(pixelBudget/(w*h)))*ratio*renderScale)
+    // In Hangar showcase (lightweight indoor scene), never let city DRS or low city resolution blur the suits!
+    const effScale=inShowcase
+      ? (coarse ? Math.max(renderScale, 0.85) : Math.max(renderScale, hw.tier==='high' ? 1.0 : hw.tier==='mid' ? 0.94 : 0.88))
+      : (ratio * renderScale)
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(pixelBudget/(w*h)))*effScale)
     renderer.setSize(w,h,false)
   }
   function applyTextureQuality(level){
@@ -334,6 +338,7 @@ export async function makeView(canvas,video) {
   window.visualViewport?.addEventListener('resize',resize)
   function render(time,where,speed=0,turn=0,velocity){
     if(contextLost)return
+    if(inShowcase){inShowcase=false;resize()}
     const updateShelter=dirty
     if(weather.update(time))dirty=true
     weather.hide()
@@ -461,5 +466,23 @@ export async function makeView(canvas,video) {
       renderer.setRenderTarget(target)
     }
   }
-  return {scene,camera,renderer,render,configure,sunset,warm,primePark,weather,get dusk(){return dusk.value===1},showcase:hall=>fx.render(hall,camera),shadow:()=>dirty=true,scale(s){if(s!==ratio){ratio=s;resize()}}}
+  function showcase(hall){
+    if(contextLost)return
+    if(!inShowcase){inShowcase=true;resize()}
+    // Apply hardware-matched anisotropic filtering to Hangar suit & plaque textures (never blurry!)
+    const targetAniso=Math.min(renderer.capabilities.getMaxAnisotropy?.()||8, hw.isMobile?2:(hw.tier==='high'?8:4))
+    if(hall && hall.userData._anisoApplied!==targetAniso){
+      hall.userData._anisoApplied=targetAniso
+      hall.traverse(o=>{
+        for(const m of [].concat(o.material||[])){
+          for(const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap','aoMap']){
+            const t=m?.[k]
+            if(t&&t.anisotropy<targetAniso){t.anisotropy=targetAniso;t.needsUpdate=true}
+          }
+        }
+      })
+    }
+    return fx.render(hall,camera)
+  }
+  return {scene,camera,renderer,render,configure,sunset,warm,primePark,weather,get dusk(){return dusk.value===1},showcase,shadow:()=>dirty=true,scale(s){if(s!==ratio){ratio=s;if(!inShowcase)resize()}}}
 }

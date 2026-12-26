@@ -85,12 +85,12 @@ function workshop(){
 }
 
 function plaque(i,name,color,plate){
+  const hw=detectDeviceProfile()
+  const hiRes=!hw.isMobile&&hw.tier!=='low'
   const canvas=document.createElement('canvas')
-  // Keep the text sharp on high-density screens without retaining a full
-  // 512 px RGBA buffer for every small nameplate.
-  canvas.width=320;canvas.height=65
+  canvas.width=hiRes?512:320;canvas.height=hiRes?104:65
   const g=canvas.getContext('2d',{alpha:false})
-  g.scale(.625,.625)
+  if(!hiRes)g.scale(.625,.625)
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
   const mesh=new T.Mesh(plate,new T.MeshBasicMaterial({map,fog:false,side:T.DoubleSide}))
@@ -133,7 +133,10 @@ function deck(){
     m.tick=(_t,_m,visible)=>{m.visible=visible}
     return m
   }
-  const floor=new Reflector(new T.PlaneGeometry(46,37),{textureWidth:512,textureHeight:288,multisample:0,clipBias:.001})
+  const refW=hw.tier==='high'?1536:1024
+  const refH=hw.tier==='high'?864:576
+  const refSamples=hw.tier==='high'?4:2
+  const floor=new Reflector(new T.PlaneGeometry(46,37),{textureWidth:refW,textureHeight:refH,multisample:refSamples,clipBias:.001})
   floor.rotation.x=-PI/2
   floor.position.set(0,-.348,0)
   floor.material.vertexShader='varying vec2 tile;\n'+floor.material.vertexShader.replace('vUv =','tile=position.xy; vUv =')
@@ -210,7 +213,7 @@ export function hangar(world,hero,suits){
   hall.background=new T.Color(0x0b121d)
   hall.fog=new T.FogExp2(0x233d57,.048)
   hall.environment=world.userData.hangarLight||hangarLights()
-  hall.environmentIntensity=.37
+  hall.environmentIntensity=.82
   hall.add(rail)
   const standard=(color,metalness=.7,roughness=.38)=>new T.MeshStandardMaterial({color,metalness,roughness})
   const lamp=(r,g,b)=>new T.MeshBasicMaterial({color:new T.Color(r,g,b)})
@@ -633,8 +636,8 @@ export function hangar(world,hero,suits){
     oldWidth=w;oldHeight=h;priorZoom=close
     pull=reduced?.matches?+expanded:clamp(pull+(expanded?1:-1)*dt/.36,0,1)
     const overview=smoothstep(pull,0,1)
-    hall.fog.density=lerp(.048,.031,overview)
-    hall.environmentIntensity=.37+.097*overview-.118*close*(1-overview)
+    hall.fog.density=lerp(.036,.022,overview)
+    hall.environmentIntensity=.82+.14*overview-.10*close*(1-overview)
     const zoom=close*(1-overview)
     key.position.set(-3.64,2.94-1.75*zoom,2.44+.56*zoom)
     key.intensity=3.88-1.14*zoom+.16*overview
