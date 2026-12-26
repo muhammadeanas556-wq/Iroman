@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { getTonyTemplate, loadSuitAsset } from './mark85.js'
+import { getTonyTemplate, getArcReactorTemplate, loadSuitAsset } from './mark85.js'
 import { suits, finishes } from './suits.js'
 import { buildSuitAssemblyRig } from './suit-assembly.js'
 
@@ -40,6 +40,9 @@ export function createTonyArmorSystem(hero, hooks = {}) {
   let arcCoreMat = null
   let arcHalo = null
   let arcHitMesh = null
+  let arcContainer = null
+  let arcModelMounted = false
+  let arcEmitMats = []
   let arcPulse = 0
   let humanStride = 0
   let humanMoveBlend = 0
@@ -83,19 +86,48 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     return rig
   }
 
+  function attachSuppliedArcModel() {
+    if (arcModelMounted || !arcContainer) return
+    const tpl = getArcReactorTemplate()
+    if (!tpl) { loadSuitAsset('arcReactor'); return }
+    const model = tpl.clone(true)
+    model.name = 'SuppliedArcReactorMesh'
+    // Embed naturally into the chest surface (z = -0.008 relative to reactor mount)
+    model.position.set(0, 0, -0.008)
+    arcEmitMats = []
+    model.traverse(o => {
+      if (!o.isMesh) return
+      for (const m of [].concat(o.material || [])) {
+        if (m?.userData?.isArcEmit) arcEmitMats.push(m)
+      }
+    })
+    // Hide simple fallback ring/core once the real supplied 3D Arc Reactor GLB is mounted
+    for (const ch of arcContainer.children) {
+      if (ch.userData?.arcFallback) ch.visible = false
+    }
+    arcContainer.add(model)
+    arcModelMounted = true
+  }
+
   function mountChestArcReactor() {
-    if (arcHitMesh || !tonyBones) return
+    if (arcHitMesh) {
+      attachSuppliedArcModel()
+      return
+    }
+    if (!tonyBones) return
     const chestParent = tonyBones.Spine2 || tonyBones.Spine1 || tonyBones.Hips
     if (!chestParent) return
     const reactor = new T.Group()
     reactor.name = 'TonyChestArcReactor'
-    // Center of Tony Stark's chest (in raw tonyInner space before PI Y rotation, front is +Z)
-    reactor.position.set(0, 0.03, 0.145)
+    // Embedded flush at the exact center of Tony Stark's chest (in raw tonyInner space front is +Z)
+    reactor.position.set(0, 0.03, 0.132)
+    arcContainer = reactor
 
     const housing = new T.Mesh(
       new T.TorusGeometry(0.048, 0.008, 10, 28),
       new T.MeshStandardMaterial({ color: 0x3b4858, metalness: 0.9, roughness: 0.25 })
     )
+    housing.userData.arcFallback = true
     arcCoreMat = new T.MeshStandardMaterial({
       color: 0xd8faff,
       emissive: new T.Color(0x5aefff),
@@ -105,11 +137,12 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       toneMapped: false
     })
     const core = new T.Mesh(new T.CylinderGeometry(0.042, 0.042, 0.014, 24).rotateX(Math.PI / 2), arcCoreMat)
+    core.userData.arcFallback = true
     arcHalo = new T.Mesh(
-      new T.RingGeometry(0.044, 0.095, 28),
-      new T.MeshBasicMaterial({ color: 0x5aefff, transparent: true, opacity: 0.32, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
+      new T.RingGeometry(0.042, 0.088, 28),
+      new T.MeshBasicMaterial({ color: 0x5aefff, transparent: true, opacity: 0.26, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })
     )
-    arcHalo.position.z = 0.009
+    arcHalo.position.z = 0.012
 
     // Generous invisible touch/mouse hit sphere centered on the chest Arc Reactor
     arcHitMesh = new T.Mesh(
@@ -119,6 +152,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     arcHitMesh.name = 'TonyArcReactorHitTarget'
     reactor.add(housing, core, arcHalo, arcHitMesh)
     chestParent.add(reactor)
+    attachSuppliedArcModel()
   }
 
   function ensureTonyMounted() {
@@ -419,8 +453,10 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       if (activeRig) activeRig.group.visible = false
       wristCamWeight = T.MathUtils.damp(wristCamWeight, 0, 8, dt)
       // Gentle living Arc Reactor glow on Tony's chest (ready to click/tap!)
-      const idleGlow = 0.28 + 0.10 * Math.sin(time * 3.2) + 0.6 * arcPulse
-      if (arcCoreMat) arcCoreMat.emissiveIntensity = 1.9 + 0.4 * Math.sin(time * 3.2) + 4.0 * arcPulse
+      const idleGlow = 0.24 + 0.08 * Math.sin(time * 3.2) + 0.55 * arcPulse
+      const idleEmit = 1.9 + 0.35 * Math.sin(time * 3.2) + 4.0 * arcPulse
+      if (arcCoreMat) arcCoreMat.emissiveIntensity = idleEmit
+      for (const em of arcEmitMats) em.emissiveIntensity = idleEmit
       if (arcHalo) {
         arcHalo.visible = true
         arcHalo.material.opacity = idleGlow
@@ -456,7 +492,9 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     const targetCam = rawP < 0.55 ? Math.sin(Math.min(1, rawP / 0.55) * Math.PI) : 0
     wristCamWeight = T.MathUtils.damp(wristCamWeight, targetCam, 12, dt)
 
-    if (arcCoreMat) arcCoreMat.emissiveIntensity = 2.2 + 5.5 * tapAmt
+    const activeEmit = 2.2 + 5.5 * tapAmt
+    if (arcCoreMat) arcCoreMat.emissiveIntensity = activeEmit
+    for (const em of arcEmitMats) em.emissiveIntensity = activeEmit
     if (arcHalo) {
       arcHalo.visible = true
       arcHalo.material.opacity = 0.35 + 0.62 * tapAmt

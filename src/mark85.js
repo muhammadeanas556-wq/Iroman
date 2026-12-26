@@ -243,6 +243,10 @@ export function getWristbandTemplate() {
   return templates.wristband || null
 }
 
+export function getArcReactorTemplate() {
+  return templates.arcReactor || null
+}
+
 // Load custom suit GLBs + Thor's Stormbreaker once with their original PBR maps.
 // Under Node unit tests (no DOM), resolves cleanly so all 32-suit rig/motion assertions run.
 // Fast 1-time spatial-cell geometry simplifier for ultra-high-poly Stormbreaker (135K -> ~13K tris).
@@ -475,6 +479,41 @@ export function loadSuitAsset(key) {
       if (key === 'stormbreaker') {
         gltf.scene.traverse(o => { if (o.isMesh) o.castShadow = false })
       }
+      if (key === 'arcReactor') {
+        // Normalize supplied 3D Arc Reactor GLB: center at (0,0,0), orient flat face along +Z, scale to 10.5cm chest diameter
+        gltf.scene.updateMatrixWorld(true)
+        const box = new T.Box3().setFromObject(gltf.scene)
+        const center = box.getCenter(new T.Vector3())
+        const sz = box.getSize(new T.Vector3())
+        const maxDim = Math.max(sz.x, sz.y, sz.z) || 1
+        const normRoot = new T.Group()
+        normRoot.name = 'SuppliedArcReactor3D'
+        const inner = gltf.scene
+        inner.position.sub(center)
+        // Orient thinnest axis (reactor depth) along +Z so circular glowing face points straight out of Tony's chest
+        const holder = new T.Group()
+        holder.add(inner)
+        if (sz.y <= sz.x && sz.y <= sz.z) holder.rotation.x = Math.PI / 2
+        else if (sz.x <= sz.y && sz.x <= sz.z) holder.rotation.y = Math.PI / 2
+        holder.scale.setScalar(0.105 / maxDim)
+        holder.traverse(o => {
+          if (!o.isMesh) return
+          o.castShadow = false
+          o.receiveShadow = false
+          for (const m of [].concat(o.material || [])) {
+            if (!m) continue
+            if (/emit/i.test(m.name || '')) {
+              m.emissive = new T.Color(0x52e8ff)
+              m.emissiveIntensity = 2.4
+              m.toneMapped = false
+              m.userData.isArcEmit = true
+            }
+          }
+        })
+        normRoot.add(holder)
+        templates[key] = normRoot
+        return normRoot
+      }
       if (RIGID_SUIT_SPECS[key]) {
         // Keep the single-mesh polished scene for ultra-fast 1-draw-call Hangar previews!
         rawTemplates[key] = gltf.scene.clone(true)
@@ -522,6 +561,7 @@ export function prepareMark85(urlLoader) {
       const idle = globalThis.requestIdleCallback || (fn => setTimeout(fn, 2400))
       idle(() => {
         if (map.tony) loadSuitAsset('tony')
+        if (map.arcReactor) setTimeout(() => loadSuitAsset('arcReactor'), 400)
       })
       return true
     } catch (e) {

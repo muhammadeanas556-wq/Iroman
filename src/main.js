@@ -1274,6 +1274,12 @@ async function launch(){
        vel.y=0;landed=true
      }
    }
+   // Ground & zero-slide enforcement for civilian Tony Stark: feet NEVER sink under ground or slide when stopped!
+   if(isTonyHuman()){
+     const gFloor=missions?.active&&!missions.inCity?missions.world.floor:land.ground(pos.x,pos.z)
+     if(pos.y<gFloor+.018){pos.y=gFloor+.018;if(vel.y<0)vel.y=0;landed=true}
+     if(landed&&!forward&&!side&&(vel.x*vel.x+vel.z*vel.z)<.16){vel.x=0;vel.z=0}
+   }
    if(carrier.hover(pos,vel)||invasion.reject(pos,vel)){
      flying=true;landed=diving=false;preload=deckLoad=0
      if(acro.name)acro.cancel()

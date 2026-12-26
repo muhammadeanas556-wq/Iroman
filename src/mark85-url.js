@@ -9,5 +9,6 @@ import warmachine from './assets37/warmachine.glb'
 import hulkbuster from './assets37/hulkbuster-orig.glb'
 import tony from './assets37/tony-stark.glb'
 import wristband from './assets37/wristband.glb'
+import arcReactor from './assets37/arc-reactor.glb'
 
-export default { mark85, mark7, stormbreaker, mark1, warmachine, hulkbuster, tony, wristband }
+export default { mark85, mark7, stormbreaker, mark1, warmachine, hulkbuster, tony, wristband, arcReactor }

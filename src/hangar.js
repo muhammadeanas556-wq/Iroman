@@ -3,7 +3,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js'
-import {getTonyTemplate, loadSuitAsset, preloadAllHangarSuits} from './mark85.js'
+import {getTonyTemplate, getArcReactorTemplate, loadSuitAsset, preloadAllHangarSuits} from './mark85.js'
 import {buildSuitAssemblyRig} from './suit-assembly.js'
 import {detectDeviceProfile} from './device-tier.js'
 
@@ -386,32 +386,49 @@ export function hangar(world,hero,suits){
   tonyHolder.position.set(0,.15,0)
   tonyHolder.rotation.y=0 // faces -Z toward the semicircular suit pods (camera behind Tony!)
   labRoom.add(tonyHolder)
-  let tonyAvatar=null,tonyBones=null,tonyRest=null,tonyArcMat=null,tonyArcHalo=null,tonyArcHit=null,tonyArcPulse=0
+  let tonyAvatar=null,tonyBones=null,tonyRest=null,tonyArcMat=null,tonyArcHalo=null,tonyArcHit=null,tonyArcGrp=null,tonyArcModelMounted=false,tonyArcEmits=[],tonyArcPulse=0
+  function attachHangarArcModel(){
+    if(tonyArcModelMounted||!tonyArcGrp)return
+    const tpl=getArcReactorTemplate()
+    if(!tpl){loadSuitAsset('arcReactor');return}
+    const m=tpl.clone(true)
+    m.name='HangarSuppliedArcReactor3D'
+    m.position.set(0,0,-.008)
+    tonyArcEmits=[]
+    m.traverse(o=>{if(o.isMesh)for(const mt of [].concat(o.material||[]))if(mt?.userData?.isArcEmit)tonyArcEmits.push(mt)})
+    for(const ch of tonyArcGrp.children)if(ch.userData?.arcFallback)ch.visible=false
+    tonyArcGrp.add(m)
+    tonyArcModelMounted=true
+  }
   function mountHangarArcReactor(){
-    if(tonyArcHit||!tonyBones)return
+    if(tonyArcHit){attachHangarArcModel();return}
+    if(!tonyBones)return
     const chest=tonyBones.Spine2||tonyBones.Spine1||tonyBones.Hips
     if(!chest)return
     const grp=new T.Group()
     grp.name='HangarChestArcReactor'
-    grp.position.set(0,.03,.145)
+    grp.position.set(0,.03,.132)
+    tonyArcGrp=grp
     const bezel=new T.Mesh(
       new T.TorusGeometry(.048,.008,10,28),
       new T.MeshStandardMaterial({color:0x3b4858,metalness:.9,roughness:.25})
     )
+    bezel.userData.arcFallback=true
     tonyArcMat=new T.MeshStandardMaterial({
       color:0xd8faff,emissive:new T.Color(0x5aefff),emissiveIntensity:2.3,roughness:.15,metalness:.2,toneMapped:false
     })
     const core=new T.Mesh(new T.CylinderGeometry(.042,.042,.014,24).rotateX(PI/2),tonyArcMat)
+    core.userData.arcFallback=true
     tonyArcHalo=new T.Mesh(
-      new T.RingGeometry(.044,.095,28),
-      new T.MeshBasicMaterial({color:0x5aefff,transparent:true,opacity:.35,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
+      new T.RingGeometry(.042,.088,28),
+      new T.MeshBasicMaterial({color:0x5aefff,transparent:true,opacity:.26,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
     )
-    tonyArcHalo.position.z=.009
-    // Generous invisible touch/mouse hit target on Tony Stark's chest Arc Reactor
+    tonyArcHalo.position.z=.012
     tonyArcHit=new T.Mesh(new T.SphereGeometry(.22,10,10),new T.MeshBasicMaterial({visible:false}))
     tonyArcHit.name='HangarArcReactorHitTarget'
     grp.add(bezel,core,tonyArcHalo,tonyArcHit)
     chest.add(grp)
+    attachHangarArcModel()
   }
   function ensureTonyCenter(){
     if(tonyAvatar){mountHangarArcReactor();return}
@@ -670,7 +687,9 @@ export function hangar(world,hero,suits){
       // Phase 1 (0..0.26): Tony taps his Chest Arc Reactor + bright cyan flare
       const tapPhase=rawP<0.26?Math.sin((rawP/0.26)*PI):0
       applyTonyArcTap(tapPhase)
-      if(tonyArcMat)tonyArcMat.emissiveIntensity=2.3+5.5*tapPhase
+      const activeEmit=2.3+5.5*tapPhase
+      if(tonyArcMat)tonyArcMat.emissiveIntensity=activeEmit
+      for(const em of tonyArcEmits)em.emissiveIntensity=activeEmit
       if(tonyArcHalo){
         tonyArcHalo.visible=true
         tonyArcHalo.material.opacity=.35+.62*tapPhase
@@ -718,7 +737,9 @@ export function hangar(world,hero,suits){
       }
     }else{
       applyTonyArcTap(0)
-      if(tonyArcMat)tonyArcMat.emissiveIntensity=2.0+.35*Math.sin(t*3.2)+4.2*tonyArcPulse
+      const idleEmit=2.0+.35*Math.sin(t*3.2)+4.2*tonyArcPulse
+      if(tonyArcMat)tonyArcMat.emissiveIntensity=idleEmit
+      for(const em of tonyArcEmits)em.emissiveIntensity=idleEmit
       if(tonyArcHalo){
         tonyArcHalo.visible=true
         tonyArcHalo.material.opacity=.30+.10*Math.sin(t*3.2)+.55*tonyArcPulse

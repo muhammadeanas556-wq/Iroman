@@ -7,19 +7,20 @@ import * as T from 'three'
 //   2. Skinned multi/single-mesh GLB (e.g. Mark 85, Mark 46, Stormbreaker)
 //   3. Unrigged static multi/single-mesh GLB (e.g. Mark 1, War Machine)
 
-// Exact 4-stage mechanical assembly timing (Phase 3 specification):
-// Stage 1: Boots & Leg Armor -> Stage 2: Waist, Chest & Back -> Stage 3: Shoulders & Arms -> Stage 4: Helmet Last
+// 6-Stage Nanotech Chest-Outward Suit-Up Sequence (Infinity War reference):
+// Stage 1: Arc Reactor Activation -> Stage 2: Chest & Back -> Stage 3: Shoulders & Arms
+// -> Stage 4: Waist, Legs & Boots -> Stage 5: Helmet & Faceplate Last -> Stage 6: Final Iron Man Suit
 const STAGE_TRACKS = {
-  bootL:  { t0: 0.00, t1: 0.26, off: [-0.85, -0.10, -1.10], rot: [ 0.25,  0.40,  0.22] },
-  bootR:  { t0: 0.02, t1: 0.28, off: [ 0.85, -0.10, -1.10], rot: [ 0.25, -0.40, -0.22] },
-  legL:   { t0: 0.08, t1: 0.34, off: [-1.15,  0.10, -0.95], rot: [-0.20,  0.45,  0.30] },
-  legR:   { t0: 0.10, t1: 0.36, off: [ 1.15,  0.10, -0.95], rot: [-0.20, -0.45, -0.30] },
-  waist:  { t0: 0.24, t1: 0.50, off: [ 0.00,  0.05, -1.45], rot: [ 0.18,  0.00,  0.00] },
-  chest:  { t0: 0.30, t1: 0.56, off: [ 0.00,  0.28, -1.75], rot: [-0.30,  0.00,  0.00] },
-  back:   { t0: 0.32, t1: 0.58, off: [ 0.00,  0.35,  1.65], rot: [ 0.30,  0.00,  0.00] },
-  armL:   { t0: 0.48, t1: 0.76, off: [-1.85,  0.35, -0.65], rot: [ 0.22,  0.55,  0.42] },
-  armR:   { t0: 0.50, t1: 0.78, off: [ 1.85,  0.35, -0.65], rot: [ 0.22, -0.55, -0.42] },
-  helmet: { t0: 0.72, t1: 0.96, off: [ 0.00,  1.35, -0.95], rot: [-0.42,  0.00,  0.00] }
+  chest:  { t0: 0.00, t1: 0.28, off: [ 0.00,  0.02, -0.18], rot: [-0.08,  0.00,  0.00] },
+  back:   { t0: 0.06, t1: 0.34, off: [ 0.00,  0.04,  0.22], rot: [ 0.08,  0.00,  0.00] },
+  armL:   { t0: 0.20, t1: 0.50, off: [-0.26,  0.08, -0.12], rot: [ 0.06,  0.14,  0.12] },
+  armR:   { t0: 0.22, t1: 0.52, off: [ 0.26,  0.08, -0.12], rot: [ 0.06, -0.14, -0.12] },
+  waist:  { t0: 0.32, t1: 0.58, off: [ 0.00,  0.12, -0.16], rot: [ 0.05,  0.00,  0.00] },
+  legL:   { t0: 0.44, t1: 0.72, off: [-0.14,  0.22, -0.14], rot: [-0.06,  0.08,  0.06] },
+  legR:   { t0: 0.46, t1: 0.74, off: [ 0.14,  0.22, -0.14], rot: [-0.06, -0.08, -0.06] },
+  bootL:  { t0: 0.58, t1: 0.84, off: [-0.10,  0.18, -0.12], rot: [ 0.08,  0.06,  0.05] },
+  bootR:  { t0: 0.60, t1: 0.86, off: [ 0.10,  0.18, -0.12], rot: [ 0.08, -0.06, -0.05] },
+  helmet: { t0: 0.74, t1: 0.98, off: [ 0.00,  0.24, -0.16], rot: [-0.14,  0.00,  0.00] }
 }
 
 const PART_KEYS = Object.keys(STAGE_TRACKS)
@@ -234,6 +235,31 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
   lockRing.position.set(0, H * 0.72, -0.22 * heightScale)
   group.add(lockRing)
 
+  // Pooled nanotech micro-particles emerging from the chest Arc Reactor and flowing outward along the suit-up wave
+  const NANO_N = 48
+  const nanoPos = new Float32Array(NANO_N * 3)
+  const nanoSeed = new Float32Array(NANO_N * 3)
+  for (let i = 0; i < NANO_N; i++) {
+    const a = (i / NANO_N) * Math.PI * 2 + (i % 5) * 0.31
+    nanoSeed[i * 3] = Math.cos(a) * (0.28 + (i % 4) * 0.12)
+    nanoSeed[i * 3 + 1] = -0.65 + (i / NANO_N) * 1.15
+    nanoSeed[i * 3 + 2] = Math.sin(a) * 0.22
+  }
+  const nanoGeo = new T.BufferGeometry()
+  nanoGeo.setAttribute('position', new T.BufferAttribute(nanoPos, 3))
+  const nanoMat = new T.PointsMaterial({
+    color: opts.glowColor ?? 0x6ef2ff,
+    size: 0.045 * heightScale,
+    transparent: true,
+    opacity: 0,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false
+  })
+  const nanoPoints = new T.Points(nanoGeo, nanoMat)
+  nanoPoints.frustumCulled = false
+  group.add(nanoPoints)
+
   const tmpOrigin = new T.Vector3()
   function apply(progress, { originOffset = null, reverse = false, stayEquipped = false } = {}) {
     const p = T.MathUtils.clamp(progress, 0, 1)
@@ -242,27 +268,44 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
 
     for (const pm of partMeta) {
       const u = T.MathUtils.clamp((dirP - pm.t0) / (pm.t1 - pm.t0), 0, 1)
-      // Smooth cubic deceleration + subtle mechanical lock-in rebound beat
+      // Smooth nanotech spread & mechanical lock-in
       const ease = 1 - Math.pow(1 - u, 3)
       const inv = 1 - ease
-      const snap = u > 0.85 && u < 1 ? Math.sin(((u - 0.85) / 0.15) * Math.PI) * 0.025 : 0
+      const snap = u > 0.85 && u < 1 ? Math.sin(((u - 0.85) / 0.15) * Math.PI) * 0.018 : 0
 
       pm.group.visible = u > 0.005
       if (originOffset) {
-        tmpOrigin.copy(originOffset).add(pm.off)
+        tmpOrigin.copy(originOffset).multiplyScalar(0.35).add(pm.off)
         pm.group.position.copy(tmpOrigin).multiplyScalar(inv)
       } else {
         pm.group.position.copy(pm.off).multiplyScalar(inv + snap)
       }
       pm.group.rotation.set(pm.rot[0] * inv, pm.rot[1] * inv, pm.rot[2] * inv)
-      const sc = 0.82 + 0.18 * ease
+      const sc = 0.88 + 0.12 * ease
       pm.group.scale.setScalar(sc)
     }
 
-    // Arc reactor ignition flash at end of assembly (fades cleanly to 0 when settled)
-    const flash = dirP >= 0.995 ? 0 : T.MathUtils.smoothstep(dirP, 0.84, 1.0)
-    lockRing.material.opacity = flash * Math.max(0, 1 - Math.abs(p - 0.92) * 5)
-    lockRing.scale.setScalar(0.7 + flash * 2.2)
+    // Animate nanotech particles streaming outward from chest Arc Reactor (y = 0.72*H) across the spreading wave
+    const waveVis = dirP > 0.02 && dirP < 0.98 ? Math.sin(dirP * Math.PI) : 0
+    nanoPoints.visible = waveVis > 0.02
+    if (nanoPoints.visible) {
+      nanoMat.opacity = 0.82 * waveVis
+      const chestY = H * 0.72
+      for (let i = 0; i < NANO_N; i++) {
+        const spread = Math.min(1, dirP * 1.25)
+        nanoPos[i * 3] = nanoSeed[i * 3] * spread * heightScale
+        nanoPos[i * 3 + 1] = chestY + nanoSeed[i * 3 + 1] * spread * heightScale
+        nanoPos[i * 3 + 2] = (-0.16 + nanoSeed[i * 3 + 2] * spread) * heightScale
+      }
+      nanoGeo.attributes.position.needsUpdate = true
+    }
+
+    // Arc reactor ignition pulse at start & completion lock-in
+    const startPulse = dirP < 0.25 ? Math.sin((dirP / 0.25) * Math.PI) * 0.85 : 0
+    const endFlash = dirP >= 0.995 ? 0 : T.MathUtils.smoothstep(dirP, 0.84, 1.0)
+    const flash = Math.max(startPulse, endFlash)
+    lockRing.material.opacity = flash * Math.max(0, 1 - Math.abs(p - 0.92) * 4.5)
+    lockRing.scale.setScalar(0.65 + flash * 1.9)
   }
 
   function dispose() {
@@ -271,6 +314,8 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
         if (ch.isMesh && !isMultiPartRigid) ch.geometry?.dispose?.()
       }
     }
+    nanoGeo.dispose()
+    nanoMat.dispose()
     lockRing.geometry.dispose()
     lockRing.material.dispose()
   }
