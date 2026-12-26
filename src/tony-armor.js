@@ -3,6 +3,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { getTonyTemplate, getArcReactorTemplate, loadSuitAsset } from './mark85.js'
 import { suits, finishes } from './suits.js'
 import { buildSuitAssemblyRig } from './suit-assembly.js'
+import { buildTonyAnimationClips } from './tony-anims.js'
 
 // Cinematic Iron Man Armor Equip / Remove System + Natural Humanoid Tony Stark + Supplied Smart Wristband.
 // Uses 100% REAL GLB armor geometry via src/suit-assembly.js and the supplied wristband.glb (ZERO placeholders).
@@ -37,6 +38,9 @@ export function createTonyArmorSystem(hero, hooks = {}) {
   let tonyBones = null
   let tonyRest = null
   let tonyHipsRest = null
+  let tonyMixer = null
+  let tonyActions = null
+  let wIdle = 1, wFormal = 0, wWalk = 0, wSprint = 0
   let arcCoreMat = null
   let arcHalo = null
   let arcHitMesh = null
@@ -232,6 +236,19 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       tonyHipsRest = tonyBones.Hips.position.clone()
     }
 
+    // Build retargeted mocap AnimationClips (Idle, Formal walk, Walk, Sprint) bound to tonyInner's 18-bone skeleton
+    const clips = buildTonyAnimationClips(tonyHipsRest)
+    tonyMixer = new T.AnimationMixer(tonyInner)
+    tonyActions = {}
+    for (const [k, clip] of Object.entries(clips)) {
+      const act = tonyMixer.clipAction(clip)
+      act.enabled = true
+      act.setLoop(T.LoopRepeat, Infinity)
+      act.setEffectiveWeight(k === 'idle' ? 1 : 0)
+      act.play()
+      tonyActions[k] = act
+    }
+
     mountChestArcReactor()
     return true
   }
@@ -424,6 +441,62 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     else if (humanJogBlend > 0.40) humanState = 'HUMAN_JOGGING'
     else if (speed > 0.25) humanState = strideSign < 0 ? 'HUMAN_WALKING_BACK' : 'HUMAN_WALKING'
     else humanState = 'HUMAN_IDLE'
+
+    // Primary Ground Locomotion: Real Retargeted Mocap AnimationMixer (Idle / Formal Walk / Walk / Sprint)
+    // Smoothly cross-faded with speed-locked timeScale (zero foot sliding, natural arm/leg/hip/spine motion!)
+    if (tonyMixer && tonyActions && landed && tapAmt <= 0.05 && tPoseAmt <= 0.05 && humanWallBump <= 0.2) {
+      let tIdle = 0, tFormal = 0, tWalk = 0, tSprint = 0
+      if (speed < 0.22) {
+        tIdle = 1
+      } else if (speed < 2.6) {
+        const f = T.MathUtils.clamp((speed - 0.22) / 1.4, 0, 1)
+        tIdle = 1 - f
+        tFormal = f
+      } else if (speed < 5.0 && !(sprinting && speed > 4.4)) {
+        const f = T.MathUtils.clamp((speed - 2.6) / 1.8, 0, 1)
+        tFormal = 1 - f
+        tWalk = f
+      } else {
+        const f = T.MathUtils.clamp((speed - 4.4) / 1.8, 0, 1)
+        tWalk = 1 - f
+        tSprint = f
+      }
+      wIdle = T.MathUtils.damp(wIdle, tIdle, 9, dt)
+      wFormal = T.MathUtils.damp(wFormal, tFormal, 9, dt)
+      wWalk = T.MathUtils.damp(wWalk, tWalk, 9, dt)
+      wSprint = T.MathUtils.damp(wSprint, tSprint, 8, dt)
+      const wSum = wIdle + wFormal + wWalk + wSprint || 1
+      tonyActions.idle.setEffectiveWeight(wIdle / wSum)
+      tonyActions.formalWalk.setEffectiveWeight(wFormal / wSum)
+      tonyActions.walk.setEffectiveWeight(wWalk / wSum)
+      tonyActions.sprint.setEffectiveWeight(wSprint / wSum)
+
+      // Speed-locked playback rate so feet never slide (and smoothly reverses when walking backwards)
+      tonyActions.idle.setEffectiveTimeScale(1.0)
+      tonyActions.formalWalk.setEffectiveTimeScale(strideSign * T.MathUtils.clamp(speed / 1.45, 0.45, 1.9))
+      tonyActions.walk.setEffectiveTimeScale(strideSign * T.MathUtils.clamp(speed / 1.75, 0.45, 2.1))
+      tonyActions.sprint.setEffectiveTimeScale(strideSign * T.MathUtils.clamp(speed / 5.2, 0.72, 1.5))
+
+      tonyMixer.update(dt)
+
+      // Subtle additive GTA V polish on top of mocap (landing crouch, turn banking, head look anticipation)
+      if (tonyHipsRest && (landAbsorb > 0.01 || humanStopPlant > 0.01)) {
+        const landDip = -(0.095 * landIntensity) * Math.sin(landAbsorb * Math.PI)
+        const stopDip = -0.035 * humanStopPlant
+        tonyBones.Hips.position.y += landDip + stopDip
+      }
+      if (Math.abs(humanTurnLean) > 0.004 && tonyBones.Spine) {
+        qTmp.setFromEuler(eTmp.set(0, 0, humanTurnLean * 0.55, 'YXZ'))
+        tonyBones.Spine.quaternion.multiply(qTmp)
+      }
+      const headLookTurn = T.MathUtils.clamp(humanTurnVel * 0.09, -0.30, 0.30)
+      if (Math.abs(headLookTurn) > 0.004 && tonyBones.Head) {
+        qTmp.setFromEuler(eTmp.set(0, headLookTurn, 0, 'YXZ'))
+        tonyBones.Head.quaternion.multiply(qTmp)
+      }
+      tonyRoot.updateMatrixWorld(true)
+      return
+    }
 
     const s = Math.sin(humanStride)
     const c = Math.cos(humanStride)

@@ -5,6 +5,7 @@ import {Reflector} from 'three/addons/objects/Reflector.js'
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js'
 import {getTonyTemplate, getArcReactorTemplate, loadSuitAsset, preloadAllHangarSuits} from './mark85.js'
 import {buildSuitAssemblyRig} from './suit-assembly.js'
+import {buildTonyAnimationClips} from './tony-anims.js'
 import {detectDeviceProfile} from './device-tier.js'
 
 const PI=Math.PI, TAU=2*PI, {clamp,lerp,smoothstep}=T.MathUtils
@@ -389,7 +390,7 @@ export function hangar(world,hero,suits){
   tonyHolder.position.set(0,.15,0)
   tonyHolder.rotation.y=0 // faces -Z toward the semicircular suit pods (camera behind Tony!)
   labRoom.add(tonyHolder)
-  let tonyAvatar=null,tonyBones=null,tonyRest=null,tonyArcMat=null,tonyArcHalo=null,tonyArcHit=null,tonyArcGrp=null,tonyArcModelMounted=false,tonyArcEmits=[],tonyArcPulse=0
+  let tonyAvatar=null,tonyBones=null,tonyRest=null,tonyHangarMixer=null,tonyArcMat=null,tonyArcHalo=null,tonyArcHit=null,tonyArcGrp=null,tonyArcModelMounted=false,tonyArcEmits=[],tonyArcPulse=0
   function attachHangarArcModel(){
     if(tonyArcModelMounted||!tonyArcGrp)return
     const tpl=getArcReactorTemplate()
@@ -455,6 +456,12 @@ export function hangar(world,hero,suits){
       }
     })
     mountHangarArcReactor()
+    const hipsRest=tonyBones.Hips?tonyBones.Hips.position.clone():new T.Vector3(0,1,0)
+    const hangarClips=buildTonyAnimationClips(hipsRest)
+    tonyHangarMixer=new T.AnimationMixer(tonyAvatar)
+    const idleAct=tonyHangarMixer.clipAction(hangarClips.idle)
+    idleAct.setLoop(T.LoopRepeat,Infinity)
+    idleAct.play()
     tonyHolder.add(tonyAvatar)
     tonyAvatar.updateMatrixWorld(true)
   }
@@ -739,7 +746,8 @@ export function hangar(world,hero,suits){
         }
       }
     }else{
-      applyTonyArcTap(0)
+      if(tonyHangarMixer&&tonyAvatar?.visible)tonyHangarMixer.update(dt)
+      else applyTonyArcTap(0)
       const idleEmit=2.0+.35*Math.sin(t*3.2)+4.2*tonyArcPulse
       if(tonyArcMat)tonyArcMat.emissiveIntensity=idleEmit
       for(const em of tonyArcEmits)em.emissiveIntensity=idleEmit
