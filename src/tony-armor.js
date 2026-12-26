@@ -46,8 +46,19 @@ export function createTonyArmorSystem(hero, hooks = {}) {
   let arcPulse = 0
   let humanStride = 0
   let humanMoveBlend = 0
-  let humanRunBlend = 0
+  let humanJogBlend = 0
+  let humanSprintBlend = 0
+  let humanTurnVel = 0
+  let humanTurnLean = 0
+  let humanBodyYawOff = 0
+  let humanStopPlant = 0
+  let humanWallBump = 0
+  let prevGroundSpeed = 0
+  let prevMoveYaw = 0
+  let hasPrevMoveYaw = false
+  let peakFallVy = 0
   let landAbsorb = 0
+  let landIntensity = 0.6
   let wasAirborne = false
   let wristCamWeight = 0
   const savedHeroVis = new Map()
@@ -294,7 +305,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     setIronManSuitVisible(true)
   }
 
-  // Natural procedural humanoid locomotion + wrist click + clean T-pose suit-up/suit-down animation.
+  // GTA V-Style Weighty, Smooth Humanoid Locomotion State Machine + Blend Tree + Ground Foot-Plant IK.
   function animateHumanTony(dt, time, move = {}, tapAmt = 0, tPoseAmt = 0) {
     if (!tonyRoot || !tonyRoot.visible || !tonyBones?.Hips) return
 
@@ -302,91 +313,178 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     const landed = move.landed !== false
     const vy = move.vy || 0
     const sprinting = !!move.sprint
+    const fwdIn = move.forward || 0
+    const sideIn = move.side || 0
+    const camYaw = move.yaw || 0
+    const vx = move.vx || 0
+    const vz = move.vz || 0
 
-    // Detect landing impact for knee absorption
-    if (!landed) wasAirborne = true
-    else if (wasAirborne) {
+    // Wall / obstacle collision stumble impulse (GTA V balance recovery)
+    if (move.wallBump > 0) {
+      humanWallBump = Math.min(1, Math.max(humanWallBump, move.wallBump))
+    }
+    humanWallBump = Math.max(0, humanWallBump - dt * 2.8)
+
+    // Height-scaled jump & landing impact absorption (small hop vs medium drop vs heavy fall)
+    if (!landed) {
+      wasAirborne = true
+      if (vy < peakFallVy) peakFallVy = vy
+    } else if (wasAirborne) {
       wasAirborne = false
+      const impactSpd = Math.abs(peakFallVy)
+      landIntensity = T.MathUtils.clamp((impactSpd - 3.0) / 14.0, 0.38, 1.35)
       landAbsorb = 1.0
+      peakFallVy = 0
     }
-    landAbsorb = Math.max(0, landAbsorb - dt * 4.5)
+    landAbsorb = Math.max(0, landAbsorb - dt * (landIntensity > 1.0 ? 2.6 : 4.2))
 
-    // Smoothly blend idle -> walking -> running
-    const targetMove = landed ? Math.min(1, speed / 3.2) : 0
-    const targetRun = landed && sprinting && speed > 4.5 ? 1 : 0
-    humanMoveBlend = T.MathUtils.damp(humanMoveBlend, targetMove, 10, dt)
-    humanRunBlend = T.MathUtils.damp(humanRunBlend, targetRun, 8, dt)
+    // Detect sharp deceleration / stopping plant (GTA V weight transfer on hard stop)
+    const decel = (prevGroundSpeed - speed) / Math.max(0.016, dt)
+    if (landed && decel > 8.5 && prevGroundSpeed > 3.0) {
+      humanStopPlant = Math.min(1, humanStopPlant + 0.65)
+    }
+    humanStopPlant = Math.max(0, humanStopPlant - dt * 4.0)
+    prevGroundSpeed = speed
 
-    // Advance stride phase proportional to actual ground speed (zero foot sliding!)
-    if (landed && speed > 0.25) {
-      const freq = T.MathUtils.lerp(5.8, 9.2, humanRunBlend)
-      humanStride += dt * freq * Math.min(1.4, speed / 5.5)
+    // Smooth GTA V 4-tier locomotion blend tree: Idle (0) -> Walk (0..4.2) -> Jog (4.2..6.2) -> Sprint (6.2..7.8)
+    const targetMove = landed ? T.MathUtils.clamp(speed / 2.2, 0, 1) : 0
+    const targetJog = landed ? T.MathUtils.clamp((speed - 3.6) / 2.2, 0, 1) : 0
+    const targetSprint = landed && sprinting ? T.MathUtils.clamp((speed - 5.4) / 2.0, 0, 1) : 0
+    humanMoveBlend = T.MathUtils.damp(humanMoveBlend, targetMove, 9, dt)
+    humanJogBlend = T.MathUtils.damp(humanJogBlend, targetJog, 7.5, dt)
+    humanSprintBlend = T.MathUtils.damp(humanSprintBlend, targetSprint, 6.5, dt)
+
+    // Smooth GTA V directional body turning (45°, 90°, 180° & gradual curves — never snaps robotically!)
+    let targetBodyYawOff = 0
+    let strideSign = 1
+    if (landed && speed > 0.35) {
+      // Actual velocity heading in world space vs character root facing (-sin(camYaw), -cos(camYaw))
+      const velYaw = Math.atan2(-vx, -vz)
+      let relYaw = Math.atan2(Math.sin(velYaw - camYaw), Math.cos(velYaw - camYaw))
+      // For pure backward walk (S key only), walk backwards naturally; for diagonal/side/forward, orient body smoothly toward travel
+      if (fwdIn < -0.25 && Math.abs(sideIn) < 0.25 && speed < 4.5) {
+        targetBodyYawOff = 0
+        strideSign = -1
+      } else {
+        targetBodyYawOff = T.MathUtils.clamp(relYaw, -Math.PI, Math.PI)
+        strideSign = 1
+      }
+      if (hasPrevMoveYaw) {
+        const dYaw = Math.atan2(Math.sin(velYaw - prevMoveYaw), Math.cos(velYaw - prevMoveYaw))
+        const rawTurnVel = T.MathUtils.clamp(dYaw / Math.max(0.016, dt), -6, 6)
+        humanTurnVel = T.MathUtils.damp(humanTurnVel, rawTurnVel, 8, dt)
+      }
+      prevMoveYaw = velYaw
+      hasPrevMoveYaw = true
+    } else {
+      hasPrevMoveYaw = false
+      humanTurnVel = T.MathUtils.damp(humanTurnVel, 0, 9, dt)
     }
 
-    // Determine human state
+    // Damped body-yaw offset with shortest-angle wrap (smooth 45°/90°/180° turn rate)
+    const yawDiff = Math.atan2(Math.sin(targetBodyYawOff - humanBodyYawOff), Math.cos(targetBodyYawOff - humanBodyYawOff))
+    const turnResponsiveness = Math.abs(yawDiff) > 2.1 ? 6.2 : 9.5
+    humanBodyYawOff += yawDiff * (1 - Math.exp(-dt * turnResponsiveness))
+    tonyRoot.rotation.y = (tapAmt > 0.05 || tPoseAmt > 0.05) ? T.MathUtils.damp(tonyRoot.rotation.y, 0, 14, dt) : humanBodyYawOff
+
+    // High-speed turn bank/lean (GTA V centrifugal body lean into turns)
+    const targetLean = landed ? T.MathUtils.clamp(-humanTurnVel * Math.min(1, speed / 5.5) * 0.095, -0.22, 0.22) : 0
+    humanTurnLean = T.MathUtils.damp(humanTurnLean, targetLean, 7.5, dt)
+
+    // Speed-locked stride phase (strideLength scales realistically from walk 1.35m -> jog 1.85m -> sprint 2.35m = ZERO foot sliding!)
+    if (landed && speed > 0.18) {
+      const strideLen = T.MathUtils.lerp(1.35, 2.30, humanJogBlend * 0.55 + humanSprintBlend * 0.45)
+      humanStride += strideSign * (speed * dt / strideLen) * Math.PI * 2
+    } else if (landed) {
+      // Smoothly settle stride phase toward neutral double-support standing pose when stopped
+      const nearestStop = Math.round(humanStride / Math.PI) * Math.PI
+      humanStride = T.MathUtils.damp(humanStride, nearestStop, 10, dt)
+    }
+
+    // Determine exact locomotion state
     if (tapAmt > 0.05) humanState = 'ARC_REACTOR_ACTIVATION'
     else if (state === 'equipping') humanState = 'SUIT_EQUIPPING'
     else if (state === 'removing') humanState = 'SUIT_UNEQUIPPING'
+    else if (humanWallBump > 0.25) humanState = 'HUMAN_STUMBLE'
     else if (!landed) humanState = vy > 1.0 ? 'HUMAN_JUMPING' : 'HUMAN_FALLING'
-    else if (speed > 4.8 && sprinting) humanState = 'HUMAN_RUNNING'
-    else if (speed > 0.35) humanState = 'HUMAN_WALKING'
+    else if (landAbsorb > 0.35 && landIntensity > 0.75) humanState = 'HUMAN_LANDING'
+    else if (humanSprintBlend > 0.45) humanState = 'HUMAN_SPRINTING'
+    else if (humanJogBlend > 0.40) humanState = 'HUMAN_JOGGING'
+    else if (speed > 0.25) humanState = strideSign < 0 ? 'HUMAN_WALKING_BACK' : 'HUMAN_WALKING'
     else humanState = 'HUMAN_IDLE'
 
     const s = Math.sin(humanStride)
     const c = Math.cos(humanStride)
     const mb = humanMoveBlend
-    const rb = humanRunBlend
-    const breath = Math.sin(time * 2.1)
+    const jb = humanJogBlend
+    const sb = humanSprintBlend
+    const rb = jb * 0.55 + sb * 0.45
+    const breath = Math.sin(time * 2.0)
+    const idleShift = Math.sin(time * 0.65) * (1 - mb)
 
-    // 1. Hips: vertical stride bob + landing crouch + pelvic counter-rotation
+    // 1. Hips + Lightweight Foot-Plant Ground IK:
+    // Lower pelvis by exact geometric leg drop L*(1 - cos(thighAngle)) so the stance foot NEVER floats or sinks!
+    const legSwing = (0.40 + 0.26 * jb + 0.20 * sb) * mb
+    const geomDrop = landed ? 0.82 * (1 - Math.cos(Math.abs(s) * legSwing * 0.72)) : 0
     if (tonyHipsRest) {
-      const strideBob = Math.abs(c) * (0.028 + 0.025 * rb) * mb
-      const landDip = -0.10 * Math.sin(landAbsorb * Math.PI)
+      const strideLift = Math.abs(c) * (0.018 + 0.022 * rb) * mb
+      const landDip = -(0.095 * landIntensity) * Math.sin(landAbsorb * Math.PI)
+      const stopDip = -0.04 * humanStopPlant
+      const stumbleDip = -0.05 * humanWallBump
       tonyBones.Hips.position.set(
-        tonyHipsRest.x,
-        tonyHipsRest.y + strideBob + landDip + 0.006 * breath * (1 - mb),
+        tonyHipsRest.x + idleShift * 0.012,
+        tonyHipsRest.y - geomDrop + strideLift + landDip + stopDip + stumbleDip + 0.005 * breath * (1 - mb),
         tonyHipsRest.z
       )
     }
     const hipTwist = s * (0.08 + 0.06 * rb) * mb
-    const hipTilt = c * 0.03 * mb
-    setBoneLocalEuler('Hips', 0, hipTwist, hipTilt)
+    const hipTilt = c * (0.032 + 0.015 * rb) * mb + humanTurnLean * 0.45 + idleShift * 0.022
+    const hipPitch = (0.06 * landIntensity * Math.sin(landAbsorb * Math.PI)) - 0.14 * humanWallBump
+    setBoneLocalEuler('Hips', hipPitch, hipTwist, hipTilt)
 
-    // 2. Spine & Torso: forward lean when running, breathing when idle, counter-twist to hips
-    const forwardLean = (0.06 + 0.14 * rb) * mb + (landed ? 0 : (vy < -3 ? 0.14 : -0.06))
-    setBoneLocalEuler('Spine', forwardLean * 0.5, -hipTwist * 0.45, 0)
-    setBoneLocalEuler('Spine1', forwardLean * 0.5 + 0.015 * breath, -hipTwist * 0.45, 0)
-    setBoneLocalEuler('Spine2', 0.015 * breath, -hipTwist * 0.25, 0)
+    // 2. Spine & Torso: GTA V forward acceleration lean, turn banking, braking uprightness, wall-bump recoil
+    const forwardLean = (0.04 + 0.11 * jb + 0.12 * sb) * mb * strideSign
+      - 0.10 * humanStopPlant
+      - 0.22 * humanWallBump
+      + (0.14 * landIntensity * Math.sin(landAbsorb * Math.PI))
+      + (landed ? 0 : (vy < -3 ? 0.16 : -0.08))
+    const spineTwist = -hipTwist * 0.55 + T.MathUtils.clamp(humanTurnVel * 0.06, -0.22, 0.22)
+    setBoneLocalEuler('Spine', forwardLean * 0.45, spineTwist * 0.5, humanTurnLean * 0.45)
+    setBoneLocalEuler('Spine1', forwardLean * 0.35 + 0.014 * breath, spineTwist * 0.4, humanTurnLean * 0.35)
+    setBoneLocalEuler('Spine2', forwardLean * 0.20 + 0.014 * breath, spineTwist * 0.25, humanTurnLean * 0.2)
 
-    // 3. Legs: natural walking/running gait with knee flexion, or jumping/falling tuck!
+    // 3. Legs & Feet: heel-to-toe gait, natural knee flexion, landing crouch, airborne tuck
     if (landed) {
-      const legSwing = (0.48 + 0.32 * rb) * mb
-      const lThigh = s * legSwing
-      const rThigh = -s * legSwing
-      // Knee bends smoothly during swing lift (never hyperextends!)
-      const lKnee = Math.max(0, -c) * (0.52 + 0.38 * rb) * mb + 0.22 * landAbsorb
-      const rKnee = Math.max(0, c) * (0.52 + 0.38 * rb) * mb + 0.22 * landAbsorb
-      setBoneLocalEuler('LeftUpLeg', lThigh - 0.12 * landAbsorb, 0, 0)
+      const lThigh = s * legSwing - 0.16 * landIntensity * landAbsorb - 0.12 * humanStopPlant
+      const rThigh = -s * legSwing - 0.16 * landIntensity * landAbsorb + 0.08 * humanStopPlant
+      // Knee bends smoothly during swing lift + absorbs landing impact & hard stops (never hyperextends!)
+      const lKnee = Math.max(0, -c * strideSign) * (0.48 + 0.32 * jb + 0.22 * sb) * mb
+        + (0.34 * landIntensity) * landAbsorb + 0.18 * humanStopPlant + 0.16 * humanWallBump
+      const rKnee = Math.max(0, c * strideSign) * (0.48 + 0.32 * jb + 0.22 * sb) * mb
+        + (0.34 * landIntensity) * landAbsorb + 0.12 * humanStopPlant + 0.16 * humanWallBump
+      // Subtle heel-strike / toe-off ankle articulation
+      const lAnkle = lKnee * 0.32 + Math.max(0, s * strideSign) * 0.14 * mb
+      const rAnkle = rKnee * 0.32 + Math.max(0, -s * strideSign) * 0.14 * mb
+      setBoneLocalEuler('LeftUpLeg', lThigh, 0, -0.02 * (1 - mb))
       setBoneLocalEuler('LeftLeg', -lKnee, 0, 0)
-      setBoneLocalEuler('LeftFoot', lKnee * 0.35, 0, 0)
-      setBoneLocalEuler('RightUpLeg', rThigh - 0.12 * landAbsorb, 0, 0)
+      setBoneLocalEuler('LeftFoot', lAnkle, 0, 0)
+      setBoneLocalEuler('RightUpLeg', rThigh, 0, 0.02 * (1 - mb))
       setBoneLocalEuler('RightLeg', -rKnee, 0, 0)
-      setBoneLocalEuler('RightFoot', rKnee * 0.35, 0, 0)
+      setBoneLocalEuler('RightFoot', rAnkle, 0, 0)
     } else {
-      // Natural airborne jump/fall posture with gentle wind balance
-      const fallFlutter = Math.sin(time * 7.5) * 0.08
-      const tuck = vy > 0 ? 0.42 : 0.26
-      setBoneLocalEuler('LeftUpLeg', tuck + fallFlutter, 0, -0.06)
-      setBoneLocalEuler('LeftLeg', -(tuck * 1.35), 0, 0)
-      setBoneLocalEuler('LeftFoot', 0.20, 0, 0)
-      setBoneLocalEuler('RightUpLeg', tuck * 0.7 - fallFlutter, 0, 0.06)
-      setBoneLocalEuler('RightLeg', -(tuck * 1.1), 0, 0)
+      // Natural airborne jump takeoff & falling posture with wind balance
+      const fallFlutter = Math.sin(time * 7.2) * 0.07
+      const tuck = vy > 1.5 ? 0.48 : vy < -8 ? 0.34 : 0.24
+      setBoneLocalEuler('LeftUpLeg', tuck + fallFlutter, 0, -0.05)
+      setBoneLocalEuler('LeftLeg', -(tuck * 1.38), 0, 0)
+      setBoneLocalEuler('LeftFoot', 0.22, 0, 0)
+      setBoneLocalEuler('RightUpLeg', tuck * 0.65 - fallFlutter, 0, 0.05)
+      setBoneLocalEuler('RightLeg', -(tuck * 1.05), 0, 0)
       setBoneLocalEuler('RightFoot', 0.18, 0, 0)
     }
 
-    // 4. Arms & Head: clean horizontal T-pose during armor snap/detach, Chest Arc Reactor tap gesture, or natural human gait!
+    // 4. Arms & Head: nanotech assembly pose, Chest Arc Reactor tap, wall-bump brace, or GTA V natural gait!
     if (tPoseAmt > 0.001) {
-      // Smooth raise into open armor-assembly stance while armor snaps on/off
       setBoneLocalEuler('LeftArm', 0, 0, -0.52 * tPoseAmt)
       setBoneLocalEuler('LeftForeArm', 0, 0, 0)
       setBoneLocalEuler('LeftHand', 0, 0, 0)
@@ -396,45 +494,40 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       setBoneLocalEuler('Neck', 0, 0, 0)
       setBoneLocalEuler('Head', 0, 0, 0)
     } else if (tapAmt > 0.001) {
-      // CHEST ARC REACTOR ACTIVATION:
-      // Right arm reaches smoothly across to tap the glowing Arc Reactor in the center of Tony's chest;
-      // Left arm stays relaxed at his side; head dips slightly toward his chest!
       setBoneLocalEuler('LeftArm', 0.06 * tapAmt, 0, 0.04 * tapAmt)
       setBoneLocalEuler('LeftForeArm', -0.14 * tapAmt, 0, 0)
       setBoneLocalEuler('LeftHand', 0, 0, 0)
-
       setBoneLocalEuler('RightArm', -0.85 * tapAmt, -0.55 * tapAmt, 0.35 * tapAmt)
       setBoneLocalEuler('RightForeArm', -1.15 * tapAmt, -0.35 * tapAmt, -0.22 * tapAmt)
       setBoneLocalEuler('RightHand', 0.12 * tapAmt, 0.18 * tapAmt, 0)
-
       setBoneLocalEuler('Neck', 0.16 * tapAmt, 0, 0)
       setBoneLocalEuler('Head', 0.18 * tapAmt, 0, 0)
     } else if (landed) {
-      // Natural human arm swing: relaxed straight-down at idle (zero zombie forward arms!),
-      // opposite-phase shoulder swing + gentle natural elbow flexion on forward swing while walking/jogging!
-      const armSwing = (0.36 + 0.34 * rb) * mb
-      const lSwing = -s * armSwing
-      const rSwing = s * armSwing
-      const lElbow = (0.04 + 0.14 * rb) * mb + Math.max(0, -lSwing) * 0.42
-      const rElbow = (0.04 + 0.14 * rb) * mb + Math.max(0, -rSwing) * 0.42
-      setBoneLocalEuler('LeftArm', lSwing, 0, 0.025 * breath)
+      // Opposite-phase arm swing scaled smoothly from relaxed idle -> walk -> athletic jog -> pump sprint
+      const armSwing = (0.34 + 0.28 * jb + 0.26 * sb) * mb
+      const lSwing = -s * armSwing * strideSign - 0.52 * humanWallBump - 0.24 * landAbsorb
+      const rSwing = s * armSwing * strideSign - 0.52 * humanWallBump - 0.24 * landAbsorb
+      const lElbow = (0.04 + 0.34 * jb + 0.36 * sb) * mb + Math.max(0, -lSwing) * 0.42 + 0.55 * humanWallBump + 0.28 * landAbsorb
+      const rElbow = (0.04 + 0.34 * jb + 0.36 * sb) * mb + Math.max(0, -rSwing) * 0.42 + 0.55 * humanWallBump + 0.28 * landAbsorb
+      const flareOut = 0.025 * breath + 0.22 * landAbsorb + 0.16 * humanWallBump + 0.12 * humanStopPlant
+      setBoneLocalEuler('LeftArm', lSwing, 0, flareOut)
       setBoneLocalEuler('LeftForeArm', -lElbow, 0, 0)
-      setBoneLocalEuler('LeftHand', 0, 0, 0)
+      setBoneLocalEuler('LeftHand', 0.06 * humanWallBump, 0, 0)
 
-      setBoneLocalEuler('RightArm', rSwing, 0, -0.025 * breath)
+      setBoneLocalEuler('RightArm', rSwing, 0, -flareOut)
       setBoneLocalEuler('RightForeArm', -rElbow, 0, 0)
-      setBoneLocalEuler('RightHand', 0, 0, 0)
+      setBoneLocalEuler('RightHand', 0.06 * humanWallBump, 0, 0)
 
-      // Stabilize head looking forward with subtle natural idle gaze
-      setBoneLocalEuler('Neck', -forwardLean * 0.35, 0, 0)
-      setBoneLocalEuler('Head', -forwardLean * 0.35 + 0.02 * Math.sin(time * 0.9), 0.04 * Math.sin(time * 0.65) * (1 - mb), 0)
+      // Head anticipates turns naturally & stays level during locomotion
+      const headLookTurn = T.MathUtils.clamp(humanTurnVel * 0.11, -0.35, 0.35)
+      setBoneLocalEuler('Neck', -forwardLean * 0.35, headLookTurn * 0.45, -humanTurnLean * 0.35)
+      setBoneLocalEuler('Head', -forwardLean * 0.35 + 0.02 * Math.sin(time * 0.9), headLookTurn * 0.55 + 0.05 * Math.sin(time * 0.65) * (1 - mb), -humanTurnLean * 0.25)
     } else {
-      // Natural airborne jump/fall balance arms (held out slightly for balance, never clamped to chest!)
       const wave = Math.sin(time * 6.5) * 0.10
-      setBoneLocalEuler('LeftArm', -0.25 + wave, 0, -0.38)
-      setBoneLocalEuler('LeftForeArm', -0.32, 0, 0)
-      setBoneLocalEuler('RightArm', -0.25 - wave, 0, 0.38)
-      setBoneLocalEuler('RightForeArm', -0.32, 0, 0)
+      setBoneLocalEuler('LeftArm', -0.28 + wave, 0, -0.42)
+      setBoneLocalEuler('LeftForeArm', -0.34, 0, 0)
+      setBoneLocalEuler('RightArm', -0.28 - wave, 0, 0.42)
+      setBoneLocalEuler('RightForeArm', -0.34, 0, 0)
       setBoneLocalEuler('Neck', 0.06, 0, 0)
       setBoneLocalEuler('Head', 0.08, 0, 0)
     }

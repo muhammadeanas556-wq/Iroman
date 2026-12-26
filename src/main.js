@@ -146,7 +146,7 @@ async function launch(){
   }})
  const stats=createStats({pos,vel,city,actions,blocks,enabled:!stepping,click:()=>sound.click()})
  const acro=flightMoves(sound)
- let boostLift=0,flightAngle=0,roofTone=0
+ let boostLift=0,flightAngle=0,roofTone=0,tonyWallBump=0
  function overview(on){
    if(mode!=='home')return
    if(on)lockSuit()
@@ -1174,8 +1174,8 @@ async function launch(){
    let dest=direction(yaw,flying?pitch:0).multiplyScalar(forward).addScaledVector(lateral,side*.96)
    if(flying)dest.y+=climb*.93
    if(dest.lengthSq()>1)dest.normalize()
-   const runSpd=isTonyHuman()?4.2:avengerCtrl.isCustomHero?(avengerCtrl.hero.runSpeed||kit.run):kit.run
-  const sprSpd=isTonyHuman()?7.2:avengerCtrl.isCustomHero?(avengerCtrl.hero.sprintSpeed||kit.sprint):kit.sprint
+   const runSpd=isTonyHuman()?3.9:avengerCtrl.isCustomHero?(avengerCtrl.hero.runSpeed||kit.run):kit.run
+  const sprSpd=isTonyHuman()?7.4:avengerCtrl.isCustomHero?(avengerCtrl.hero.sprintSpeed||kit.sprint):kit.sprint
   const speed=flying?(burning?kit.boost:kit.cruise):(fast?sprSpd:runSpd)*(forward<0?.72:1)
    dest.multiplyScalar(speed)
    // Spread wings conserve forward speed. A turn, brake, landing or losing
@@ -1207,7 +1207,10 @@ async function launch(){
    }
    else{
      const isHeavy=suit===HULKBUSTER_SUIT
-     const gDamp=isHeavy?11:15
+     // GTA V weighty human acceleration & deceleration for civilian Tony Stark (no instant starts/stops!)
+     const isHuman=isTonyHuman()
+     const stopping=isHuman&&dest.lengthSq()<.01
+     const gDamp=isHuman?(stopping?10.5:7.2):(isHeavy?11:15)
      vel.x=damp(vel.x,dest.x,gDamp,dt);vel.z=damp(vel.z,dest.z,gDamp,dt)
      vel.y=Math.max(-68,vel.y-(isHeavy?38:34)*dt)
    }
@@ -1232,6 +1235,9 @@ async function launch(){
          if(climb<0||!flying){flying=false;if(vel.y< -17){shake=.11;sound.impact()}}
        }
        const n=impact.normal,into=Math.min(0,vel.dot(n))
+       if(isTonyHuman()&&Math.abs(n.y)<.64&&-into>2.2){
+         tonyWallBump=Math.min(1,(-into-1.8)/5.5)
+       }
        vel.addScaledVector(n,-into)
        // Static friction on a rolling deck. Do not accumulate a sideways
        // component from gravity while the pilot has no movement input.
@@ -1489,8 +1495,13 @@ async function launch(){
      camera.fov=damp(camera.fov,desired,6,dt)
      const chase=boost*(1-tracking)*(1-aim)*(1-orbit)
      const hbCam=suit===HULKBUSTER_SUIT?1:0
-     camDist=damp(camDist,4.4+2.15*hbCam+1.17*tunnel+.39*opening+1.49*sweepView+.47*rollView-.493*glidePose-.97*hoverView-1.82*glide-.873*chase-1.19*tracking-.424*pushIn-.45*boost-1.45*aim+fight*.75+core*.48+(actions.holding?1.18:0)+Math.min(.95,vel.length()*.022)*(1-tracking),6,dt)
-     offset=damp(offset,.79*(1-sweepView)*(1-tracking)+.35*hbCam+.168*hoverView-.73*glide-.24*aero.slip*(1-aim)+aim*.13-.74*boost-.34*fight+.68*core,6,dt)
+     const humanCam=isTonyHuman()?1:0
+     const humanSpdNorm=humanCam?Math.min(1,vel.length()/7.4):0
+     if(humanCam)camera.fov=damp(camera.fov,54+5.5*humanSpdNorm,5.5,dt)
+     const wantDist=humanCam?(3.25+.65*humanSpdNorm):(4.4+2.15*hbCam+1.17*tunnel+.39*opening+1.49*sweepView+.47*rollView-.493*glidePose-.97*hoverView-1.82*glide-.873*chase-1.19*tracking-.424*pushIn-.45*boost-1.45*aim+fight*.75+core*.48+(actions.holding?1.18:0)+Math.min(.95,vel.length()*.022)*(1-tracking))
+     camDist=damp(camDist,wantDist,humanCam?5.2:6,dt)
+     const wantOff=humanCam?.42:(.79*(1-sweepView)*(1-tracking)+.35*hbCam+.168*hoverView-.73*glide-.24*aero.slip*(1-aim)+aim*.13-.74*boost-.34*fight+.68*core)
+     offset=damp(offset,wantOff,humanCam?5.5:6,dt)
      const base=pos.clone().addScaledVector(up,1.34+.82*hbCam+.174*opening*opening)
      const vertical=new V().crossVectors(lateral,heading)
      base.y-=.526*rollView+.388*glidePose+.393*hoverView+.186*glide+.223*chase+.436*tracking+.04*opening-.17*pushIn+.37*plantView
@@ -1857,7 +1868,7 @@ async function launch(){
      port.update(dt,pos,vel,flying,!flying&&landed)
      port.separate(pos,vel)
      scene.userData.classicFlight=mode==='play'&&!invasion.active&&!course.active&&!actions.incidents.active
-     pose(dt);if(mode==='play')tonyArmor?.update?.(Math.min(.05,Math.max(.0001,raw)),time,{speed:Math.hypot(vel.x,vel.z),vy:vel.y,landed,sprint:pressed('ShiftLeft','ShiftRight'),flying});cameraFrame(Math.min(.05,Math.max(.0001,raw)))
+     pose(dt);if(mode==='play'){const wb=tonyWallBump;tonyWallBump=0;tonyArmor?.update?.(Math.min(.05,Math.max(.0001,raw)),time,{speed:Math.hypot(vel.x,vel.z),vx:vel.x,vz:vel.z,yaw,forward:(pressed('KeyW')?1:0)-(pressed('KeyS')?1:0),side:(pressed('KeyD')?1:0)-(pressed('KeyA')?1:0),vy:vel.y,landed,sprint:pressed('ShiftLeft','ShiftRight'),flying,wallBump:wb})}cameraFrame(Math.min(.05,Math.max(.0001,raw)))
      targetLock?.update(camera,eye(),mode==='play'&&!actions.dead&&!pier.riding)
      if(mode==='play'){
        actions.render(dt,yaw);if(!actions.dead)activateRift(dt);shoot();gear.draw();course.update(dt,eye(),camera,notify,sound.click);hud(dt);rideInfo()
