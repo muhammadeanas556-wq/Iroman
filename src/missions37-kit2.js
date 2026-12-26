@@ -475,7 +475,7 @@ export function giantCannon(w, x, z, { name = 'Colossus Energy Cannon', hp = 900
 export function dragon(w, x, y, z, { kind = 'fire', name = null, hp = 320, center, radius = 78, alt = 32, phase = 0 } = {}) {
   const isIce = kind === 'ice'
   const label = name || (isIce ? 'Frostfire Ice Dragon' : 'Doomfire Dragon')
-  const u = base(w, 'dragon', { w, hp, radius: 5.5, height: 4.5, blocks: false, targetable: true, name: label, kind, center: center.clone(), orbitR: radius, alt, angle: phase, rest: rnd(1.4, 2.4) })
+  const u = base(w, 'dragon', { w, hp, radius: 7.4, height: 6.2, flying: true, blocks: false, targetable: true, name: label, kind, center: center.clone(), orbitR: radius, alt, angle: phase, rest: rnd(1.2, 2.0) })
   u.pos.set(x, w.floor + y, z); u.group.position.copy(u.pos)
 
   const modelKey = isIce ? 'iceDragon' : 'fireDragon'
@@ -483,7 +483,7 @@ export function dragon(w, x, y, z, { kind = 'fire', name = null, hp = 320, cente
   let wings = null, tail = null, scaleM = null
   if (inst) {
     const m = inst.scene
-    m.scale.setScalar(2.1)
+    m.scale.setScalar(2.9)
     u.group.add(m); u.model = m; u.mats = inst.mats
     const mixer = new T.AnimationMixer(m), acts = {}
     for (const c of inst.clips || []) {
@@ -518,21 +518,24 @@ export function dragon(w, x, y, z, { kind = 'fire', name = null, hp = 320, cente
     if (wings) for (const wg of wings) wg.g.rotation.z = wg.s * (.25 + .55 * sin(w.time * 5.5))
     if (tail) tail.rotation.y = sin(w.time * 4.5) * .35
     if (w.dormant) return
-    u.angle += dt * .44
-    const gx = u.center.x + cos(u.angle) * u.orbitR, gz = u.center.z + sin(u.angle) * u.orbitR
-    const gy = w.floor + u.alt + sin(w.time * 1.4 + phase) * 7
-    const d = new V(gx - u.pos.x, gy - u.pos.y, gz - u.pos.z), l = d.length()
-    if (l > .5) u.pos.addScaledVector(d.multiplyScalar(1 / l), min(l, 26 * dt))
     const tgt = w.chest()
-    u.yaw = turn(u.yaw, aimFlat(u.pos, tgt), dt * 3.2)
+    // Active 3D pursuit of Iron Man (tracks upward, downward, forward, backward across the city!)
+    u.angle += dt * .58
+    const orbitDist = clamp(u.pos.distanceTo(tgt) * 0.45, 24, 54)
+    const gx = tgt.x + cos(u.angle) * orbitDist, gz = tgt.z + sin(u.angle) * orbitDist
+    const floorY = w.groundAt ? w.groundAt(u.pos.x, u.pos.z) : w.floor
+    const gy = max(floorY + 12, tgt.y + 10 + sin(w.time * 1.6 + phase) * 6)
+    const d = new V(gx - u.pos.x, gy - u.pos.y, gz - u.pos.z), l = d.length()
+    if (l > .5) u.pos.addScaledVector(d.multiplyScalar(1 / l), min(l, 34 * dt))
+    u.yaw = turn(u.yaw, aimFlat(u.pos, tgt), dt * 4.2)
     u.group.position.copy(u.pos); u.group.rotation.y = u.yaw
     u.rest -= dt
-    if (u.rest <= 0 && u.pos.distanceTo(tgt) < 165) {
-      u.rest = rnd(1.8, 2.8)
-      const mouth = u.pos.clone().add(new V(sin(u.yaw) * 7.5, 2.6, cos(u.yaw) * 7.5))
+    if (u.rest <= 0 && u.pos.distanceTo(tgt) < 190) {
+      u.rest = rnd(1.4, 2.2)
+      const mouth = u.pos.clone().add(new V(sin(u.yaw) * 8.5, 3.2, cos(u.yaw) * 8.5))
       const dir = tgt.clone().sub(mouth).normalize()
-      w.fireBolt(mouth, dir, { speed: 50, dmg: 0, owner: u, color: breathColor, shell: true, life: 3.4, blast: { r: 6.5, dmg: 38, player: 18 } })
-      w.hooks.fx?.flash(mouth, breathColor, 4.0, .16); w.hooks.sound?.impact?.(true)
+      w.fireBolt(mouth, dir, { speed: 54, dmg: 0, owner: u, color: breathColor, shell: true, life: 3.4, blast: { r: 6.5, dmg: 38, player: 18 } })
+      w.hooks.fx?.flash(mouth, breathColor, 4.4, .16); w.hooks.sound?.impact?.(true)
     }
   }
   u.onDeath = () => {

@@ -626,14 +626,19 @@ export function makeMissions(scene,hooks){
      {f:88,s:28,h:17.6},
      {f:114,s:0,h:18.8}
     ]
-    const baseHp=isAoU?78:Math.min(100,70+i*3)
-    const baseDmg=isAoU?28:Math.min(34,24+Math.floor(i*0.8))
+    const baseHp=80
+    const baseDmg=isAoU?24:Math.min(30,22+Math.floor(i*0.6))
     for(let g=0;g<count;g++){
      const [gk,gname]=GIANT_POOL[(isAoU?g:(i*2+g))%GIANT_POOL.length]
      const sl=slots[g]
      const gx=basePos.x+fwdX*sl.f+sideX*sl.s
      const gz=basePos.z+fwdZ*sl.f+sideZ*sl.s
-     giantMonster(w,gk,gx,gz,{name:gname,hp:baseHp+g*5,targetHeight:sl.h,dmg:baseDmg+Math.min(10,g*2)})
+     const placed=giantMonster(w,gk,gx,gz,{name:gname,hp:baseHp,targetHeight:sl.h,dmg:baseDmg+Math.min(6,g*2)})
+     if(placed?.pos){
+      w.collide(placed.pos,placed.radius||3.5,placed,true)
+      placed.pos.y=w.groundAt(placed.pos.x,placed.pos.z)
+      if(placed.group)placed.group.position.copy(placed.pos)
+     }
     }
    }
   }

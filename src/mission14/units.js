@@ -555,21 +555,23 @@ function updateRobotAI(u, w, dt) {
   const spd = spec.speed * phaseSpeedMul
 
   if (spec.flying) {
-    u.orbitAng += dt * (u.dodgeT > 0 ? 3.2 * u.dodgeDir : 0.95)
-    const wantR = u.dodgeT > 0 ? 22 : 16
+    // Active 3D pursuit: tracks Iron Man upward, downward, forward, and backward across the entire city!
+    u.orbitAng += dt * (u.dodgeT > 0 ? 3.2 * u.dodgeDir : 1.05)
+    const wantR = u.dodgeT > 0 ? 24 : clamp(dist * 0.45, 16, 36)
     const tx = P.x + cos(u.orbitAng) * wantR
     const tz = P.z + sin(u.orbitAng) * wantR
     const gy = w.groundAt ? w.groundAt(u.pos.x, u.pos.z) : w.floor
-    const ty = max(gy + 5.5, P.y + 4.5 + sin(u.age * 2.3 + u.id) * 2.5)
+    const ty = max(gy + 6.5, P.y + 5.5 + sin(u.age * 2.3 + u.id) * 3.0)
     const vx = tx - u.pos.x, vy = ty - u.pos.y, vz = tz - u.pos.z
     const l = hypot(vx, vy, vz) || 1
-    const moveSpd = min(spd, l * 2.2)
+    // Scale pursuit speed dynamically when Iron Man flies far away so flying enemies actively catch up!
+    const moveSpd = min(max(spd * 1.45, l * 0.85), max(38, spd * 2.2))
     u.pos.x += (vx / l) * moveSpd * dt
     u.pos.y += (vy / l) * moveSpd * dt
     u.pos.z += (vz / l) * moveSpd * dt
-    u.yaw = turn(u.yaw, face, dt * 6.5)
+    u.yaw = turn(u.yaw, face, dt * 7.2)
     if (u.model) {
-      u.model.rotation.z = clamp(-u.dodgeDir * (u.dodgeT > 0 ? 0.35 : 0.12), -0.4, 0.4)
+      u.model.rotation.z = clamp(-u.dodgeDir * (u.dodgeT > 0 ? 0.35 : 0.14), -0.4, 0.4)
       u.model.rotation.x = 0.14
     }
     u.playAnim?.('move', 0.2)

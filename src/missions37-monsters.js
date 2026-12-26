@@ -286,18 +286,35 @@ function animateProceduralMonster(u,dt){
   }
   if(u.act==='attack'){
    const p=clamp(u.atkT/max(.1,u.K.windup),0,1.45)
-   const isHeavy=u.K.style==='bruiser'||u.giant
+   const combo=(u.atkCombo||0)%3
+   const isSlam=combo===2||(u.K.style==='bruiser'&&combo===0)
    if(p<1){
-    // Wind-up: raise weapon arm (or both arms for heavy slam!)
-    spRx=-0.22*p;spRy=isHeavy?0:-0.45*p
-    rAX=-2.25*p;rFX=-0.35*p
-    if(isHeavy){lAX=-2.25*p;lFX=-0.35*p}
+    if(isSlam){
+     // Attack Style 3: Overhead double-hand heavy slam windup
+     spRx=-0.26*p;spRy=0
+     rAX=-2.35*p;rFX=-0.35*p;lAX=-2.35*p;lFX=-0.35*p
+    }else if(combo===1){
+     // Attack Style 2: Wide sweeping arm swing windup
+     spRx=-0.12*p;spRy=-0.62*p
+     rAX=-1.25*p;rAZ=0.65*p;rFX=-0.25*p;lAX=0.35*p
+    }else{
+     // Attack Style 1: Heavy right-hand punch windup
+     spRx=-0.18*p;spRy=-0.48*p
+     rAX=-1.95*p;rFX=-0.85*p;lAX=-0.55*p;lFX=-0.45*p
+    }
    }else{
-    // Active weapon slash / heavy slam follow-through!
     const f=clamp((p-1)/0.45,0,1),sw=1-f
-    spRx=0.42*sw;spRy=isHeavy?0:0.55*sw
-    rAX=-2.25*(1-sw*0.85)+0.45*sw;rFX=-0.15
-    if(isHeavy){lAX=-2.25*(1-sw*0.85)+0.45*sw;lFX=-0.15}
+    if(isSlam){
+     spRx=0.46*sw;spRy=0
+     rAX=-2.35*(1-sw*0.85)+0.55*sw;rFX=-0.15
+     lAX=-2.35*(1-sw*0.85)+0.55*sw;lFX=-0.15
+    }else if(combo===1){
+     spRx=0.22*sw;spRy=0.72*sw
+     rAX=-1.25*(1-sw*0.75)+0.4*sw;rAZ=-0.55*sw;rFX=-0.12
+    }else{
+     spRx=0.34*sw;spRy=0.58*sw
+     rAX=-1.35*sw;rFX=-0.10*sw
+    }
    }
   }else if(u.act==='roar'){
    spRx=-0.28;lAX=-1.6;lAZ=0.35;rAX=-1.6;rAZ=-0.35
@@ -397,18 +414,18 @@ function monsterAI(u,w,dt){
  u.look-=dt
  if(u.look<=0){
   u.look=.16+random()*.08
-  const aggroRange=u.giant||u.boss?240:150
+  const aggroRange=u.giant||u.boss?420:220
   const nearPlayer=dist<aggroRange
   let can=nearPlayer
-  if(can&&dist>42&&u.state==='idle'){
-   can=w.los(new V(u.pos.x,u.pos.y+K.height*.8,u.pos.z),w.chest())||dist<125
+  if(can&&dist>42&&u.state==='idle'&&!u.giant){
+   can=w.los(new V(u.pos.x,u.pos.y+K.height*.8,u.pos.z),w.chest())||dist<145
   }
   u.seen=can?1:0
   if(can){
    u.last.copy(P)
    if(u.state!=='engage'){u.aggro+=1;aggro(u,w)}
-  }else if(u.state==='engage'&&dist<190){
-   // Stay locked onto Iron Man during combat instead of giving up and returning to idle!
+  }else if(u.state==='engage'&&(u.giant||u.boss||dist<360)){
+   // Persistent pursuit: giants & engaged enemies NEVER lose Iron Man when he flies away and returns!
    u.last.copy(P);u.seen=1
   }else u.aggro=max(0,u.aggro-.1)
  }
@@ -507,11 +524,11 @@ function engage(u,w,dt,dist,face){
   if(dist>K.reach*.92)toward(sp);else{u.yaw=turn(u.yaw,face,dt*8);locomote(u,0)}
   if(dist<=K.reach+1.2&&u.cool<=0)beginAttack(u,w,'Attack',K.windup,true)
  }else if(style==='bruiser'){
-  // Large Green Monster / Bruiser Archetype: heavy grounded walk/run + punch/slam combos + seismic shockwave!
-  if(dist>K.reach*.88)toward(K.run);else{u.yaw=turn(u.yaw,face,dt*3.5);locomote(u,0)}
-  if(dist<=K.reach+1.4&&u.cool<=0){
-   u.atkCombo=(u.atkCombo+1)%2
-   beginAttack(u,w,u.atkCombo===0?'Attack':'Roar',K.windup,true)
+  // Large / Giant Bruiser Archetype: relentless pursuit + 3-style hand melee combos (punch / sweep / slam)!
+  if(dist>K.reach*.88)toward(K.run);else{u.yaw=turn(u.yaw,face,dt*4.5);locomote(u,0)}
+  if(dist<=K.reach+1.6&&u.cool<=0){
+   u.atkCombo=((u.atkCombo||0)+1)%3
+   beginAttack(u,w,u.atkCombo===2?'Roar':'Attack',K.windup,true)
   }
  }else if(style==='leaper'){
   // Grounded chase + rare tactical pounce only at long distance (4.5s leap cooldown, never spam-hopping!)

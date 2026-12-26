@@ -47,6 +47,7 @@ import {createStormbreaker} from './stormbreaker.js'
 import {createMark50Nano} from './mark50-nano.js'
 import {createIronManCharge} from './ironman-charge.js'
 import {createTargetLock} from './target-lock.js'
+import {createMinimap} from './minimap.js'
 import {hangar} from './hangar.js'
 import {createCrowd} from './pedestrians.js'
 const V=T.Vector3,clamp=T.MathUtils.clamp,by=id=>document.getElementById(id)
@@ -286,6 +287,27 @@ async function launch(){
    shake=Math.max(shake,.062*Math.min(1,45/Math.max(1,pos.distanceTo(target))))
  })
  targetLock=createTargetLock({getMissions:()=>missions,incidents:actions.incidents,getDeckFight:()=>deckFight,getInvasion:()=>invasion,notify})
+ const mmEnemies=[]
+ const minimap=createMinimap({
+   ground:(x,z)=>land.ground(x,z),
+   getEnemies:()=>{
+     mmEnemies.length=0
+     if(missions?.active&&missions.world?.units){
+       for(const u of missions.world.units){
+         if(!u||!u.alive||u.team==='ally'||!u.pos)continue
+         const isGiant=!!(u.giant||u.boss||u.spec?.boss||(u.height&&u.height>=10))
+         const isFlying=!!(u.flying||u.spec?.flying||u.type==='dragon'||u.type==='drone'||u.type==='jet'||u.type==='gunship')
+         mmEnemies.push({pos:u.pos,giant:isGiant,flying:isFlying})
+       }
+     }
+     if(actions?.incidents?.active&&actions.incidents.living){
+       for(const e of actions.incidents.living()){
+         if(e?.pos)mmEnemies.push({pos:e.pos,giant:false,flying:!!e.flying})
+       }
+     }
+     return mmEnemies
+   }
+ })
  stormbreaker=createStormbreaker(scene,{hero,fx,sound,aimTrace:actions.aimTrace,breakAt,debris,incidents:actions.incidents,
    getMissions:()=>missions,getDeckFight:()=>deckFight,getInvasion:()=>invasion,
    getPilotPos:()=>pos,getPilotVel:()=>vel,getPilotForward:()=>direction(yaw,0),getCameraPos:()=>camera.position,
@@ -1940,6 +1962,9 @@ async function launch(){
      scene.userData.classicFlight=mode==='play'&&!invasion.active&&!course.active&&!actions.incidents.active
      pose(dt);if(mode==='play'){const wb=tonyWallBump;tonyWallBump=0;tonyArmor?.update?.(Math.min(.05,Math.max(.0001,raw)),time,{speed:Math.hypot(vel.x,vel.z),vx:vel.x,vz:vel.z,yaw,forward:(pressed('KeyW')?1:0)-(pressed('KeyS')?1:0),side:(pressed('KeyD')?1:0)-(pressed('KeyA')?1:0),vy:vel.y,landed,sprint:pressed('ShiftLeft','ShiftRight'),flying,wallBump:wb})}cameraFrame(Math.min(.05,Math.max(.0001,raw)))
      targetLock?.update(camera,eye(),mode==='play'&&!actions.dead&&!pier.riding)
+     const showMap=mode==='play'&&!pier.riding
+     minimap.setVisible(showMap)
+     if(showMap)minimap.update(dt,pos.x,pos.z,yaw)
      if(mode==='play'){
        actions.render(dt,yaw);if(!actions.dead)activateRift(dt);shoot();gear.draw();course.update(dt,eye(),camera,notify,sound.click);hud(dt);rideInfo()
      }else{

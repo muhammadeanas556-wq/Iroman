@@ -1097,10 +1097,11 @@ export function turret(w,x,y,z,{name='AA turret',hp=160,range=125,aa=true,fireRa
 }
 
 // ---- Hunter drone (flying unit) ------------------------------------------------------
-export function drone(w,x,y,z,{name='Hunter drone',hp=95,targetFn=null,speed=16}={}){
- const u=base(w,'drone',{w,hp,maxHp:hp,radius:1.4,height:1.4,blocks:false,targetable:true,blastMul:1.2,name,
-  targetFn,speed,rest:rnd(.6,1.4),bob:rnd(0,6)})
+export function drone(w,x,y,z,{name='Hunter drone',hp=95,targetFn=null,speed=22}={}){
+ const u=base(w,'drone',{w,hp,maxHp:hp,radius:2.1,height:2.1,flying:true,blocks:false,targetable:true,blastMul:1.2,name,
+  targetFn,speed,rest:rnd(.5,1.2),bob:rnd(0,6)})
  u.pos.set(x,w.floor+y,z);u.group.position.copy(u.pos)
+ u.group.scale.setScalar(1.5)
  const hull=new T.MeshStandardMaterial({color:0x363c44,roughness:.35,metalness:.75,emissive:0xff7a3a,emissiveIntensity:0})
  B(hull,2.1,.7,2.4,0,.7,0,u.group)
  for(const s of [-1,1]){B(palette.steel(),1.2,.2,.7,s*1.5,.75,-.1,u.group);C(palette.hot(),.22,.35,s*1.9,.55,-.1,u.group)}
@@ -1112,20 +1113,21 @@ export function drone(w,x,y,z,{name='Hunter drone',hp=95,targetFn=null,speed=16}
   if(w.dormant)return
   const ally=u.targetFn?.(w,u)
   const tgt=ally&&ally.alive?new V(ally.pos.x,ally.pos.y+1.5,ally.pos.z):w.chest()
-  const desired=tgt.clone().add(new V(sin(w.time*1.4+u.bob)*9,ally?7:5,cos(w.time*1.4+u.bob)*9))
+  const desired=tgt.clone().add(new V(sin(w.time*1.6+u.bob)*14,ally?8:6+sin(w.time*2.1+u.bob)*3,cos(w.time*1.6+u.bob)*14))
   const to=desired.clone().sub(u.pos),d=to.length()
-  if(d>1){to.multiplyScalar(1/d);u.pos.addScaledVector(to,min(d,u.speed*dt))}
-  u.pos.y=max(w.floor+3,u.pos.y+sin(w.time*4+u.bob)*dt*1.2)
-  u.yaw=turn(u.yaw,aimFlat(u.pos,tgt),dt*4)
+  if(d>1){to.multiplyScalar(1/d);u.pos.addScaledVector(to,min(d,max(u.speed,d*0.75)*dt))}
+  const floorY=w.groundAt?w.groundAt(u.pos.x,u.pos.z):w.floor
+  u.pos.y=max(floorY+4,u.pos.y)
+  u.yaw=turn(u.yaw,aimFlat(u.pos,tgt),dt*5.5)
   u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
   u.rest-=dt
   const dist=u.pos.distanceTo(tgt)
-  if(u.rest<=0&&dist<68){
-   u.rest=rnd(1.1,1.9)
-   const o=new V(u.pos.x+sin(u.yaw)*1.3,u.pos.y+.7,u.pos.z+cos(u.yaw)*1.3)
+  if(u.rest<=0&&dist<95){
+   u.rest=rnd(.95,1.65)
+   const o=new V(u.pos.x+sin(u.yaw)*1.8,u.pos.y+1.0,u.pos.z+cos(u.yaw)*1.8)
    const dir=tgt.clone().sub(o).normalize()
-   w.fireBolt(o,dir,{speed:58,dmg:ally?7:5,owner:u,color:0xff4a3a,life:1.8})
-   w.hooks.fx?.flash(o,0xff5a3a,1.2,.06);w.hooks.sound?.combat('hostile')
+   w.fireBolt(o,dir,{speed:62,dmg:ally?7:6,owner:u,color:0xff4a3a,life:2.0})
+   w.hooks.fx?.flash(o,0xff5a3a,1.6,.08);w.hooks.sound?.combat('hostile')
   }
  }
  u.onDeath=()=>{

@@ -3,6 +3,7 @@ import { createMission14Dialogue, M14_SCRIPTS } from './dialogue.js'
 import { spawnRobot, spawnAresNode } from './units.js'
 import { apc, tank } from '../missions37-kit.js'
 import { loadMissionAssets } from '../missions37-assets.js'
+import { giantMonster } from '../missions37-monsters.js'
 
 const V = T.Vector3
 
@@ -84,7 +85,8 @@ export const warOfDestruction14 = {
       }, 1500)
     }
 
-    // PHASE 1: Real Textured ARES Cyber Troopers (ironvex), Shock Enforcers (protector) & Merged Flying Iron Drones (rotor-drone)
+    // PHASE 1: Real Textured ARES Cyber Troopers (ironvex), Shock Enforcers (protector), Flying Iron Drones & 3 GIANT Titans (Power 80!)
+    const isMob = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && globalThis.innerWidth < 1024))
     const squadSpots = [[-22, -32], [22, -34], [-10, -48], [14, -46], [-28, -52], [28, -50]]
     squadSpots.forEach(([dx, dz], idx) => {
       spawnRobot(w, idx < 3 ? 'cyberSoldier' : 'shockTrooper', ox + dx, oz + dz, {
@@ -93,9 +95,16 @@ export const warOfDestruction14 = {
     })
     for (let i = 0; i < 4; i++) {
       spawnRobot(w, 'ironDrone', ox + (i - 1.5) * 18, oz - 42 - (i % 2) * 12, {
-        alt: 11 + i * 2,
+        alt: 12 + i * 2.5,
         onDefeat: () => inc('p1_drones')
       })
+    }
+    // 3 Additional GIANT Enemies in Phase 1 (Power 80, 15.8m-17.8m tall, relentless hand-melee pursuit!)
+    const p1Giants = isMob
+      ? [['ironvex', 'ARES Siege Giant Alpha', -38, -62, 16.0], ['protector', 'ARES Siege Giant Beta', 38, -68, 16.8]]
+      : [['ironvex', 'ARES Siege Giant Alpha', -38, -62, 16.0], ['protector', 'ARES Siege Giant Beta', 38, -68, 16.8], ['ironvex', 'ARES Vanguard Titan', 0, -92, 17.6]]
+    for (const [gk, gname, dx, dz, gh] of p1Giants) {
+      giantMonster(w, gk, ox + dx, oz + dz, { name: gname, hp: 80, targetHeight: gh, dmg: 22 })
     }
 
     S.startPhase2 = () => {
@@ -125,6 +134,9 @@ export const warOfDestruction14 = {
       spawnRobot(w, 'warMachine', fx - 12, fz + 4, { onDefeat: () => inc('p2_waves') })
       spawnRobot(w, 'warMachine', fx + 12, fz + 4, { onDefeat: () => inc('p2_waves') })
       spawnRobot(w, 'defenseTurret', fx, fz - 8, { onDefeat: () => inc('p2_waves') })
+      // 2 Additional GIANT Enemies guarding the Hidden Factory (Power 80!)
+      giantMonster(w, 'ironvex', fx - 32, fz - 22, { name: 'Factory Crusher Giant', hp: 80, targetHeight: 16.8, dmg: 24 })
+      giantMonster(w, 'protector', fx + 32, fz - 22, { name: 'Factory Sentinel Giant', hp: 80, targetHeight: 17.4, dmg: 24 })
       w.marks.length = 0
       w.marks.push({ pos: new V(fx, 8, fz), label: 'HIDDEN FACTORY' })
     }
@@ -147,6 +159,9 @@ export const warOfDestruction14 = {
       const hTank = tank(w, sx, sz + 22, 0, { hp: 260, name: 'ARES Heavy Battle Tank' })
       if (hTank) { const prev = hTank.onDeath; hTank.onDeath = () => { prev?.(); inc('p3_siege') } }
       spawnRobot(w, 'titanWarMachine', sx, sz - 28, { onDefeat: () => inc('p3_siege') })
+      // 2 Additional GIANT Enemies leading the City Siege (Power 80! Total = 7 Giants across War of Destruction!)
+      giantMonster(w, 'brute', sx - 36, sz - 18, { name: 'Siege Behemoth Giant', hp: 80, targetHeight: 17.8, dmg: 25 })
+      giantMonster(w, 'ironvex', sx + 36, sz - 18, { name: 'Siege Destroyer Giant', hp: 80, targetHeight: 18.2, dmg: 25 })
       w.marks.length = 0
       w.marks.push({ pos: new V(sx, 10, sz), label: 'CITY SIEGE ZONE' })
     }
