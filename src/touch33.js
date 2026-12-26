@@ -45,7 +45,7 @@ function interface33(){
  panel.id='touch33'
  panel.setAttribute('aria-label','Touch controls')
  panel.innerHTML='<div id="stick33" hidden><i></i></div>'+button(['Pause','Pause'])+
-   '<button id="touchArmor" type="button" aria-label="Toggle Armor" data-touch="KeyK"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L5 5.5v6c0 5.2 3.4 9 7 10.5 3.6-1.5 7-5.3 7-10.5v-6L12 2zm-3.5 8h2.6l.4 1.5H8.5zm4.4 0h2.6v1.5h-3zm-3.4 5.5h5v1.4h-5z"/></svg><span>Armor</span></button>'+
+   '<button id="touchArmor" type="button" aria-label="Toggle Armor (Arc Reactor)" data-touch="Backspace"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L5 5.5v6c0 5.2 3.4 9 7 10.5 3.6-1.5 7-5.3 7-10.5v-6L12 2zm-3.5 8h2.6l.4 1.5H8.5zm4.4 0h2.6v1.5h-3zm-3.4 5.5h5v1.4h-5z"/></svg><span>Armor</span></button>'+
    '<button id="touchStorm" type="button" hidden aria-label="Stormbreaker" data-touch="Tab" data-meter="stormSkill"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-storm"/></svg><span>Storm</span></button>'+
     '<button id="touchThunder" type="button" hidden aria-label="Thunder strike" data-touch="CapsLock" data-meter="thunderSkill"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-thunder"/></svg><span>Thunder</span></button>'+
    Object.entries(banks).map(([name,list])=>'<div data-bank="'+name+'">'+list.map(button).join('')+'</div>').join('')

@@ -76,6 +76,15 @@ export function createTonyArmorSystem(hero, hooks = {}) {
   function getOrBuildSuitRig(slot) {
     if (assemblyCache.has(slot)) return assemblyCache.get(slot)
     let src = slot >= 27 ? hero.mark85?.statue?.(slot) : null
+    if (!src && slot >= 27) {
+      // Fallback: clone the live custom suit root if statue isn't cached yet
+      for (const ch of root.children) {
+        if (ch !== pivot && ch !== tonyRoot && ch !== fxGroup && /Suit$/.test(ch.name)) {
+          src = ch
+          break
+        }
+      }
+    }
     if (!src && slot === 0) {
       src = new T.Group()
       hero.root.updateMatrixWorld(true)
@@ -92,6 +101,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     if (!src) return null
     const glowHex = finishes[slot]?.[7] ?? 0x7ef4ff
     const rig = buildSuitAssemblyRig(src, { glowColor: glowHex })
+    if (!rig || !rig.parts.length) return null
     fxGroup.add(rig.group)
     assemblyCache.set(slot, rig)
     return rig
@@ -179,6 +189,8 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     tonyInner.rotation.y = Math.PI
     tonyRoot = new T.Group()
     tonyRoot.name = 'TonyStarkPlayer'
+    // Align mesh soles (minY = 0.0000) flush with the road/sidewalk surface (compensating the 0.024m capsule contact margin)
+    tonyRoot.position.y = -0.024
     tonyRoot.visible = false
     tonyRoot.add(tonyInner)
     root.add(tonyRoot)
@@ -427,13 +439,15 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     const legSwing = (0.40 + 0.26 * jb + 0.20 * sb) * mb
     const geomDrop = landed ? 0.82 * (1 - Math.cos(Math.abs(s) * legSwing * 0.72)) : 0
     if (tonyHipsRest) {
-      const strideLift = Math.abs(c) * (0.018 + 0.022 * rb) * mb
+      // Keep planted foot flush on the road: only lower pelvis (geomDrop + crouch/stop/stumble), never float above rest!
+      const strideLift = Math.abs(c) * (0.012 + 0.014 * rb) * mb
       const landDip = -(0.095 * landIntensity) * Math.sin(landAbsorb * Math.PI)
       const stopDip = -0.04 * humanStopPlant
       const stumbleDip = -0.05 * humanWallBump
+      const yOff = Math.min(0.004, -geomDrop + strideLift + landDip + stopDip + stumbleDip + 0.004 * breath * (1 - mb))
       tonyBones.Hips.position.set(
         tonyHipsRest.x + idleShift * 0.012,
-        tonyHipsRest.y - geomDrop + strideLift + landDip + stopDip + stumbleDip + 0.005 * breath * (1 - mb),
+        tonyHipsRest.y + yOff,
         tonyHipsRest.z
       )
     }

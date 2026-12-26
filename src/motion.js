@@ -626,13 +626,23 @@ export function makeMotion(rig){
        lerp(height,.219,ko),.24*cutZ*walk+.066*softLand-.029*walk-.061*strike+.032*coil-.053*toss+.02*plant)
     pivot.position.y-=clip.drop*(1-plant)*(1-squat)
     pivot.position.z+=clip.weight*clip.recoil*(.058+.042*fly)*(1-prone*.49)
-    pivot.rotation.set(lean*(1-plant)+flipAngle+.049*show+ko*1.50,heading+yawSlip,roll,'ZXY')
-    if(follow>.001&&abs(roll)>.001&&abs(flightPitch)>.001&&!circuit){
+    const intentionalAcro=abs(circuit)>.02||abs(cork)>.02||abs(flipAngle)>.05||ko>.1||q>.01
+    const safeLean=intentionalAcro?lean:clamp(lean,-1.38,1.38)
+    const safeRoll=intentionalAcro?roll:clamp(roll,-.85,.85)
+    pivot.rotation.set(safeLean*(1-plant)+flipAngle+.049*show+ko*1.50,heading+yawSlip,safeRoll,'ZXY')
+    if(follow>.001&&abs(safeRoll)>.001&&abs(flightPitch)>.001&&!circuit){
       // Carry the bank around the actual climb path. A fixed world roll
       // would swing the helmet off the path in a steep turn.
       line.set(0,-sin(flightPitch*follow),cos(flightPitch*follow))
       pivot.rotation.z=0
-      pivot.quaternion.premultiply(spin.setFromAxisAngle(line,roll))
+      pivot.quaternion.premultiply(spin.setFromAxisAngle(line,safeRoll))
+    }
+    // Prevent accidental 180-degree inversion during normal flight & turns while preserving intentional maneuvers.
+    if(!intentionalAcro){
+      outward.set(0,1,0).applyQuaternion(pivot.quaternion)
+      if(outward.y<0.05){
+        pivot.rotation.set(clamp(safeLean*(1-plant),-1.25,1.25),heading+yawSlip,clamp(safeRoll,-.65,.65),'ZXY')
+      }
     }
     // The tilt follows a continuous world axis so Euler interpolation
     // cannot reverse the roll when the boots pass above the head.
