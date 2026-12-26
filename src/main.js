@@ -1194,12 +1194,16 @@ async function launch(){
        gear.pull(dt)
      }else if(!acro.move(dt,vel,dest)&&!aero.move(dt,vel,dest,burning)){
        if(boostLift>0&&climb>=0)dest.y=Math.max(dest.y,8.5*boostLift/.22)
-       vel.lerp(dest,1-Math.exp(-dt*(burning?kit.throttle:dest.lengthSq()<.01?6.6:5.8)))
+       const isHeavy=suit===HULKBUSTER_SUIT
+       const rate=burning?(kit.throttle*(isHeavy?.78:1)):(dest.lengthSq()<.01?(isHeavy?5.2:6.6):(isHeavy?4.6:5.8))
+       vel.lerp(dest,1-Math.exp(-dt*rate))
      }
    }
    else{
-     vel.x=damp(vel.x,dest.x,15,dt);vel.z=damp(vel.z,dest.z,15,dt)
-     vel.y=Math.max(-68,vel.y-34*dt)
+     const isHeavy=suit===HULKBUSTER_SUIT
+     const gDamp=isHeavy?11:15
+     vel.x=damp(vel.x,dest.x,gDamp,dt);vel.z=damp(vel.z,dest.z,gDamp,dt)
+     vel.y=Math.max(-68,vel.y-(isHeavy?38:34)*dt)
    }
    boostLift=Math.max(0,boostLift-dt)
    landed=false
@@ -1775,8 +1779,10 @@ async function launch(){
      scale=adaptiveGraphics.sample(raw,{active:true,video:model.video,floorRatio})
      lastfps=adaptiveGraphics.fps
    }
-   // Cap simulation step to 50 ms (max 3 fixed 60 Hz substeps) so heavy destruction spikes never cause physics jumps or rollbacks!
-   const dt=Math.min(.05,Math.max(.0001,raw))*(stutter>0?.11:1)
+   // Cap simulation step to 50 ms; apply subtle cinematic slow-motion (0.55x) during Iron Man armor assembly,
+   // restoring 1.0x normal gameplay speed automatically as soon as suit-up completes!
+   const cineSlow=(mode==='play'&&tonyArmor?.animating)?.55:1
+   const dt=Math.min(.05,Math.max(.0001,raw))*(stutter>0?.11:cineSlow)
    if(mode==='play')stutter=Math.max(0,stutter-raw)
    if(shadowCooldown>0)shadowCooldown=Math.max(0,shadowCooldown-raw)
    if(mode!=='pause'){
@@ -1839,7 +1845,7 @@ async function launch(){
      port.update(dt,pos,vel,flying,!flying&&landed)
      port.separate(pos,vel)
      scene.userData.classicFlight=mode==='play'&&!invasion.active&&!course.active&&!actions.incidents.active
-     pose(dt);if(mode==='play')tonyArmor?.update?.(dt,time,{speed:Math.hypot(vel.x,vel.z),vy:vel.y,landed,sprint:pressed('ShiftLeft','ShiftRight'),flying});cameraFrame(dt)
+     pose(dt);if(mode==='play')tonyArmor?.update?.(Math.min(.05,Math.max(.0001,raw)),time,{speed:Math.hypot(vel.x,vel.z),vy:vel.y,landed,sprint:pressed('ShiftLeft','ShiftRight'),flying});cameraFrame(Math.min(.05,Math.max(.0001,raw)))
      targetLock?.update(camera,eye(),mode==='play'&&!actions.dead&&!pier.riding)
      if(mode==='play'){
        actions.render(dt,yaw);if(!actions.dead)activateRift(dt);shoot();gear.draw();course.update(dt,eye(),camera,notify,sound.click);hud(dt);rideInfo()
@@ -1877,8 +1883,8 @@ addEventListener('unhandledrejection',e=>{__telemetry.errors++;__telemetry.lastE
  if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,tonyArmor,helicarrierDefense,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping){
-   // Pre-compile city shaders asynchronously once during quiet menu idle time so starting gameplay is smooth
-   setTimeout(()=>{try{if(mode==='home')view.renderer.compileAsync?.(scene,camera)}catch{}},1400)
+   // Pre-compile city shaders asynchronously on desktop only (skip on mobile to avoid iPhone Safari startup stall!)
+   if(!touch?.enabled)setTimeout(()=>{try{if(mode==='home')view.renderer.compileAsync?.(scene,camera)}catch{}},1800)
    requestAnimationFrame(frame)
  }
 }

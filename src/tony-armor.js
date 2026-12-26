@@ -142,9 +142,12 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     tonyBones = {}
     tonyRest = {}
 
-    // Balanced natural arm drop (±0.42 rad) so Tony's arms hang cleanly at his sides (neither T-posed nor clipping jacket!)
-    const qRelaxL = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.42)
-    const qRelaxR = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.42)
+    // Calibrated rest pose for tony-stark.glb:
+    // - ±0.46 rad Z brings A-pose arms naturally down alongside Tony's hips (never sticking out or clipping jacket)
+    // - +0.16 rad X neutralizes the model's forward-leaning forearm offset (+0.127 Z) so arms rest cleanly at his sides!
+    const qRelaxL = new T.Quaternion().setFromEuler(new T.Euler(0.16, 0, 0.46, 'YXZ'))
+    const qRelaxR = new T.Quaternion().setFromEuler(new T.Euler(0.16, 0, -0.46, 'YXZ'))
+    const qForeRelax = new T.Quaternion().setFromEuler(new T.Euler(0.12, 0, 0, 'YXZ'))
 
     tonyInner.traverse(o => {
       // Hide old primitive wristband placeholder completely
@@ -154,6 +157,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       if (o.isBone) {
         if (o.name === 'LeftArm') o.quaternion.multiply(qRelaxL)
         if (o.name === 'RightArm') o.quaternion.multiply(qRelaxR)
+        if (o.name === 'LeftForeArm' || o.name === 'RightForeArm') o.quaternion.multiply(qForeRelax)
         // After rotating tonyInner PI around Y, map bone keys so Left = -X (character's left) and Right = +X (character's right)
         const key = o.name.startsWith('Left')
           ? 'Right' + o.name.slice(4)
@@ -372,17 +376,22 @@ export function createTonyArmorSystem(hero, hooks = {}) {
       setBoneLocalEuler('Neck', 0.16 * tapAmt, 0, 0)
       setBoneLocalEuler('Head', 0.18 * tapAmt, 0, 0)
     } else if (landed) {
-      const armSwing = (0.42 + 0.38 * rb) * mb
-      const elbowBase = 0.12 + (0.24 + 0.42 * rb) * mb
-      setBoneLocalEuler('LeftArm', -s * armSwing, 0, 0.03 * breath)
-      setBoneLocalEuler('LeftForeArm', -(elbowBase + Math.max(0, -s) * 0.24 * mb), 0, 0)
+      // Natural human arm swing: relaxed straight-down at idle (zero zombie forward arms!),
+      // opposite-phase shoulder swing + gentle natural elbow flexion on forward swing while walking/jogging!
+      const armSwing = (0.36 + 0.34 * rb) * mb
+      const lSwing = -s * armSwing
+      const rSwing = s * armSwing
+      const lElbow = (0.04 + 0.14 * rb) * mb + Math.max(0, -lSwing) * 0.42
+      const rElbow = (0.04 + 0.14 * rb) * mb + Math.max(0, -rSwing) * 0.42
+      setBoneLocalEuler('LeftArm', lSwing, 0, 0.025 * breath)
+      setBoneLocalEuler('LeftForeArm', -lElbow, 0, 0)
       setBoneLocalEuler('LeftHand', 0, 0, 0)
 
-      setBoneLocalEuler('RightArm', s * armSwing, 0, -0.03 * breath)
-      setBoneLocalEuler('RightForeArm', -(elbowBase + Math.max(0, s) * 0.24 * mb), 0, 0)
+      setBoneLocalEuler('RightArm', rSwing, 0, -0.025 * breath)
+      setBoneLocalEuler('RightForeArm', -rElbow, 0, 0)
       setBoneLocalEuler('RightHand', 0, 0, 0)
 
-      // Stabilize head looking forward
+      // Stabilize head looking forward with subtle natural idle gaze
       setBoneLocalEuler('Neck', -forwardLean * 0.35, 0, 0)
       setBoneLocalEuler('Head', -forwardLean * 0.35 + 0.02 * Math.sin(time * 0.9), 0.04 * Math.sin(time * 0.65) * (1 - mb), 0)
     } else {
@@ -510,12 +519,12 @@ export function createTonyArmorSystem(hero, hooks = {}) {
         return toggleArmor()
       }
     }
-    // Also allow clicking/tapping the center chest Arc Reactor when armored (to disengage)
-    if (state === 'armored' && hero?.root?.visible) {
+    // Also allow clicking/tapping Tony Stark's chest or torso directly when unarmored (or armored chest to disengage)
+    if (hero?.root?.visible) {
       const p = hero.root.getWorldPosition(arcTmp)
-      const cy = p.y + (currentSuitSlot === 28 ? 1.62 : 1.36)
-      arcBox.min.set(p.x - 0.28, cy - 0.26, p.z - 0.28)
-      arcBox.max.set(p.x + 0.28, cy + 0.26, p.z + 0.28)
+      const isHb = state === 'armored' && currentSuitSlot === 28
+      arcBox.min.set(p.x - 0.36, p.y + 0.25, p.z - 0.36)
+      arcBox.max.set(p.x + 0.36, p.y + (isHb ? 2.15 : 1.75), p.z + 0.36)
       if (arcRay.ray.intersectBox(arcBox, arcTmp)) {
         arcPulse = 1.0
         return toggleArmor()

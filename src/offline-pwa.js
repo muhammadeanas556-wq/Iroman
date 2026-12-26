@@ -25,20 +25,20 @@ export function initOfflinePwa() {
   function refreshStatus() {
     const isOffline = globalThis.navigator && globalThis.navigator.onLine === false
     if (isOffline) {
-      setUi('Offline', 'Playing in Offline Mode — all local missions, AI & saves active', offlineReady, true)
+      setUi('Offline', 'Playing in Offline Mode — local missions, AI & saves active', offlineReady, true)
       return
     }
     if (deferredInstall) {
-      setUi(offlineReady ? 'Install' : 'Install', offlineReady ? 'Install MR NOBODY for standalone offline play (100% cached)' : 'Install MR NOBODY as an app', offlineReady, false)
+      setUi('Install', offlineReady ? 'Install MR NOBODY for standalone offline play (100% cached)' : 'Install MR NOBODY as an app', offlineReady, false)
       return
     }
     if (offlineReady) {
       setUi('Offline Ready', `All ${totalCount || ''} game assets cached for offline play`, true, false)
-    } else if (totalCount > 0) {
+    } else if (totalCount > 0 && cachedCount > 0 && cachedCount < totalCount) {
       const pct = Math.min(99, Math.round((cachedCount / totalCount) * 100))
       setUi(`Sync ${pct}%`, `Downloading offline game assets (${cachedCount}/${totalCount})`, false, false)
     } else {
-      setUi('Offline', 'Preparing offline game cache...', false, false)
+      setUi('Offline', 'Click to download all assets for full offline play (core app already cached)', false, false)
     }
   }
 
@@ -101,8 +101,9 @@ export function initOfflinePwa() {
       refreshStatus()
 
       if (missing.length > 0 && navigator.onLine !== false) {
-        // Download missing assets in small batches of 3 so gameplay & UI never stutter
-        const BATCH = 3
+        // Download missing assets 1 at a time on mobile (2 on desktop) with generous yields so iPhone/laptop NEVER freezes or OOMs!
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')
+        const BATCH = isMobile ? 1 : 2
         for (let i = 0; i < missing.length; i += BATCH) {
           const slice = missing.slice(i, i + BATCH)
           await Promise.all(slice.map(async (url) => {
@@ -115,7 +116,7 @@ export function initOfflinePwa() {
             } catch {}
           }))
           refreshStatus()
-          await new Promise(r => setTimeout(r, 80))
+          await new Promise(r => setTimeout(r, isMobile ? 160 : 90))
         }
         offlineReady = cachedCount >= totalCount
         refreshStatus()
@@ -147,15 +148,14 @@ export function initOfflinePwa() {
     navigator.serviceWorker.register('./sw.js', { scope: './' })
       .then((reg) => {
         swReg = reg
-        // Defer background asset verification so initial 3D boot stays instant
-        setTimeout(() => { precacheFromManifest() }, 1800)
+        // IMPORTANT: Do NOT auto-download 60 heavy GLBs (~150 MB) at startup!
+        // Core app shell is cached by sw.js install, GLBs cache automatically on-demand when played,
+        // and clicking #offlineBtn triggers full bulk offline download safely on user request.
+        refreshStatus()
       })
       .catch(() => {
-        // Still allow Cache Storage fallback if SW registration is unavailable
-        setTimeout(() => { precacheFromManifest() }, 2000)
+        refreshStatus()
       })
-  } else {
-    setTimeout(() => { precacheFromManifest() }, 2000)
   }
 
   refreshStatus()

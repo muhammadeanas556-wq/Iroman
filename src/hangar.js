@@ -419,15 +419,17 @@ export function hangar(world,hero,suits){
     if(!tpl){loadSuitAsset('tony');return}
     tonyAvatar=cloneSkinned(tpl)
     tonyAvatar.name='TonyStarkHangarCenter'
-    // Balanced natural arm drop (±0.42 rad) so Tony's arms hang cleanly at his sides
-    const qL=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),0.42)
-    const qR=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-0.42)
+    // Calibrated rest pose for tony-stark.glb: arms hang naturally alongside hips (zero forward extension!)
+    const qL=new T.Quaternion().setFromEuler(new T.Euler(0.16,0,0.46,'YXZ'))
+    const qR=new T.Quaternion().setFromEuler(new T.Euler(0.16,0,-0.46,'YXZ'))
+    const qFore=new T.Quaternion().setFromEuler(new T.Euler(0.12,0,0,'YXZ'))
     tonyBones={};tonyRest={}
     tonyAvatar.traverse(o=>{
       if(/StarkWristDevice|WristHoloScreen/i.test(o.name))o.visible=false
       if(o.isBone){
         if(o.name==='LeftArm')o.quaternion.multiply(qL)
         if(o.name==='RightArm')o.quaternion.multiply(qR)
+        if(o.name==='LeftForeArm'||o.name==='RightForeArm')o.quaternion.multiply(qFore)
         tonyBones[o.name]=o
         tonyRest[o.name]=o.quaternion.clone()
       }
@@ -831,10 +833,10 @@ export function hangar(world,hero,suits){
       ray.intersectObject(tonyArcHit,false,hits)
       if(hits.length){tonyArcPulse=1;return true}
     }
-    // Also allow tapping the center chest area when an equipped suit is standing on the center platform
-    const cy=labRoom.position.y+1.45
-    arcBox.min.set(-.26,cy-.26,-.26)
-    arcBox.max.set(.26,cy+.26,.26)
+    // Also allow clicking/tapping anywhere on central Tony Stark (or equipped armor on center platform)
+    const baseY=labRoom.position.y+.15
+    arcBox.min.set(-.34,baseY+.10,-.34)
+    arcBox.max.set(.34,baseY+1.82,.34)
     if(ray.ray.intersectBox(arcBox,destination)){tonyArcPulse=1;return true}
     return false
   }

@@ -91,6 +91,7 @@ const FINGER_CHAINS = [
 const THUMB_CHAIN = ['RightHandThumb1', 'RightHandThumb2', 'RightHandThumb3']
 
 const templates = {}
+const rawTemplates = {}
 let loading = null
 
 const _resizedTex = new WeakSet()
@@ -337,7 +338,7 @@ const RIGID_SUIT_SPECS = {
     hipX: 0.42, kneeY: 0.58, ankleY: 0.20,
     armCutX: 0.52, armMinY: 0.92, headCutY: 1.88, headCutX: 0.26,
     soleOff: [0, -0.18, -0.06], palmOff: [0, -0.08, -0.08],
-    legDamp: 0.72, armDamp: 0.82
+    legDamp: 0.48, armDamp: 0.58
   }
 }
 
@@ -474,6 +475,10 @@ export function loadSuitAsset(key) {
       if (key === 'stormbreaker') {
         gltf.scene.traverse(o => { if (o.isMesh) o.castShadow = false })
       }
+      if (RIGID_SUIT_SPECS[key]) {
+        // Keep the single-mesh polished scene for ultra-fast 1-draw-call Hangar previews!
+        rawTemplates[key] = gltf.scene.clone(true)
+      }
       const finalScene = RIGID_SUIT_SPECS[key] ? articulateRigidSuit(gltf.scene, key) : gltf.scene
       templates[key] = finalScene
       return finalScene
@@ -501,26 +506,22 @@ export function prepareMark85(urlLoader) {
       // Do NOT parse all 8 GLBs eagerly at startup! Load ONLY the saved active suit immediately (HIGH priority),
       // and defer secondary assets (tony, wristband) to quiet idle time; other Hangar suits load progressively on demand.
       let priorityKey = null
+      let savedSlot = 0
       try {
-        const savedSlot = parseInt(globalThis.localStorage?.getItem('aegis.selectedSuit') || '0', 10)
+        savedSlot = parseInt(globalThis.localStorage?.getItem('aegis.selectedSuit') || '0', 10)
         priorityKey = SUIT_CFG[savedSlot]?.tpl || null
       } catch {}
       if (priorityKey && map[priorityKey]) {
-        setTimeout(() => { loadSuitAsset(priorityKey) }, 120)
+        setTimeout(() => {
+          loadSuitAsset(priorityKey)
+          if (savedSlot === STORMBREAKER_SUIT && map.stormbreaker) loadSuitAsset('stormbreaker')
+        }, 120)
       }
-      // Low-priority background prefetch of Tony + Hangar suits after menu settles (never competes with boot!)
-      const idle = globalThis.requestIdleCallback || (fn => setTimeout(fn, 1200))
+      // Keep startup RAM/VRAM minimal for iPhone & low-end laptops:
+      // Do NOT eagerly decode all 6 heavy GLBs at boot! Load only Tony on idle; other suits load on-demand in Hangar.
+      const idle = globalThis.requestIdleCallback || (fn => setTimeout(fn, 2400))
       idle(() => {
         if (map.tony) loadSuitAsset('tony')
-        // Warm other Hangar GLB suits + Stormbreaker weapon in background so opening Hangar is instant on mobile & laptop
-        const bgKeys = ['stormbreaker', 'mark85', 'mark7', 'mark1', 'warmachine', 'hulkbuster'].filter(k => k !== priorityKey && map[k])
-        let idx = 0
-        const nextBg = () => {
-          if (idx >= bgKeys.length) return
-          const k = bgKeys[idx++]
-          loadSuitAsset(k).finally(() => setTimeout(nextBg, 180))
-        }
-        setTimeout(nextBg, 350)
       })
       return true
     } catch (e) {
@@ -531,8 +532,20 @@ export function prepareMark85(urlLoader) {
   return loading
 }
 
+let hangarPreloadPromise = null
 export function preloadAllHangarSuits() {
-  return Promise.all(['tony', 'stormbreaker', 'mark85', 'mark7', 'mark1', 'warmachine', 'hulkbuster'].map(k => loadSuitAsset(k)))
+  if (hangarPreloadPromise) return hangarPreloadPromise
+  // Strict concurrency-1 sequential loader with 2-frame yields between GLBs so iPhone & low-end laptops NEVER freeze or OOM!
+  const keys = ['tony', 'stormbreaker', 'mark85', 'mark7', 'mark1', 'warmachine', 'hulkbuster']
+  hangarPreloadPromise = (async () => {
+    for (const k of keys) {
+      if (!templates[k]) {
+        await loadSuitAsset(k)
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+      }
+    }
+  })()
+  return hangarPreloadPromise
 }
 
 // Build back-holstered Stormbreaker mounted on Spine1 around the back/waist area.
@@ -1390,23 +1403,54 @@ export function attachMark85(rig) {
       }
     }
 
-    // 6. Animate crackling Thor blue lightning around held Stormbreaker (throttled to 30 Hz to eliminate GPU upload stalls!).
+    // 6. Animate cinematic blue-white Thor lightning synchronized to Stormbreaker's real swing velocity & attacks (30 Hz mobile-safe!).
     if (storm && storm.mount.visible) {
       const t = (state?.time || 0)
       if (storm._lastArcT === undefined || t - storm._lastArcT >= 0.032 || t < storm._lastArcT) {
+        const dtArc = Math.max(0.016, Math.min(0.15, t - (storm._lastArcT ?? t)))
         storm._lastArcT = t
-        const boostCharge = weaponPose?.state === 'heavy_lightning' ? 2.4 : weaponPose?.state === 'preparing' ? 1.7 : 1.0
-        storm.headGlow.material.opacity = Math.min(0.65, (0.10 + 0.07 * Math.sin(t * 25)) * boostCharge)
+
+        // Measure real weapon tip movement speed so swinging/moving Stormbreaker crackles dynamically!
+        let swingEnergy = 0
+        if (storm.bladeTip) {
+          storm.bladeTip.getWorldPosition(vTmp)
+          if (storm._prevTip) {
+            const speed = vTmp.distanceTo(storm._prevTip) / dtArc
+            swingEnergy = Math.min(1.8, Math.max(0, (speed - 0.8) * 0.16))
+          } else {
+            storm._prevTip = new T.Vector3()
+          }
+          storm._prevTip.copy(vTmp)
+        }
+
+        const stName = weaponPose?.state || ''
+        const attackCharge = stName === 'heavy_lightning' ? 2.6
+          : (stName === 'throwing' || stName === 'hitting') ? 2.4
+          : (stName === 'preparing' || stName === 'drawing') ? 1.8
+          : 1.0
+        const totalCharge = Math.min(3.2, attackCharge + swingEnergy)
+
+        storm.headGlow.material.opacity = Math.min(0.78, (0.12 + 0.08 * Math.sin(t * 28)) * totalCharge)
+        storm.headGlow.scale.set(1.35 * (1 + 0.18 * swingEnergy), 0.68 * (1 + 0.22 * swingEnergy), 0.46 * (1 + 0.18 * swingEnergy))
+        if (storm.arcs?.material) {
+          storm.arcs.material.color.setHex(totalCharge > 1.85 ? 0xd8faff : 0x6ef0ff)
+          storm.arcs.material.opacity = Math.min(1.0, 0.72 + 0.14 * totalCharge)
+        }
+
         const pts = storm.arcPts
-        const spread = 0.22 * Math.min(1.6, boostCharge)
+        const spread = 0.20 * Math.min(1.85, totalCharge)
         for (let i = 0; i < 14; i++) {
-          const a = t * (16 + boostCharge * 8) + i * 1.9
-          const x1 = Math.sin(a) * spread
-          const y1 = 0.36 + ((i * 0.12 + t * 1.9) % 0.68)
-          const z1 = Math.cos(a * 1.3) * 0.10 * boostCharge
-          const x2 = x1 + Math.cos(a * 2.7) * 0.17 * boostCharge
-          const y2 = y1 + Math.sin(a * 3.1) * 0.15 * boostCharge
-          const z2 = z1 + Math.sin(a * 1.9) * 0.11 * boostCharge
+          const a = t * (16 + totalCharge * 10) + i * 1.9
+          // Connect arcs along the Groot handle (y = 0.18..0.62) up into the Uru blade head (y = 0.62..0.92)
+          const along = ((i * 0.11 + t * (1.8 + swingEnergy * 1.4)) % 0.78)
+          const y1 = 0.18 + along
+          const rad = y1 > 0.56 ? spread : spread * 0.42
+          const x1 = Math.sin(a) * rad
+          const z1 = Math.cos(a * 1.3) * 0.09 * totalCharge
+          const jag = (y1 > 0.56 ? 0.18 : 0.10) * Math.min(2.0, totalCharge)
+          const x2 = x1 + Math.cos(a * 2.9) * jag
+          const y2 = y1 + Math.sin(a * 3.3) * jag
+          const z2 = z1 + Math.sin(a * 2.1) * (jag * 0.7)
           const base = i * 6
           pts[base] = x1; pts[base + 1] = y1; pts[base + 2] = z1
           pts[base + 3] = x2; pts[base + 4] = y2; pts[base + 5] = z2
@@ -1451,7 +1495,8 @@ export function attachMark85(rig) {
       loadSuitAsset('stormbreaker')
       return null
     }
-    const g = clone(tpl)
+    // Use single-mesh raw template for rigid-articulated suits in Hangar (1 draw call, zero seam gaps, 10x faster mount!)
+    const g = rawTemplates[cfg.tpl] ? rawTemplates[cfg.tpl].clone(true) : clone(tpl)
     g.name = cfg.name
     if (cfg.stormbreaker) superchargeStormbreakerSuit(g)
     g.updateMatrixWorld(true)
