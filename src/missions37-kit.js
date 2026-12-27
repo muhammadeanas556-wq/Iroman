@@ -477,10 +477,12 @@ function soldierAI(u,w,dt){
  if(abs(u.curSpd)>.08){
   const s=abs(u.curSpd),sx=sin(heading)*sign(u.curSpd),sz=cos(heading)*sign(u.curSpd)
   let sepX=0,sepZ=0
-  for(const o of w.units){
-   if(o===u||!o.alive||o.team!==u.team)continue
-   const dx=u.pos.x-o.pos.x,dz=u.pos.z-o.pos.z,d2=dx*dx+dz*dz,minD=u.radius+o.radius+.6
-   if(d2>1e-4&&d2<minD*minD){const d=Math.sqrt(d2),p=(minD-d)/minD;sepX+=(dx/d)*p*1.6;sepZ+=(dz/d)*p*1.6}
+  if(dist<90){
+   for(const o of w.units){
+    if(o===u||!o.alive||o.team!==u.team)continue
+    const dx=u.pos.x-o.pos.x,dz=u.pos.z-o.pos.z,d2=dx*dx+dz*dz,minD=u.radius+o.radius+.6
+    if(d2>1e-4&&d2<minD*minD){const d=Math.sqrt(d2),p=(minD-d)/minD;sepX+=(dx/d)*p*1.6;sepZ+=(dz/d)*p*1.6}
+   }
   }
   const x0=u.pos.x,z0=u.pos.z
   u.pos.x+=(sx*s+sepX)*dt;u.pos.z+=(sz*s+sepZ)*dt

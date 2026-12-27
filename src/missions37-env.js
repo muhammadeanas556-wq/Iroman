@@ -40,8 +40,9 @@ export function buildCompound(w,key,{
   const n=o.name||''
   // Hide flat bottom skirt slab below terrain when it's strictly under the playable surface
   if(hidePattern.test(n)||(hideGround&&/^Ground(_1)?$/i.test(n))){o.visible=false;return}
-  o.castShadow=true;o.receiveShadow=true
-  if(SKIP_SOLID.test(n))return
+  const skipSolid=SKIP_SOLID.test(n)
+  o.castShadow=!skipSolid;o.receiveShadow=true
+  if(skipSolid)return
   box.setFromObject(o);box.getSize(size)
   if(size.y<1.4||box.max.y-w.floor<1.4)return
   if(size.x>maxSolidSpan||size.z>maxSolidSpan)return

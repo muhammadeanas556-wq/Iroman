@@ -200,16 +200,19 @@ function drive(u,w,heading,speed,dt){
  u.curSpeed+=(speed-u.curSpeed)*min(1,dt*7.5)
  const sp=u.curSpeed
  if(sp<.05){u.moveSpeed=0;return}
- // Monster-to-monster separation steering (prevents overlapping clumps!)
+ // Monster-to-monster separation steering (skip when far from player to avoid O(N^2) overhead)
  let sepX=0,sepZ=0
- for(const o of w.units){
-  if(o===u||!o.alive||o.team!==u.team)continue
-  const dx=u.pos.x-o.pos.x,dz=u.pos.z-o.pos.z
-  const minD=u.radius+o.radius+.75
-  const d2=dx*dx+dz*dz
-  if(d2>1e-4&&d2<minD*minD){
-   const d=Math.sqrt(d2),push=(minD-d)/minD
-   sepX+=(dx/d)*push*1.4;sepZ+=(dz/d)*push*1.4
+ const pDist2=(u.pos.x-w.player.x)**2+(u.pos.z-w.player.z)**2
+ if(pDist2<95*95){
+  for(const o of w.units){
+   if(o===u||!o.alive||o.team!==u.team)continue
+   const dx=u.pos.x-o.pos.x,dz=u.pos.z-o.pos.z
+   const minD=u.radius+o.radius+.75
+   const d2=dx*dx+dz*dz
+   if(d2>1e-4&&d2<minD*minD){
+    const d=Math.sqrt(d2),push=(minD-d)/minD
+    sepX+=(dx/d)*push*1.4;sepZ+=(dz/d)*push*1.4
+   }
   }
  }
  let hx=sin(heading)+sepX,hz=cos(heading)+sepZ
@@ -237,7 +240,7 @@ function locomote(u,speed){
  else if(realSpd<K.walk*1.55){u.play('Walk',.18,clamp(realSpd/max(.4,K.walk),.55,1.55))}
  else{u.play('Run',.16,clamp(realSpd/max(.8,K.run),.65,1.5))}
 }
-const _me=new T.Euler(),_mq=new T.Quaternion(),_mtq=new T.Quaternion()
+const _me=new T.Euler(),_mq=new T.Quaternion(),_mtq=new T.Quaternion(),_monLos=new T.Vector3()
 function setMonBone(u,name,rx,ry,rz,a){
  const b=u.rigBones?.[name],r0=u.rigRest?.[name];if(!b||!r0)return
  _mq.setFromEuler(_me.set(rx,ry,rz,'XYZ'))
@@ -259,8 +262,10 @@ function animateProceduralMonster(u,dt){
  if(u.rigBones){
   // Use real retargeted mocap AnimationMixer for grounded Idle/Walk/Sprint (zero sliding!),
   // and layer crisp 18-bone weapon-arm swings during attack, roar, and hit stagger!
+  // Skip expensive skeletal mixer update when very far from player
+  const pDist2=(u.pos.x-w.player.x)**2+(u.pos.z-w.player.z)**2
   if(u.hasMocap&&u.act!=='attack'&&u.act!=='roar'){
-   u.mixer.update(dt)
+   if(pDist2<145*145)u.mixer.update(dt)
    if(u.stagger>0){
     const stA=clamp(u.stagger/.25,0,1)
     setMonBone(u,'Spine',-0.28*stA,0,0,0.45)
@@ -417,8 +422,8 @@ function monsterAI(u,w,dt){
   const aggroRange=u.giant||u.boss?420:220
   const nearPlayer=dist<aggroRange
   let can=nearPlayer
-  if(can&&dist>42&&u.state==='idle'&&!u.giant){
-   can=w.los(new V(u.pos.x,u.pos.y+K.height*.8,u.pos.z),w.chest())||dist<145
+  if(can&&dist>42&&dist<130&&u.state==='idle'&&!u.giant){
+   can=w.los(_monLos.set(u.pos.x,u.pos.y+K.height*.8,u.pos.z),w.chest())||dist<145
   }
   u.seen=can?1:0
   if(can){

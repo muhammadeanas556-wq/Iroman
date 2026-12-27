@@ -45,13 +45,17 @@ function disposeSceneResources(obj){
 // Evict ALL unused mission GLBs from previous missions on mobile/low-RAM devices so
 // entering or switching missions NEVER accumulates GPU memory or crashes iPhone Safari.
 export function evictUnusedMissionAssets(keepKeys=[]){
- if(!isMobileOrLow())return 0
  const keep=new Set(keepKeys||[])
  const cachedKeys=Object.keys(models).filter(k=>!keep.has(k))
  if(!cachedKeys.length)return 0
+ const mobile=isMobileOrLow()
+ // On mobile/low-end, evict all unused models; on desktop, cap cache at 14 models to prevent VRAM bloat across mission switches.
+ const maxKeep=mobile?0:14
+ if(!mobile&&Object.keys(models).length<=maxKeep)return 0
  cachedKeys.sort((a,b)=>(lastUsed.get(a)||0)-(lastUsed.get(b)||0))
+ const toEvict=mobile?cachedKeys:cachedKeys.slice(0,Math.max(0,Object.keys(models).length-maxKeep))
  let evicted=0
- for(const k of cachedKeys){
+ for(const k of toEvict){
   const g=models[k]
   if(g?.scene)disposeSceneResources(g.scene)
   delete models[k]
@@ -85,8 +89,7 @@ export function loadOne(k,{timeoutMs=35000,retries=2}={}){
      if(o.isMesh){
       o.castShadow=castShadow
       o.receiveShadow=!mobile
-      // Disable frustum culling on all monsters/titans so scaled or animated meshes NEVER blink or disappear!
-      o.frustumCulled=false
+      o.frustumCulled=true
       o.visible=true
       o.geometry?.computeBoundingSphere?.()
       o.userData.sharedTemplateGeo=true

@@ -456,6 +456,7 @@ async function launch(){
      if(spawn)placeAt(spawn.pos,spawn.yaw)
      avengerCtrl.activate(def.id,missions.world)
      mission13Hud.show(def.id)
+     if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
      missions.loading.update(100,'Starting Mission')
      missions.loading.hide()
      missionLoading=false
@@ -504,6 +505,7 @@ async function launch(){
      missions.loading.update(95,'Preparing Graphics')
      await nextFrame()
      if(spawn)placeAt(spawn.pos,spawn.yaw)
+     if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
      missions.loading.update(100,'Starting Mission')
      missions.loading.hide()
      missionLoading=false
@@ -917,6 +919,7 @@ async function launch(){
  let cheatBuf=''
  addEventListener('keydown',e=>{
    let k=e.code
+   if(mode==='play'&&e.shiftKey&&!keys.has('ShiftLeft')&&!keys.has('ShiftRight'))keys.add('ShiftLeft')
    const inTextField=e.target instanceof HTMLElement&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.isContentEditable)
    if(mode==='home'||missions?.selecting){
      if(inTextField){
@@ -1116,7 +1119,7 @@ async function launch(){
      shake=.25;glare=.8;shockCD=3.6
    }
  })
- addEventListener('keyup',e=>{if(pad.down(e.code)||touch?.down(e.code))return;keys.delete(e.code);if(e.code==='Digit6')gear.release()})
+ addEventListener('keyup',e=>{if(pad.down(e.code)||touch?.down(e.code))return;keys.delete(e.code);if(!e.shiftKey){keys.delete('ShiftLeft');keys.delete('ShiftRight')}if(e.code==='Digit6')gear.release()})
  addEventListener('mousemove',e=>lookMove(e.movementX,e.movementY))
  function lookMove(mx,my){
    if(mode!=='play'||actions.dead)return
@@ -1282,6 +1285,16 @@ async function launch(){
        gear.pull(dt)
      }else if(!acro.move(dt,vel,dest)&&!aero.move(dt,vel,dest,burning)){
        if(boostLift>0&&climb>=0)dest.y=Math.max(dest.y,8.5*boostLift/.22)
+       // Cushion high-speed vertical descent as the boots approach the ground so Iron Man flares into landing.
+       if(!diving&&climb<0&&vel.y<-20){
+         const mFloor=missions?.active&&!missions.inCity?missions.world.floor:null
+         const gHit=trace(eye(),down,4.2,0,true)
+         const gDist=gHit?gHit.distance-1.03:(mFloor!==null?pos.y-mFloor:Infinity)
+         if(gDist>0&&gDist<2.8){
+           const cushion=T.MathUtils.smoothstep(2.8-gDist,0,2.6)
+           dest.y=Math.max(dest.y,-22+cushion*5)
+         }
+       }
        const isHeavy=suit===HULKBUSTER_SUIT
        const rate=burning?(kit.throttle*(isHeavy?.78:1)):(dest.lengthSq()<.01?(isHeavy?5.2:6.6):(isHeavy?4.6:5.8))
        vel.lerp(dest,1-Math.exp(-dt*rate))
@@ -1403,15 +1416,15 @@ async function launch(){
    aim=damp(aim,+rmb,13,dt)
    const raised=((lmb||rmb||queuedShot)&&actions.canFire)||(rupture&&rupture.age<.5)
    fire=damp(fire,raised?1:0,raised?42:9,dt)
-   landing=damp(landing,0,6,dt)
-   if(landed&&priorAir&&fall<-3){
+   landing=damp(landing,0,4.5,dt)
+   if(landed&&priorAir&&fall<-2.5){
      if(fall< -8)alarm(pos,clamp(11-fall*.61,16,42))
      if(suit===2&&fall< -17){
        fx.wave(pos,11);sound.combat('absorb')
        actions.incidents.area(pos,9,28,up)
        city.gust(pos,10)
      }
-     landing=clamp(-fall*.06,0,1)
+     landing=clamp(-fall*.085,.35,1)
      boostLift=0
      if(!diving)fx.wash(pos,kit.color,.25+.71*landing,true)
    }
@@ -1425,8 +1438,9 @@ async function launch(){
    let setup=0
    if(flying&&fall< -4&&approachSpeed>11&&glideAllowed){
      const dist=-fall*.345
-     const floor=trace(eye(),down,dist+1.04,0,true)
-     if(floor&&floor.normal.y>.65)setup=1-T.MathUtils.smoothstep(floor.distance-1.03,0,dist)
+     const floorHit=trace(eye(),down,dist+1.04,0,true)
+     const gDist=floorHit&&floorHit.normal.y>.65?floorHit.distance-1.03:(missionFloor!==null?pos.y-missionFloor:Infinity)
+     if(gDist>=0&&gDist<dist)setup=1-T.MathUtils.smoothstep(gDist,0,dist)
    }
    glidePrep=damp(glidePrep,setup,setup>glidePrep?22:14,dt)
    if(!glideAllowed||!landed||flying||climb>0)glideAge=2
@@ -1434,22 +1448,27 @@ async function launch(){
    const driving=forward||side
    const skidWeight=1-T.MathUtils.smoothstep(glideAge,driving?.12:.31,driving?.339:.652)
    glidePose=damp(glidePose,skidWeight,skidWeight>glidePose?33:glideAllowed?18:35,dt)
-   // C or free fall can end in a planted landing. No action lock: the
-   // first run, flight or attack input releases the pose immediately.
-   if(landed&&!flying&&priorAir&&fall<-17&&Math.hypot(vel.x,vel.z)<7&&actions.state.action==='idle'&&climb<=0){
+   // C or free fall can end in a planted landing. Brief impact absorption plays
+   // before directional movement interrupts the pose.
+   if(landed&&!flying&&priorAir&&fall<-12&&Math.hypot(vel.x,vel.z)<9.5&&actions.state.action==='idle'&&climb<=0){
      impactAge=0;shake=Math.max(shake,.095)
      fx.shatter(pos.clone().addScaledVector(up,.17),up)
    }
    impactAge+=dt
-   const interrupt=!landed||flying||side||forward||climb>0||preload||actions.state.action!=='idle'||lmb||rmb
+   const moveInterrupt=(side||forward)&&impactAge>=.16
+   const interrupt=!landed||flying||moveInterrupt||climb>0||preload||actions.state.action!=='idle'||lmb||rmb
    if(interrupt)impactAge=2
    const plant=T.MathUtils.smoothstep(impactAge,0,.117)*(1-T.MathUtils.smoothstep(impactAge,.41,.921))
    kneel=interrupt?damp(kneel,0,32,dt):plant
    let reach=0
-   if(flying&&!diving&&vel.y< -11&&Math.hypot(vel.x,vel.z)<7&&actions.state.action==='idle'){
-     const dist=-vel.y*.37
+   if((flying||!landed)&&!diving&&vel.y< -4.5&&approachSpeed<14&&actions.state.action==='idle'){
+     const dist=Math.max(2.6,-vel.y*.38)
      const ground=trace(eye(),down,dist+1.04,0,true)
-     if(ground&&ground.normal.y>.65)reach=1-T.MathUtils.smoothstep(ground.distance-1.03,0,dist)
+     const gDist=ground&&ground.normal.y>.65?ground.distance-1.03:(missionFloor!==null?pos.y-missionFloor:Infinity)
+     if(gDist>=0&&gDist<dist){
+       const speedW=T.MathUtils.smoothstep(-vel.y,4.5,13)*(1-T.MathUtils.smoothstep(approachSpeed,8,14))
+       reach=(1-T.MathUtils.smoothstep(gDist,0,dist))*speedW
+     }
    }
    flare=damp(flare,reach,reach>flare?25:14,dt)
    const current=vel.length()
@@ -1904,10 +1923,11 @@ async function launch(){
    if(mode!=='pause'){
      time+=dt
      const lightCpu=model.video.preset==='low'||touch?.enabled
-     if(mode==='play')districts.update(dt,pos,!missions?.active&&!invasion?.active)
-     if(mode==='play'&&(!lightCpu||Math.hypot(pos.x-858,pos.z+1116)<650))works30.update(dt)
-     const nearRides=mode==='play'&&!pier.riding&&pier.near(pos)
-     if(mode==='play'&&!nearRides&&(!lightCpu||Math.hypot(pos.x-820,pos.z-250)<750))pier.update(dt,pos,+view.dusk)
+     const offCityMission=mode==='play'&&!!(missions?.active&&!missions.inCity)
+     if(mode==='play'&&!offCityMission)districts.update(dt,pos,!missions?.active&&!invasion?.active)
+     if(mode==='play'&&!offCityMission&&(!lightCpu||Math.hypot(pos.x-858,pos.z+1116)<650))works30.update(dt)
+     const nearRides=mode==='play'&&!offCityMission&&!pier.riding&&pier.near(pos)
+     if(mode==='play'&&!offCityMission&&!nearRides&&(!lightCpu||Math.hypot(pos.x-820,pos.z-250)<750))pier.update(dt,pos,+view.dusk)
      if(pier.riding){
        carrier.update(dt,pos,false);deckFight.update(dt,pos)
        const end=pier.seat(dt,camera)
@@ -1976,9 +1996,9 @@ async function launch(){
        crowd.alarm(pos,14);pier.alarm(pos,14);lastGust=time
      }
      simTick++
-     if(!lightCpu||(simTick&1)===0){try{city.update(lightCpu?dt*2:dt,time,land.ground,pos,vel)}catch(err){console.warn('[AEGIS Guard] City recovered:',err)}}
-     if(!lightCpu||(simTick%3)===1){try{crowd.update(lightCpu?dt*3:dt,pos,land.ground);if(!lightCpu||Math.hypot(pos.x-820,pos.z-250)<700)pier.drawGuests(pos,camera)}catch{}}
-     try{if(blocks.update(dt)&&shadowCooldown<=0){view.shadow();shadowCooldown=.085}}catch(err){console.warn('Building update recovered:',err)}
+     if(!offCityMission&&(!lightCpu||(simTick&1)===0)){try{city.update(lightCpu?dt*2:dt,time,land.ground,pos,vel)}catch(err){console.warn('[AEGIS Guard] City recovered:',err)}}
+     if(!offCityMission&&(!lightCpu||(simTick%3)===1)){try{crowd.update(lightCpu?dt*3:dt,pos,land.ground);if(!lightCpu||Math.hypot(pos.x-820,pos.z-250)<700)pier.drawGuests(pos,camera)}catch{}}
+     try{if(!offCityMission&&blocks.update(dt)&&shadowCooldown<=0){view.shadow();shadowCooldown=.085}}catch(err){console.warn('Building update recovered:',err)}
      stats.update(dt,flying,landed,port.carry)
      try{debris.update(dt,camera)}catch(err){console.warn('Debris update recovered:',err)}
      sound.update(flying,vel.length(),boost,mode==='play',{spill:works30.flood.open?Math.max(0,1-Math.hypot(pos.x-858,pos.z+1116)/260):0,laser:rmb&&suit!==26&&actions.canFire,pulse:lmb&&!rmb&&actions.canFire,flame:actions.state.action==='flame',stride:hero.stridePhase,drift:aero.drift,dive:+diving,roll:aero.roll,turn,grounded:landed,suit,altitude:pos.y,action:actions.state.action,vertical:vel.y,charge:Math.max(deckLoad,Math.min(1,preload/.105)),cover:roofTone,glide:wingCarry,runway:launchAssist&&pressed('ShiftLeft','ShiftRight')&&pressed('KeyW')})

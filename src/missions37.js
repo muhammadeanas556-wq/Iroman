@@ -93,10 +93,11 @@ function rayCyl(o,d,limit,cx,cz,rad,y0,y1){
  }
  return n&&t<=limit?{t,n}:null
 }
+const _sdAb=new V(),_sdAp=new V()
 function segDist(a,b,p){
- const ab=b.clone().sub(a),l2=ab.lengthSq()
- const t=l2?clamp(p.clone().sub(a).dot(ab)/l2,0,1):0
- return a.clone().addScaledVector(ab,t).distanceTo(p)
+ _sdAb.subVectors(b,a);const l2=_sdAb.lengthSq()
+ const t=l2?clamp(_sdAp.subVectors(p,a).dot(_sdAb)/l2,0,1):0
+ return _sdAp.copy(a).addScaledVector(_sdAb,t).distanceTo(p)
 }
 
 export function makeMissions(scene,hooks){
@@ -242,11 +243,12 @@ export function makeMissions(scene,hooks){
  w.fail=(reason)=>finish(false,reason)
 
  // line of sight against static world + real Free-Flight City buildings when inCity
+ const _losD=new V()
  w.los=(a,b)=>{
-  const d=b.clone().sub(a),l=d.length();if(l<.01)return true
-  d.multiplyScalar(1/l)
-  for(const s of w.solids){if(s.ground||s.max.y<a.y-.5&&s.max.y<b.y-.5)continue;if(rayBox(a,d,l-.1,s.min,s.max,0))return false}
-  if(def?.inCity&&hooks.cityBlock&&hooks.cityBlock(a,d,l-.1,0))return false
+  _losD.subVectors(b,a);const l=_losD.length();if(l<.01)return true
+  _losD.multiplyScalar(1/l)
+  for(const s of w.solids){if(s.ground||s.max.y<a.y-.5&&s.max.y<b.y-.5)continue;if(rayBox(a,_losD,l-.1,s.min,s.max,0))return false}
+  if(def?.inCity&&hooks.cityBlock&&hooks.cityBlock(a,_losD,l-.1,0))return false
   return true
  }
  w.collide=(pos,r,self,hard=false)=>{
@@ -453,54 +455,56 @@ export function makeMissions(scene,hooks){
   b.mesh.lookAt(origin.x+dir.x,origin.y+dir.y,origin.z+dir.z)
   return b
  }
+ const _bDir=new V(),_bA=new V(),_bE=new V(),_bP=new V()
  function updateBolts(dt){
   for(const b of bolts){
    if(!b.live)continue
    b.age+=dt
-   const step=b.vel.length()*dt,dir=b.vel.clone().normalize()
-   const a=b.pos.clone(),e=a.clone().addScaledVector(dir,step)
+   const step=b.vel.length()*dt
+   _bDir.copy(b.vel).normalize()
+   _bA.copy(b.pos);_bE.copy(_bA).addScaledVector(_bDir,step)
    let hit=null,hitUnit=null,t=step
    for(const s of w.solids){
     if(s.owner&&s.owner===b.owner)continue
-    const h=rayBox(a,dir,t,s.min,s.max,.04);if(h&&h.t<t){t=h.t;hit=h;hitUnit=null}
+    const h=rayBox(_bA,_bDir,t,s.min,s.max,.04);if(h&&h.t<t){t=h.t;hit=h;hitUnit=null}
    }
    for(const u of w.units){
     if(u===b.owner||(!u.alive&&!u.wreck))continue
     if(!u.blocks&&!(u.alive&&u.team!==b.team))continue
     if(u.solid&&u.team===b.team)continue
     let h=null
-    if(u.shape==='box')h=rayBox(a,dir,t,u.min,u.max,.08)
-    else h=rayCyl(a,dir,t,u.pos.x,u.pos.z,u.radius+.08,u.pos.y,u.pos.y+u.height)
+    if(u.shape==='box')h=rayBox(_bA,_bDir,t,u.min,u.max,.08)
+    else h=rayCyl(_bA,_bDir,t,u.pos.x,u.pos.z,u.radius+.08,u.pos.y,u.pos.y+u.height)
     if(h&&h.t<t){t=h.t;hit=h;hitUnit=u}
    }
    // The pilot is a vertical capsule (allied bolts never harm the pilot).
-   const near=b.team==='ally'?Infinity:segDist(a,e,chestV.set(player.x,player.y+1,player.z))
+   const near=b.team==='ally'?Infinity:segDist(_bA,_bE,chestV.set(player.x,player.y+1,player.z))
    const hitPlayer=near<(b.shell?1.5:.62)&&!(hit&&hit.t<.01)
    if(hitPlayer){
     b.live=false;b.mesh.visible=false
     const sh=w.s?.shieldT>0?.28:1
     if(b.shell)w.explode(chestV.clone(),b.blast.r,b.blast.dmg,{source:'shell',player:Math.round((b.blast.player??18)*sh)})
     else{
-     const loss=hooks.hurt?.(Math.max(1,Math.round(b.dmg*sh)),dir);if(loss)w.stats.damage+=loss
+     const loss=hooks.hurt?.(Math.max(1,Math.round(b.dmg*sh)),_bDir);if(loss)w.stats.damage+=loss
      hooks.fx?.flash(chestV,w.s?.shieldT>0?0x4cf0ff:0xff5421,1,.08)
     }
     continue
    }
    if(hit){
-    const p=a.clone().addScaledVector(dir,t)
+    _bP.copy(_bA).addScaledVector(_bDir,t)
     b.live=false;b.mesh.visible=false
-    if(b.shell)w.explode(p,b.blast.r,b.blast.dmg,{source:b.source||(b.team==='ally'?'ally':'shell'),player:b.team==='ally'?0:b.blast.player})
+    if(b.shell)w.explode(_bP.clone(),b.blast.r,b.blast.dmg,{source:b.source||(b.team==='ally'?'ally':'shell'),player:b.team==='ally'?0:b.blast.player})
     else{
-     if(hitUnit&&hitUnit.alive&&hitUnit.team!==b.team)w.hurtUnit(hitUnit,b.dmg,{point:p,dir,source:b.team})
-     hooks.fx?.hit?.(p,hit.n,.25)
+     if(hitUnit&&hitUnit.alive&&hitUnit.team!==b.team)w.hurtUnit(hitUnit,b.dmg,{point:_bP.clone(),dir:_bDir.clone(),source:b.team})
+     hooks.fx?.hit?.(_bP,hit.n,.25)
     }
     continue
    }
-   b.pos.copy(e);b.mesh.position.copy(e)
-   b.mesh.lookAt(e.x+dir.x,e.y+dir.y,e.z+dir.z)
+   b.pos.copy(_bE);b.mesh.position.copy(_bE)
+   b.mesh.lookAt(_bE.x+_bDir.x,_bE.y+_bDir.y,_bE.z+_bDir.z)
    if(b.age>b.life){
     b.live=false;b.mesh.visible=false
-    if(b.shell)w.explode(e,b.blast.r,b.blast.dmg,{source:'shell',player:b.blast.player})
+    if(b.shell)w.explode(_bE.clone(),b.blast.r,b.blast.dmg,{source:'shell',player:b.blast.player})
    }
   }
  }
@@ -551,6 +555,11 @@ export function makeMissions(scene,hooks){
   def?.cleanup?.(w)
   try{w._autoDestruction?.dispose?.()}catch{}
   if(w.destruction&&w.destruction!==w._autoDestruction){try{w.destruction?.dispose?.()}catch{}}
+  for(const u of w.units){
+   if(u.mixer){
+    try{u.mixer.stopAllAction();if(u.model)u.mixer.uncacheRoot(u.model)}catch{}
+   }
+  }
   // Dispose per-mission cloned materials & disposable geometries (meshes + points) to prevent mobile GPU leaks!
   root.traverse(o=>{
    if(o.isMesh||o.isPoints){
@@ -771,10 +780,14 @@ export function makeMissions(scene,hooks){
    aiTick++
    for(const u of w.units){
     if(!u.update)continue
-    if(!u.boss&&u.alive&&u.pos&&u.grounded!==false&&!u.vy){
+    if(u.alive&&u.pos&&u.grounded!==false&&!u.vy){
      const d2=(u.pos.x-player.x)**2+(u.pos.z-player.z)**2
-     if(d2>160*160){if(((aiTick+u.id)&3)!==0)continue;u.update(dt*4);continue}
-     if(d2>85*85){if(((aiTick+u.id)&1)!==0)continue;u.update(dt*2);continue}
+     if(!u.boss){
+      if(d2>150*150){if(((aiTick+u.id)&3)!==0)continue;u.update(dt*4);continue}
+      if(d2>75*75){if(((aiTick+u.id)&1)!==0)continue;u.update(dt*2);continue}
+     }else if(d2>140*140&&u.act!=='attack'){
+      if(((aiTick+u.id)&1)!==0)continue;u.update(dt*2);continue
+     }
     }
     try{u.update(dt)}catch(err){console.warn('[Mission] Unit update recovered:',err)}
     if((u.type==='barrel'||u.type==='depot')&&u.alive&&u.pos){
