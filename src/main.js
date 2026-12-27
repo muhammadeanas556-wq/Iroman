@@ -1757,7 +1757,9 @@ async function launch(){
      ?hero.spine.localToWorld(new V(.28,.34,-.16))
      :isHulkbuster&&laser
        ?pos.clone().addScaledVector(up,2.22).addScaledVector(heading,.58)
-       :emitter?emitter.localToWorld(new V(0,0,rotary?-.34:0)):hero.palms[hand%2].getWorldPosition(new V())
+       :laser
+         ?hero.palms[0].getWorldPosition(new V()).lerp(hero.palms[1].getWorldPosition(new V()),.5)
+         :emitter?emitter.localToWorld(new V(0,0,rotary?-.34:0)):hero.palms[hand%2].getWorldPosition(new V())
    const d=end.clone().sub(a).normalize()
    if(orb){
      const dmgMul=isMark1?1.5:1
@@ -1812,7 +1814,8 @@ async function launch(){
      if(isHulkbuster&&(!laser||hand%4===0))fx.wave(target,laser?5.5:7.5)
      shake=Math.max(shake,isHulkbuster?.085:laser?.009:.044)
    }else if(hit){
-     if(breakAt(target,(rotary?2.45:twin?6.7:laser?5.15:3.88)*kit.damage*radScale,d,laser,'',hit))debris.hit(target,hit.normal,isHulkbuster?1.6:laser?.88:1.1)
+     const hitRadius=laser?(1.65*kit.damage*radScale):((rotary?2.45:twin?6.7:3.88)*kit.damage*radScale)
+     if(breakAt(target,hitRadius,d,laser,'',hit))debris.hit(target,hit.normal,isHulkbuster?1.6:laser?.88:1.1)
      fx.hit(target,hit.normal,isHulkbuster?1.4:laser?.8:1,laser)
      if(isMark1)fx.flash(target,0xff6a18,1.5,.1)
      if(isHulkbuster&&(!laser||hand%4===0))fx.wave(target,laser?5.5:7.5)

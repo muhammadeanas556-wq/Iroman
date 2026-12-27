@@ -593,8 +593,8 @@ export function createStormbreaker(scene, {
       // Preserve the exact 3D building / flat / rooftop / Helicarrier impact point targeted by the player!
       heavyStrikePoint.copy(heavyTargetPos)
     } else {
-      const directProbe = aimTrace ? aimTrace(eyeOrigin, strikeDir, 14, 0.35, true) : null
-      const downProbe = (!directProbe && aimTrace) ? aimTrace(eyeOrigin, tmpB.set(0, -1, 0), 14, 0.45, true) : null
+      const directProbe = aimTrace ? aimTrace(eyeOrigin, strikeDir, 24, 0.35, true) : null
+      const downProbe = (!directProbe && aimTrace) ? aimTrace(eyeOrigin, tmpB.set(0, -1, 0), 22, 0.45, true) : null
       const chosen = directProbe || downProbe
       if (chosen) {
         heavyStrikePoint.copy(chosen.point)

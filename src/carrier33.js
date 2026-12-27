@@ -175,7 +175,7 @@ export function carrier33(scene,hooks={}){
     const v=local(point)
     const reach=stormPct>0?radius+4.5:radius
     for(const p of panels)p.dist=Infinity
-    for(const b of colliders)if(b.part.hp)b.part.dist=Math.min(b.part.dist,volumeDistance(v,b))
+    for(const b of colliders)if(b.part.hp>0||(b.part.wreckHp??0)>0)b.part.dist=Math.min(b.part.dist,volumeDistance(v,b))
     for(const f of fans){
       const h=Math.hypot(v.x-f.x,v.z-f.z)
       f.dist=Math.hypot(Math.max(0,h-33),Math.max(0,v.y-1.6,-10-v.y))
