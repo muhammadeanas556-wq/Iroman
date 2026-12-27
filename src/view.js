@@ -248,9 +248,12 @@ export async function makeView(canvas,video) {
     const coarse=matchMedia('(pointer:coarse)').matches||hw.isMobile
     const pixelBudget=inShowcase?Math.max(w*h,coarse?w*h:hw.maxPixelBudgetDesktop):(coarse?hw.maxPixelBudgetMobile:hw.maxPixelBudgetDesktop)
     const maxDpr=coarse?hw.maxDprMobile:hw.maxDprDesktop
-    // In Hangar showcase (lightweight indoor scene), always render at full native resolution so suits & nameplates stay razor-sharp!
+    // In Hangar showcase (lightweight indoor scene), supersample up to 2.0x so suits & nameplates are razor-sharp!
     const effScale=inShowcase?1.0:(ratio*renderScale)
-    renderer.setPixelRatio(Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(pixelBudget/(w*h)))*effScale)
+    const dpr=inShowcase
+      ?Math.min(Math.max(devicePixelRatio||1,coarse?1.25:1.65),2.0)
+      :Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(pixelBudget/(w*h)))*effScale
+    renderer.setPixelRatio(dpr)
     renderer.setSize(w,h,false)
   }
   function applyTextureQuality(level){
@@ -467,6 +470,7 @@ export async function makeView(canvas,video) {
   function showcase(hall){
     if(contextLost)return
     if(!inShowcase){inShowcase=true;resize()}
+    if(hall)hall.userData.isShowcase=true
     // Apply hardware-matched anisotropic filtering to Hangar suit & plaque textures (never blurry!)
     const targetAniso=Math.min(renderer.capabilities.getMaxAnisotropy?.()||8, hw.isMobile?2:(hw.tier==='high'?8:4))
     if(hall && hall.userData._anisoApplied!==targetAniso){

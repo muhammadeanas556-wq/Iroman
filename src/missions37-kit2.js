@@ -2,6 +2,7 @@ import * as T from 'three'
 import * as K from './missions37-kit.js'
 import { instance, plain, hasModel } from './missions37-assets.js'
 import { createCharacterAnimator } from './char-animator.js'
+import { createSubmarineMesh } from './submarine-mesh.js'
 const V = T.Vector3
 const { PI, sin, cos, atan2, hypot, min, max, abs, random } = Math
 const clamp = (x, a, b) => max(a, min(x, b))
@@ -414,14 +415,14 @@ export function rivalBoss(w, x, y, z, { name = 'Cobalt Titan', hp = 1050, center
 export function submarineBoss(w, x, z, { name = 'Leviathan Submarine', hp = 1150, ship = null } = {}) {
   const u = base(w, 'submarine', { w, hp, radius: 10, height: 9, blocks: true, targetable: true, boss: true, name, ship, phase: 1, act: 'fire', actT: 2.5, fireT: 0 })
   u.pos.set(x, w.floor, z); u.group.position.copy(u.pos)
-  const hullM = new T.MeshStandardMaterial({ color: 0x1f2833, roughness: .42, metalness: .72, emissive: 0xff6a1a, emissiveIntensity: 0 })
-  K.B(hullM, 12, 5.5, 42, 0, 2.5, 0, u.group)
-  K.B(K.palette.steel(), 5.5, 6.5, 11, 0, 7.5, -2, u.group)
-  const gun = new T.Group(); gun.position.set(0, 6.5, 10); u.group.add(gun); u.gun = gun
-  K.C(K.palette.hot(), 1.1, 10, 0, 1, 4.5, gun).rotation.x = PI / 2
+  const subModel = createSubmarineMesh({ withTurret: true, hullColor: 0x1c2836, accentColor: 0xff6a1a })
+  u.group.add(subModel.group)
+  const gun = subModel.gun
+  u.gun = gun
   u.update = dt => {
     if (!u.alive) return
-    u.age += dt; u.flash = max(0, u.flash - dt * 5); hullM.emissiveIntensity = u.flash * 1.3
+    u.age += dt; u.flash = max(0, u.flash - dt * 5)
+    subModel.update(dt, { speed: 12, flash: u.flash })
     if (w.dormant) return
     const f = u.hp / u.maxHp
     u.phase = f < .35 ? 3 : f < .7 ? 2 : 1
@@ -430,7 +431,7 @@ export function submarineBoss(w, x, z, { name = 'Leviathan Submarine', hp = 1150
     u.fireT -= dt
     if (u.fireT <= 0) {
       u.fireT = u.phase === 3 ? 1.1 : 1.8
-      const o = u.pos.clone().add(new V(0, 7.5, 10))
+      const o = u.pos.clone().add(new V(0, 8.2, 9.5))
       w.fireBolt(o, tgt.clone().sub(o).normalize(), { speed: 58, dmg: 0, owner: u, color: 0xff6a1a, shell: true, life: 3.5, blast: { r: 8, dmg: 55, player: 24 } })
       w.hooks.sound?.impact?.(true)
     }

@@ -495,7 +495,9 @@ export function createStormbreaker(scene, {
     }
 
     // Priority 2: Enemy directly under the player's reticle raycast or front cone (up to 240 m)
-    const reticleHit = (!lock && aimTrace) ? aimTrace(rayOrigin, rayDir, maxRange, 0.45, true) : null
+    const minStart = Math.max(0.25, rayOrigin.distanceTo(searchOrigin) + 0.55)
+    const castStart = tmpC.copy(rayOrigin).addScaledVector(rayDir, minStart)
+    const reticleHit = (!lock && aimTrace && maxRange > minStart) ? aimTrace(castStart, rayDir, maxRange - minStart, 0.45, true) : null
     if (!lock && reticleHit && (reticleHit.unit || reticleHit.enemy)) {
       const u = reticleHit.unit || reticleHit.enemy
       lock = { unit: u, point: reticleHit.point.clone() }

@@ -155,6 +155,8 @@ export function makeMissions(scene,hooks){
     number:i+1,
     title:m.title,
     location:m.location,
+    briefing:m.briefing||'',
+    objectives:(m.objectives||[]).filter(o=>!o.hidden).map(o=>({kind:o.kind,text:o.text})),
     locked:!unlocked,
     unlocked,
     completed,
@@ -748,6 +750,7 @@ export function makeMissions(scene,hooks){
   const buttons=[]
   if(success&&nextDef)buttons.push({label:'Next mission  /  '+nextDef.title,primary:true,run:()=>hooks.launch?.(nextDef.id)})
   buttons.push({label:success?'Replay mission':'Retry mission',primary:!success||!nextDef,run:()=>hooks.launch?.(def.id)})
+  buttons.push({label:'Return to Hangar',run:()=>hooks.hangar?.()})
   buttons.push({label:'Main menu',run:()=>hooks.exit?.()})
   end={success,title:def.title,stats:rows,note:success?(def.outro||''):(reason||''),unlockedNext,buttons}
   hud?.finish(end,buttons)

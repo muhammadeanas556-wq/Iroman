@@ -454,13 +454,14 @@ export function hangar(world,hero,suits){
   labRoom.add(signMesh)
 
   // Dedicated studio fill & warm workshop rim lighting (balanced so Tony's face is NEVER blown out)
-  const bayFill=new T.PointLight(0xd8eeff,2.3,14)
-  bayFill.position.set(0,3.1,-1.8)
-  const warmBounce=new T.PointLight(0xffaa55,1.8,11)
+  const studioHemi=new T.HemisphereLight(0xe4f1ff,0x3b2c20,1.05)
+  const bayFill=new T.PointLight(0xd8eeff,3.0,15)
+  bayFill.position.set(0,3.2,-1.6)
+  const warmBounce=new T.PointLight(0xffaa55,2.0,12)
   warmBounce.position.set(3.2,2.1,1.2)
-  const centerLight=new T.PointLight(0x8beeff,1.25,6.5)
+  const centerLight=new T.PointLight(0x8beeff,1.1,6.5)
   centerLight.position.set(TONY_X,1.05,TONY_Z+.35)
-  labRoom.add(bayFill,warmBounce,centerLight)
+  labRoom.add(studioHemi,bayFill,warmBounce,centerLight)
 
   // Central Tony Stark character standing upright cleanly in the center of the workshop
   const tonyHolder=new T.Group()
@@ -708,6 +709,16 @@ export function hangar(world,hero,suits){
         const built=hero.mark85?.statue?.(idx)
         if(built){
           if(idx===28)built.scale.setScalar(.78)
+          built.traverse(o=>{
+            if(!o.isMesh)return
+            for(const m of [].concat(o.material||[])){
+              if(!m)continue
+              if('envMapIntensity' in m)m.envMapIntensity=Math.max(m.envMapIntensity||1,1.25)
+              for(const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap']){
+                if(m[k])m[k].anisotropy=8
+              }
+            }
+          })
           s.pilot.add(built)
           delete s.pilot.userData.lazySuit
         }
@@ -723,21 +734,21 @@ export function hangar(world,hero,suits){
     oldWidth=w;oldHeight=h;priorZoom=close
     pull=reduced?.matches?+expanded:clamp(pull+(expanded?1:-1)*dt/.20,0,1)
     const overview=smoothstep(pull,0,1)
-    hall.fog.density=lerp(.036,.016,overview)
-    hall.environmentIntensity=.82+.12*overview-.10*close*(1-overview)
+    hall.fog.density=lerp(.036,.0035,overview)
+    hall.environmentIntensity=1.08+.12*overview-.10*close*(1-overview)
     const zoom=close*(1-overview)
     key.position.set(-3.64,2.94-1.75*zoom,2.44+.56*zoom)
-    key.intensity=lerp(3.88-1.14*zoom,2.15,overview)
-    edge.intensity=lerp(7.3-1.85*zoom,4.35,overview)
+    key.intensity=lerp(3.88-1.14*zoom,3.15,overview)
+    edge.intensity=lerp(7.3-1.85*zoom,5.15,overview)
 
-    const narrowPad=!portrait&&ratio<1.65?(1.65-ratio)*2.4:0
-    const widePad=!portrait&&ratio>1.85?(ratio-1.85)*.85:0
-    const portraitPad=portrait?Math.max(0,(0.58-ratio)*10.5):0
-    const yEye=portrait?3.05:2.18,zEye=portrait?(8.25+portraitPad):(5.98+narrowPad+widePad)
+    const narrowPad=!portrait&&ratio<1.65?(1.65-ratio)*2.1:0
+    const widePad=!portrait&&ratio>1.85?(ratio-1.85)*.65:0
+    const portraitPad=portrait?Math.max(0,(0.58-ratio)*9.5):0
+    const yEye=portrait?2.85:2.14,zEye=portrait?(7.35+portraitPad):(5.98+narrowPad+widePad)
     const depression=portrait?.12:.125,shift=portrait?.02:.025
     const isHb=suits[chosen]?.slot===28
     const z=lerp((mobile?8.72:4.65)+(isHb?.95:0),(mobile?2.42:1.55)+(isHb?.65:0),zoom)
-    camera.fov=lerp(34,portrait?52:(ratio>1.85?50:48),overview)
+    camera.fov=lerp(34,portrait?49:(ratio>1.85?50:48),overview)
     camera.position.set(0,lerp(1.13+(isHb?.12:0)+.534*zoom,yEye,overview),lerp(z,zEye,overview))
     camera.rotation.set(-lerp(.002,depression,overview),0,0,'YXZ')
     const cx=mobile?0:-.12*(1-overview)

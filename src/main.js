@@ -49,6 +49,7 @@ import {createIronManCharge} from './ironman-charge.js'
 import {createTargetLock} from './target-lock.js'
 import {createMinimap} from './minimap.js'
 import {createUnderwaterWorld} from './underwater.js'
+import {createLaunchBay} from './launch-bay.js'
 import {hangar} from './hangar.js'
 import {createCrowd} from './pedestrians.js'
 const V=T.Vector3,clamp=T.MathUtils.clamp,by=id=>document.getElementById(id)
@@ -69,6 +70,7 @@ async function launch(){
  const works30=works(scene)
  const land=terrain(scene,city)
  const underwaterWorld=createUnderwaterWorld(scene)
+ const launchBay=createLaunchBay(scene)
  scene.userData.ground=land.ground
  scene.userData.walks=city.walks
  // Build the ride meshes while road textures decode. Crossing the northern
@@ -337,16 +339,23 @@ async function launch(){
      flying=true;landed=diving=false;preload=0
    }
  }
+ const _aimDir=new V(),_aimWorldPt=new V(),_aimProj=new V(),sharedAimTarget=new V()
+ function computeAimTarget(maxRange=680){
+   camera.getWorldDirection(_aimDir)
+   const sight=actions.sight(camera.position,_aimDir,maxRange)
+   if(sight?.point)sharedAimTarget.copy(sight.point)
+   else sharedAimTarget.copy(camera.position).addScaledVector(_aimDir,maxRange)
+   return {axis:_aimDir,sight,target:sharedAimTarget}
+ }
  function throwStormbreaker(){
    if(mode!=='play'||actions.dead||pier.riding||suit!==STORMBREAKER_SUIT)return
-   const axis=invasion.active?camera.getWorldDirection(new V()):heading
-   const sight=actions.sight(camera.position,axis,420)
+   const {axis,sight}=computeAimTarget(420)
    stormbreaker.triggerThrow(eye(),axis,sight?sight.point:null)
  }
  function heavyStormbreaker(){
    if(mode!=='play'||actions.dead||pier.riding||suit!==STORMBREAKER_SUIT)return
    const fwd=direction(yaw,0)
-   const axis=invasion.active?camera.getWorldDirection(new V()):heading
+   const {axis}=computeAimTarget(240)
    stormbreaker.triggerHeavy(pos,fwd,axis)
  }
  if(by('stormSkill')){
@@ -411,7 +420,7 @@ async function launch(){
    updateMission13Hud:st=>mission13Hud.update({...st,cooldowns:avengerCtrl.cooldowns,rage:avengerCtrl.rage}),
    hurt:(n,d)=>{const loss=actions.hurt(((suit===MARK50_SUIT||suit===MARK50_NANO_SUIT)?mark50Nano.onIncomingDamage(n,d):n)*avengerCtrl.damageScale,d);if(loss>0){avengerCtrl.animator?.hit?.(n>=16);shake=Math.max(shake,Math.min(.22,n*.007));fx.flash(eye(),0xff5533,2.5,.1)}return loss},boom:(p,n,s)=>debris.hit(p,n,s),
    kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},
-   teleport:(p,y)=>placeAt(p,y),launch:id=>launchMission(id),exit:()=>menu(true)})
+   teleport:(p,y)=>placeAt(p,y),launch:id=>launchMission(id),hangar:()=>{menu(true);overview(true)},exit:()=>menu(true)})
  const avengerCtrl=createAvengerController({scene,hero,fx,sound,aimTrace:actions.aimTrace,breakAt,debris,kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},notify})
  const mission13Hud=createMission13Hud({onTriggerSlot:idx=>{
    if(mode==='play'&&avengerCtrl.active)avengerCtrl.triggerSlot(idx,{origin:eye(),forward:heading,pos})
@@ -616,9 +625,29 @@ async function launch(){
    heading.copy(direction(yaw,pitch));lateral.set(1,0,0)
    camera.fov=55;view.shadow()
    if(lighting==null&&!view.dusk)view.sunset(true)
-   notify(hintFor(launchTip,psLaunch,padLaunch),3.4)
+   if(!isTonyHuman()&&padOpen){
+     launchBay.playDeployment({
+       onPlatformUpdate:(yWorld)=>{pos.set(deck.x,yWorld+.018,deck.spawnZ);vel.setScalar(0);flying=false;landed=true},
+       onLocksReleased:()=>{deckLoad=.42;notify('Locks released  /  Doors opening',1.2)},
+       onDoorsOpened:()=>{opening=.55},
+       onLaunchBoost:()=>{
+         if(mode!=='play'||!launchAssist)return
+         flying=true;landed=launchAssist=false;preload=deckLoad=0
+         boost=1;opening=1;launchAge=0
+         vel.copy(direction(yaw,.125)).multiplyScalar(Math.min(kit.boost,54))
+         pos.y+=.045
+         aero.ignition(pos,heading,vel,suit?kit.color:null)
+         notify('Airborne',.78)
+       }
+     })
+     notify('Stark Tower Launch Bay  /  Deploying armor',1.8)
+   }else{
+     launchBay.resetOpen()
+     notify(hintFor(launchTip,psLaunch,padLaunch),3.4)
+   }
  }
  function streetStart(){
+   launchBay.resetOpen()
    launchAssist=false;tracking=opening=0
    pos.set(0,.021,320);yaw=-.575;pitch=.166;flying=false;landed=true
    heading.copy(direction(yaw,pitch));lateral.set(Math.cos(yaw),0,-Math.sin(yaw))
@@ -1178,6 +1207,16 @@ async function launch(){
        else pos.y=Math.max(y,pos.y+vel.y*dt)
      }
      return
+   }
+   if(launchBay.active){
+     if(pressed('Space')){launchBay.resetOpen()}
+     else{
+       pos.set(deck.x,launchBay.platformWorldY+.018,deck.spawnZ)
+       vel.setScalar(0);flying=false;landed=true
+       yaw=damp(yaw,0,10,dt);pitch=damp(pitch,.025,8,dt)
+       heading.copy(direction(yaw,pitch));lateral.set(Math.cos(yaw),0,-Math.sin(yaw))
+       return
+     }
    }
    const priorAir=flying||!landed,fall=vel.y,approachSpeed=Math.hypot(vel.x,vel.z)
    let side=touch.side||pad.side||(+pressed('KeyD')-pressed('KeyA')),forward=touch.forward||pad.forward||(+pressed('KeyW')-pressed('KeyS'))
@@ -1748,10 +1787,9 @@ async function launch(){
    if(rotary){fx.laserTo(null);if(shotDelay>0)return}
    if(orb&&rmb&&shotDelay>0)return
    const laser=rmb&&!rotary&&!orb
-   const axis=invasion.active?camera.getWorldDirection(new V()):heading
    const maxSight=isMark1&&!rmb?58:(invasion.active?1560:680)
-   const sight=actions.sight(camera.position,axis,maxSight)
-   const end=sight?sight.point:camera.position.clone().addScaledVector(axis,isMark1&&!rmb?55:660)
+   const {sight,target:aimPt}=computeAimTarget(maxSight)
+   const end=aimPt.clone()
    const emitter=rotary?(hero.spine.getObjectByName('cascade')||hero.spine):orb&&!isMark1?hero.limbs[hand%2].elbow.getObjectByName('bracer'):null
    const a=isWarMachine&&rotary
      ?hero.spine.localToWorld(new V(.28,.34,-.16))
@@ -1859,8 +1897,24 @@ async function launch(){
      if(thb){thb.classList.toggle('charged',heavyActive);setText(thb.lastElementChild,heavyLbl==='CAPS'?'Thunder':heavyLbl)}
    }
    scene.userData.speedLines=boost*boost;by('flash').style.opacity=glare
-   by('reticle').style.opacity=String((1-plantView)*(1-orbit)*(1-tracking*(1-Math.max(aim,fire))))
-   by('reticle').style.transform='translate(-50%,-50%) scale('+(1-.34*aim)+')'
+   const ret=by('reticle')
+   const retVis=(1-plantView)*(1-orbit)*(1-tracking*(1-Math.max(aim,fire)))
+   if(retVis>0.01&&mode==='play'){
+     const {sight:retSight,target:retWorld}=computeAimTarget(680)
+     _aimProj.copy(retWorld).project(camera)
+     if(_aimProj.z<1&&Number.isFinite(_aimProj.x+_aimProj.y)){
+       const rx=clamp(50+_aimProj.x*50,4,96),ry=clamp(50-_aimProj.y*50,4,96)
+       const dScale=retSight?clamp(1.12-retSight.distance*0.0012,0.82,1.12):1
+       ret.style.left=rx+'%'
+       ret.style.top=ry+'%'
+       ret.style.opacity=String(retVis)
+       ret.style.transform='translate(-50%,-50%) scale('+((1-.34*aim)*dScale)+')'
+     }else{
+       ret.style.opacity='0'
+     }
+   }else{
+     ret.style.opacity='0'
+   }
  }
  const meter=by('meter19')
  let msTotal=0,frames=0
@@ -2021,6 +2075,7 @@ async function launch(){
        return
      }
      try{fx.update(dt,camera,boost)}catch(err){console.warn('[AEGIS Guard] FX recovered:',err)}
+     try{launchBay.update(dt)}catch(err){console.warn('[AEGIS Guard] LaunchBay recovered:',err)}
      try{const wIn=!missions?.active||missions.inCity?land.ground.isWater(pos.x,pos.z)&&!districts.isLand(pos.x,pos.z):false;underwaterWorld.update(dt,pos,camera.position,land.ground(pos.x,pos.z),wIn,vel.length(),time)}catch(err){console.warn('[AEGIS Guard] Underwater recovered:',err)}
      if(flying&&pos.y<10&&vel.lengthSq()>34*34&&time-lastGust>.18){
        crowd.alarm(pos,14);pier.alarm(pos,14);lastGust=time
@@ -2053,7 +2108,7 @@ addEventListener('touchstart',e=>{
 },{passive:false})
 addEventListener('error',e=>{__telemetry.errors++;__telemetry.lastErr=e.message;if(DEBUG)console.warn('[AEGIS Guard] Recovered runtime error:',e.message)})
 addEventListener('unhandledrejection',e=>{__telemetry.errors++;__telemetry.lastErr=String(e.reason);if(DEBUG)console.warn('[AEGIS Guard] Recovered rejection:',e.reason);e.preventDefault()})
- if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,tonyArmor,helicarrierDefense,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
+ if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,tonyArmor,helicarrierDefense,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,launchBay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping){
    // Pre-compile city shaders asynchronously on desktop only (skip on mobile to avoid iPhone Safari startup stall!)

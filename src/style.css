@@ -119,8 +119,8 @@ body.overview .picker{left:50%}
 .equip #stormSkill svg{color:#7af2ff}
 .equip>div.hot{background:linear-gradient(#1b86a6df,#095877da);color:#e5feff;border-color:var(--cyan)}
 .equip>div.hot svg{color:inherit}
-#reticle{position:absolute;inset:50% auto auto 50%;width:24px;height:24px;transform:translate(-50%,-50%);border:1.5px solid #ffffffd0;border-top-color:transparent;border-bottom-color:transparent;border-radius:50%;filter:drop-shadow(0 1px 2px #071125)}
-#reticle i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:4px;height:4px;background:white;border-radius:50%}
+#reticle{position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);border:2px solid rgba(255,255,255,.92);border-top-color:rgba(126,244,255,.55);border-bottom-color:rgba(126,244,255,.55);border-radius:50%;box-shadow:0 0 0 1px rgba(5,14,28,.55);filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));pointer-events:none}
+#reticle i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:5px;height:5px;background:#7ef4ff;border:1px solid rgba(5,14,28,.8);border-radius:50%}
 #status,#hints{position:absolute;left:50%;transform:translateX(-50%);text-align:center}
 #status{top:14%;font-size:14px;letter-spacing:1px}
 #hints{bottom:4.5%;background:#0512208c;white-space:nowrap;padding:9px 16px 10px 6px;font-size:13px;border-radius:4px;transition:opacity .5s}

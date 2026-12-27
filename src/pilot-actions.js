@@ -25,15 +25,23 @@ export function pilotActions({scene,camera,fx,land,trace,sound,notify,alarm,city
     const enemy=incidents.active?incidents.ray(o,d,wall?.distance??len,r):null
     return externalRay?.(o,d,enemy?.distance??wall?.distance??len,r)??enemy??wall
  }
- // For close targets an over-shoulder camera sees a slightly different ray
- // than a wrist. Bend the aim only if no nearer world surface blocks the hand.
+ // Advance the camera ray past Iron Man's eye plane so over-shoulder walls or
+ // terrain behind the player can never hijack the reticle or shoot backwards.
+ const _sightOrigin=new V(),_sightGoal=new V()
  function sight(cameraOrigin,forward,range){
-   const h=aimTrace(cameraOrigin,forward,range)
+   const minStart=Math.max(0.25,cameraOrigin.distanceTo(eye())+0.65)
+   if(minStart>=range)return null
+   _sightOrigin.copy(cameraOrigin).addScaledVector(forward,minStart)
+   const h=aimTrace(_sightOrigin,forward,range-minStart)
    if(!incidents.active||h?.enemy)return h
    const goal=assist(eye(),forward,46,focused?.89:.974)
    if(!goal)return h
-   const delta=goal.clone().sub(cameraOrigin),len=delta.length()
-   const safe=aimTrace(cameraOrigin,delta.normalize(),len+.3,.06)
+   if(_sightGoal.subVectors(goal,eye()).dot(forward)<=0)return h
+   const delta=_sightGoal.subVectors(goal,cameraOrigin),len=delta.length()
+   if(len<=minStart)return h
+   const dir=delta.normalize()
+   _sightOrigin.copy(cameraOrigin).addScaledVector(dir,minStart)
+   const safe=aimTrace(_sightOrigin,dir,len-minStart+.3,.06)
    return safe?.enemy?safe:h
  }
  function hit({point,dir,normal,radius,damage,type,enemy}){

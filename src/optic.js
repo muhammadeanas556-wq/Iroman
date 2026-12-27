@@ -150,7 +150,7 @@ export function optics(renderer){
   clouds=isLowOrMob?0:v.clouds;u.cloudsOn.value=clouds>0
   // CRITICAL: Keep main render target as HalfFloatType ALWAYS so linear-light HDR values
   // (sun, sky, reflections) are never clamped to [0,1] before ACESFilmic tone mapping.
-  const maxAllowed=isLowOrMob?0:v.aa
+  const maxAllowed=isLowOrMob?0:Math.max(v.aa||2,4)
   const samples=Math.min(renderer.capabilities.maxSamples,maxAllowed)
   if(main.samples!==samples){
    main.dispose()
@@ -168,6 +168,8 @@ export function optics(renderer){
    texel.set(1/w,1/h)
   }
   lens.uniforms.speedLines.value=scene.userData.speedLines||0
+  const savedSharpen=lens.uniforms.sharpen.value
+  if(scene.userData.isShowcase)lens.uniforms.sharpen.value=0
   renderer.setRenderTarget(main);renderer.render(scene,camera)
   const info={...renderer.info.render}
   lens.uniforms.adapt.value=scene.userData.sunAdapt||0
@@ -189,6 +191,7 @@ export function optics(renderer){
   copy.set(0,1/glow.height);blur.uniforms.src.value=ping.texture;pass(blur,glow)
   }
   pass(lens,null)
+  lens.uniforms.sharpen.value=savedSharpen
   return info
  }
  function warmClouds(scene,camera){

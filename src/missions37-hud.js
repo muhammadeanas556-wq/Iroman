@@ -23,11 +23,12 @@ export function missionHud(camera){
     <div class="ms-load-actions" hidden><button type="button" class="primary ms-load-retry">Retry</button><button type="button" class="ms-load-cancel">Back</button></div>
    </div>
   </section>
-  <section class="ms-select" hidden><div><div class="ms-select-head"><div><h2>Missions</h2><p class="ms-select-sub">Choose an operation.</p></div></div><ol></ol><div class="ms-select-foot"><button type="button" class="ms-close">Back</button><button type="button" class="ms-cheat-toggle" aria-expanded="false">Cheat Code</button></div><form class="ms-cheat-form" hidden><input type="text" class="ms-cheat-input" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="text" enterkeyhint="go" placeholder="Enter cheat code" aria-label="Cheat code"><button type="submit" class="primary ms-cheat-submit">Apply</button><small class="ms-cheat-msg" role="status" aria-live="polite"></small></form></div></section>`
+  <section class="ms-select" hidden><div><div class="ms-select-head"><div><h2>Missions</h2><p class="ms-select-sub">Choose an operation.</p></div></div><ol></ol><div class="ms-brief" hidden><span class="ms-brief-kicker"></span><h3 class="ms-brief-title"></h3><small class="ms-brief-loc"></small><p class="ms-brief-desc"></p><ul class="ms-brief-objs"></ul><div class="ms-brief-actions"><button type="button" class="ms-brief-back">All Missions</button><button type="button" class="primary ms-brief-deploy">Deploy Mission</button></div></div><div class="ms-select-foot"><button type="button" class="ms-close">Back</button><button type="button" class="ms-cheat-toggle" aria-expanded="false">Cheat Code</button></div><form class="ms-cheat-form" hidden><input type="text" class="ms-cheat-input" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="text" enterkeyhint="go" placeholder="Enter cheat code" aria-label="Cheat code"><button type="submit" class="primary ms-cheat-submit">Apply</button><small class="ms-cheat-msg" role="status" aria-live="polite"></small></form></div></section>`
  document.body.appendChild(root)
  const q=s=>root.querySelector(s)
  const intro=q('.ms-intro'),panel=q('.ms-panel'),prompt=q('.ms-prompt'),alertEl=q('.ms-alert'),boss=q('.ms-boss')
  const result=q('.ms-result'),unlockBanner=q('.ms-unlock-banner'),select=q('.ms-select'),selectSub=q('.ms-select-sub'),mainList=q('.ms-main'),sideList=q('.ms-side')
+ const briefBox=q('.ms-brief'),briefKicker=q('.ms-brief-kicker'),briefTitle=q('.ms-brief-title'),briefLoc=q('.ms-brief-loc'),briefDesc=q('.ms-brief-desc'),briefObjs=q('.ms-brief-objs'),briefBack=q('.ms-brief-back'),briefDeploy=q('.ms-brief-deploy')
  const cheatToggle=q('.ms-cheat-toggle'),cheatForm=q('.ms-cheat-form'),cheatInput=q('.ms-cheat-input'),cheatMsg=q('.ms-cheat-msg')
  const LOCK_SVG='<svg class="ms-ico ms-ico-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
  const CHECK_SVG='<svg class="ms-ico ms-ico-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -127,7 +128,25 @@ export function missionHud(camera){
  }
  function list(entries,onPick,onClose,opts={}){
   const ol=select.querySelector('ol');ol.textContent=''
-  text(selectSub,opts.cheatUnlocked?'All missions unlocked. Choose any operation.':'Complete each mission sequentially to unlock the next.')
+  ol.hidden=false;briefBox.hidden=true
+  const doneCount=entries.filter(e=>e.completed).length
+  text(selectSub,`Campaign Progress: ${doneCount} / ${entries.length} Operations Completed`+(opts.cheatUnlocked?'  ·  All Unlocked':''))
+  function showBriefing(e){
+   ol.hidden=true;briefBox.hidden=false
+   text(briefKicker,'OPERATION '+String(e.number).padStart(2,'0')+(e.completed?'  ·  COMPLETED':''))
+   text(briefTitle,e.title)
+   text(briefLoc,e.location||'')
+   text(briefDesc,e.briefing||'')
+   briefObjs.textContent=''
+   for(const obj of (e.objectives||[])){
+    const item=document.createElement('li')
+    item.dataset.kind=obj.kind||'main'
+    item.textContent=(obj.kind==='side'?'[BONUS] ':'[PRIMARY] ')+obj.text
+    briefObjs.appendChild(item)
+   }
+   briefDeploy.onclick=()=>{select.hidden=true;ol.hidden=false;briefBox.hidden=true;onPick(e.id)}
+   briefBack.onclick=()=>{briefBox.hidden=true;ol.hidden=false}
+  }
   entries.forEach((e,i)=>{
    const num=e.number??(i+1)
    const status=e.status||(e.locked?'locked':e.completed?'completed':'unlocked')
@@ -152,7 +171,7 @@ export function missionHud(camera){
    if(!e.locked){
     li.tabIndex=0
     li.setAttribute('role','button')
-    const pick=()=>{select.hidden=true;onPick(e.id)}
+    const pick=()=>showBriefing(e)
     li.onclick=pick
     li.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pick()}}
    }
