@@ -48,6 +48,7 @@ import {createMark50Nano} from './mark50-nano.js'
 import {createIronManCharge} from './ironman-charge.js'
 import {createTargetLock} from './target-lock.js'
 import {createMinimap} from './minimap.js'
+import {createUnderwaterWorld} from './underwater.js'
 import {hangar} from './hangar.js'
 import {createCrowd} from './pedestrians.js'
 const V=T.Vector3,clamp=T.MathUtils.clamp,by=id=>document.getElementById(id)
@@ -67,6 +68,7 @@ async function launch(){
  const port=harbor(scene)
  const works30=works(scene)
  const land=terrain(scene,city)
+ const underwaterWorld=createUnderwaterWorld(scene)
  scene.userData.ground=land.ground
  scene.userData.walks=city.walks
  // Build the ride meshes while road textures decode. Crossing the northern
@@ -129,7 +131,7 @@ async function launch(){
  let hoverView=0,camDist=5.3,offset=.8,wasBoost=false,diving=false
  let glideAge=2,glidePose=0,glideSide=1,glidePrep=0,rollPulse=false,scuff=0,rollView=0
  let landing=0,braking=0,lastSpeed=0,strafe=0,kneel=0,dropView=2,impactAge=2,flare=0,plantView=0
- let rupture=null,ruptureCD=0,stutter=0,sprint=0,gripTravel=0
+ let rupture=null,ruptureCD=0,stutter=0,sprint=0,gripTravel=0,underwater=false,wasUnderwater=false
  const heading=new V(),lateral=new V()
  const gear=equipment({scene,hero,pos,vel,eye,camera,trace,heading,notify,fx,sound,
    recharge:inc=>{power=Math.min(1,power+inc)}})
@@ -371,7 +373,9 @@ async function launch(){
  interiors=createWorldInteriors(scene,{carrier,getIronManClone:()=>hero.mark85?.statue?.(27)||null,sound,notify})
  deckFight=deck33(scene,carrier,{notify,dead:()=>actions.dead,
    hurt:(n,from,d)=>actions.hurt(n,d??pos.clone().sub(from).normalize()),
-   sound:name=>sound.combat(name),spark:(p,c)=>fx.flash(p,c,1,.1)})
+   sound:name=>sound.combat(name),spark:(p,c)=>fx.flash(p,c,1,.1),
+   hit:(p,n,sc,cont)=>fx.hit(p,n,sc,cont),
+   envDamage:(p,r,d)=>{if(carrier.damage(p,r,d)){hitCount++;view.shadow()}}})
  helicarrierDefense=createHelicarrierDefense(scene,carrier,{notify,fx,sound,dead:()=>actions.dead,
    hurt:(n,d)=>actions.hurt(n,d),
    hurtMissionUnit:(u,dmg,info)=>missions?.world?.hurtUnit?.(u,dmg,info)})
@@ -530,7 +534,7 @@ async function launch(){
        (envOnly?0:(helicarrierDefense?.damage?.(p,r,d*18)||0))+
        (missions.active&&(!envOnly||!directHit?.unit)?missions.damage(p,r,d,directHit,continuous):0)
      const objects=works30.damage(p,r,stormPct,hitSet)+city.damage(p,r,d)+port.damage(p,r,d,stormPct,hitSet)+pier.damage(p,r,stormPct,hitSet)+districts.damage(p,r,d,stormPct,hitSet)
-     const surface=(objects>0&&r<8&&p.y>.08)?0:land.damage(p,r)
+     const surface=land.damage(p,r,continuous)
      const bldgPulse=directHit?.building?directHit:null
      const n=blocks.damage(p,r,d,bldgPulse,continuous,stormPct,hitSet)+objects+surface
      if(n){hitCount+=n;view.shadow()}
@@ -1263,8 +1267,8 @@ async function launch(){
    if(flying)dest.y+=climb*.93
    if(dest.lengthSq()>1)dest.normalize()
    const runSpd=isTonyHuman()?3.9:avengerCtrl.isCustomHero?(avengerCtrl.hero.runSpeed||kit.run):kit.run
-  const sprSpd=isTonyHuman()?7.4:avengerCtrl.isCustomHero?(avengerCtrl.hero.sprintSpeed||kit.sprint):kit.sprint
-  const speed=flying?(burning?kit.boost:kit.cruise):(fast?sprSpd:runSpd)*(forward<0?.72:1)
+   const sprSpd=isTonyHuman()?7.4:avengerCtrl.isCustomHero?(avengerCtrl.hero.sprintSpeed||kit.sprint):kit.sprint
+   const speed=underwater?(burning?24.5:12.5):(flying?(burning?kit.boost:kit.cruise):(fast?sprSpd:runSpd)*(forward<0?.72:1))
    dest.multiplyScalar(speed)
    // Spread wings conserve forward speed. A turn, brake, landing or losing
    // forward input lets the pilot stop normally. No thrust is added at rest.
@@ -1299,8 +1303,9 @@ async function launch(){
          }
        }
        const isHeavy=suit===HULKBUSTER_SUIT
-       const rate=burning?(kit.throttle*(isHeavy?.78:1)):(dest.lengthSq()<.01?(isHeavy?5.2:6.6):(isHeavy?4.6:5.8))
+       const rate=underwater?3.2:(burning?(kit.throttle*(isHeavy?.78:1)):(dest.lengthSq()<.01?(isHeavy?5.2:6.6):(isHeavy?4.6:5.8)))
        vel.lerp(dest,1-Math.exp(-dt*rate))
+       if(underwater&&Math.abs(climb)<.05&&Math.abs(forward)<.05){vel.y+=.85*dt}
      }
    }
    else{
@@ -1390,25 +1395,39 @@ async function launch(){
    }
    const missionFloor=missions?.active&&!missions.inCity?missions.world.floor:null
    const interiorFloor=interiors?.floorAt?.(pos)??null
+   const inWaterZone=missionFloor===null&&land.ground.isWater(pos.x,pos.z)&&!districts.isLand(pos.x,pos.z)
    let floor=interiorFloor??missionFloor??land.ground(pos.x,pos.z)
    if(!Number.isFinite(floor))floor=0
    if(!Number.isFinite(pos.y)){pos.y=floor+.05;vel.y=0}
-   if(diving&&(landed||pos.y<=floor+.03)){
-     diving=false;vel.setScalar(0);pos.y=Math.max(floor+.08,pos.y)
-     const p=eye(),r=12*kit.damage
-     if(breakAt(p,r,down.clone()))debris.hit(p,up,1.7,true)
-     actions.startAction('slam')
-     if(actions.incidents.active)actions.incidents.area(p,r,100*kit.damage,down,'slam')
-     fx.wave(p,r);fx.hit(p,up,2);sound.impact(true)
-     shake=.32;glare=1;shockCD=3.6;flying=true
-     floor=missionFloor??land.ground(pos.x,pos.z)
+   wasUnderwater=underwater
+   underwater=inWaterZone&&pos.y<floor-.15
+   if(underwater!==wasUnderwater){
+     fx.wash(new V(pos.x,floor,pos.z),0x7ceeff,.72,false)
+     underwaterWorld.spawnBubbles(pos,12)
+     sound.impact(false)
    }
-   if(pos.y<floor-.12){pos.y=floor+.03;vel.y=Math.max(0,vel.y)}
-   if(pos.y<=floor+.025){
-     if(vel.y< -14&&missionFloor===null&&city.ground(pos.x,pos.z)===0){shake=.09;sound.impact()}
-     pos.y=floor+.021;vel.y=Math.max(0,vel.y)
-     if(missionFloor===null&&land.ground.isWater(pos.x,pos.z)&&!districts.isLand(pos.x,pos.z)){pos.y=Math.max(pos.y,floor+.2);flying=true}
-     else if(climb<=0||rolling||preload>0){flying=false;landed=true}
+   if(inWaterZone){
+     const seaFloor=floor+underwaterWorld.seaFloorOffset
+     if(diving&&pos.y<=floor+.05){diving=false;vel.y=Math.max(vel.y*.32,-16);fx.wash(new V(pos.x,floor,pos.z),0x7ceeff,.95,false)}
+     if(pos.y<seaFloor+.02){pos.y=seaFloor+.02;vel.y=Math.max(0,vel.y);landed=climb<=0}
+     if(underwater){flying=true;landed=false}
+   }else{
+     if(diving&&(landed||pos.y<=floor+.03)){
+       diving=false;vel.setScalar(0);pos.y=Math.max(floor+.08,pos.y)
+       const p=eye(),r=12*kit.damage
+       if(breakAt(p,r,down.clone()))debris.hit(p,up,1.7,true)
+       actions.startAction('slam')
+       if(actions.incidents.active)actions.incidents.area(p,r,100*kit.damage,down,'slam')
+       fx.wave(p,r);fx.hit(p,up,2);sound.impact(true)
+       shake=.32;glare=1;shockCD=3.6;flying=true
+       floor=missionFloor??land.ground(pos.x,pos.z)
+     }
+     if(pos.y<floor-.12){pos.y=floor+.03;vel.y=Math.max(0,vel.y)}
+     if(pos.y<=floor+.025){
+       if(vel.y< -14&&missionFloor===null&&city.ground(pos.x,pos.z)===0){shake=.09;sound.impact()}
+       pos.y=floor+.021;vel.y=Math.max(0,vel.y)
+       if(climb<=0||rolling||preload>0){flying=false;landed=true}
+     }
    }
    if(pos.y>CEILING){pos.y=CEILING;vel.y=Math.min(0,vel.y)}
    const maxX=(!missions?.active&&!invasion?.active)?2250:895
@@ -1654,7 +1673,8 @@ async function launch(){
      camWallDist=wantD<camWallDist?damp(camWallDist,wantD,26,dt):damp(camWallDist,wantD,10,dt)
      const d=Math.min(len,camWallDist)
      camera.position.copy(base).addScaledVector(delta,d)
-     const camFloor=missions?.active&&!missions.inCity?missions.world.floor:land.ground(camera.position.x,camera.position.z)
+     const camInWater=(!missions?.active||missions.inCity)&&land.ground.isWater(camera.position.x,camera.position.z)&&!districts.isLand(camera.position.x,camera.position.z)
+     const camFloor=missions?.active&&!missions.inCity?missions.world.floor:(land.ground(camera.position.x,camera.position.z)+(camInWater?underwaterWorld.seaFloorOffset:0))
      camera.position.y=Math.max(camera.position.y,camFloor+.21)
      hero.root.visible=d>.78
      camera.rotation.set(pitch-rise-0.0405*runwayLens+shake*Math.sin(shakeTime*83)*.047,yaw,bank*(.13+aero.drift*.27)-.26*aero.slip*(1-aim)+.062*Math.sin(aero.roll)+shake*Math.cos(shakeTime*95)*.045,'YXZ')
@@ -1772,6 +1792,7 @@ async function launch(){
      fx.flash(a,0x7ef4ff,1.9,.09)
    }else{
      fx.shot(a,target,false)
+     if(underwater)underwaterWorld.spawnBubbles(a,5)
      if(isWarMachine)fx.flash(a,0xffb454,.85,.05)
    }
    if(shotDelay>0)return
@@ -1815,7 +1836,7 @@ async function launch(){
    by('charge').style.transform='scaleX('+power+')'
    by('charge').style.background=lockedOut?'#ff7626':''
    const stormLabel=suit===STORMBREAKER_SUIT&&stormbreaker.active?(stormbreaker.state==='heavy_lightning'?'Thunder strike':'Stormbreaker'):null
-   setText(by('stance'),(stormLabel||acro.name||aero.label||actions.label||(gear.latched?'Tether':null)||(glidePose>.45?'Skid':null)||(diving?'Diving':flying?(wingCarry?'Glide':boost>.36?'Boost':vel.length()>3?'Flight':'Hover'):(landed?'Ground':'Free fall'))).toUpperCase())
+   setText(by('stance'),(stormLabel||acro.name||aero.label||actions.label||(gear.latched?'Tether':null)||(underwater?'Underwater':null)||(glidePose>.45?'Skid':null)||(diving?'Diving':flying?(wingCarry?'Glide':boost>.36?'Boost':vel.length()>3?'Flight':'Hover'):(landed?'Ground':'Free fall'))).toUpperCase())
    by('pulse').classList.toggle('hot',lmb&&!rmb);by('laser').classList.toggle('hot',rmb)
    by('burst').classList.toggle('hot',shockCD>3.12)
    setText(by('burst').lastElementChild,shockCD>0?shockCD.toFixed(1):'Q')
@@ -1997,6 +2018,7 @@ async function launch(){
        return
      }
      try{fx.update(dt,camera,boost)}catch(err){console.warn('[AEGIS Guard] FX recovered:',err)}
+     try{const wIn=!missions?.active||missions.inCity?land.ground.isWater(pos.x,pos.z)&&!districts.isLand(pos.x,pos.z):false;underwaterWorld.update(dt,pos,camera.position,land.ground(pos.x,pos.z),wIn,vel.length(),time)}catch(err){console.warn('[AEGIS Guard] Underwater recovered:',err)}
      if(flying&&pos.y<10&&vel.lengthSq()>34*34&&time-lastGust>.18){
        crowd.alarm(pos,14);pier.alarm(pos,14);lastGust=time
      }

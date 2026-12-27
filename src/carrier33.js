@@ -180,16 +180,19 @@ export function carrier33(scene,hooks={}){
       const h=Math.hypot(v.x-f.x,v.z-f.z)
       f.dist=Math.hypot(Math.max(0,h-33),Math.max(0,v.y-1.6,-10-v.y))
     }
-    let count=0,lost=false
+    let count=0,lost=false,secondary=false
     for(let idx=0;idx<parts.length;idx++){
       const p=parts[idx]
-      if(!p.hp||p.dist>=reach)continue
+      p.maxHp??=p.hp
+      p.stage??=0
+      const alive=p.hp>0
+      const canWreck=!alive&&(p.wreckHp??0)>0
+      if((!alive&&!canWreck)||p.dist>=reach)continue
       if(stormPct>0&&hitSet){
         const k='carrier:'+idx
         if(hitSet.has(k))continue
         hitSet.add(k)
       }
-      p.maxHp??=p.hp
       let amount
       if(stormPct>0){
         // Apply exact existing Stormbreaker percentage (15% throw / 25% heavy slam) to Helicarrier structure!
@@ -199,14 +202,27 @@ export function carrier33(scene,hooks={}){
         amount=(radius*3.4+1)*proximity*proximity
         if(amount<.1)continue
       }
-      p.hp=Math.max(0,p.hp-amount)
-      count++
-      if(p.hp<=1e-4){p.hp=0;drop(p,dir);lost=true}
-      refresh(p)
+      if(alive){
+        p.hp=Math.max(0,p.hp-amount)
+        count++
+        const ratio=p.hp/Math.max(1,p.maxHp)
+        const nextStage=p.hp<=1e-4?3:ratio<.34?2:ratio<.68?1:0
+        if(nextStage>p.stage){
+          p.stage=nextStage
+          if(nextStage===1||nextStage===2)secondary=true
+        }
+        if(p.hp<=1e-4){p.hp=0;p.wreckHp=p.maxHp*.65;drop(p,dir);lost=true}
+        refresh(p)
+      }else if(canWreck){
+        p.wreckHp=Math.max(0,p.wreckHp-amount)
+        count++;secondary=true
+        if(p.wreckHp<=1e-4){p.wreckHp=0;p.stage=4;drop(p,dir)}
+      }
     }
     if(lost){if(!falling)sever(dir);rebalance()}
     if(count&&clock>=nextSpark){
-      hooks.spark?.(point.clone(),lost?2.45:clamp(radius*.17,.5,1.48))
+      hooks.spark?.(point.clone(),lost?2.45:secondary?1.65:clamp(radius*.17,.5,1.48))
+      if(secondary&&!lost)hooks.impact?.(point.clone(),radius,dir)
       nextSpark=clock+.17
     }
     return count
@@ -298,6 +314,7 @@ export function carrier33(scene,hooks={}){
     root.visible=true
     inverse.identity()
     for(const p of parts){
+      p.stage=0;p.wreckHp=0
       if(p.hp!==p.maxHp){p.hp=p.maxHp;refresh(p)}
       if(p.duct){p.spin.rotation.y=0;p.speed=4.1}
     }

@@ -17,6 +17,27 @@ export function deck33(scene,carrier,hooks={}) {
   const actors=[],foes=[]
   const matrix=new T.Object3D(), tint=new T.Color(), target=new V(), delta=new V()
   let shadows, markers, bars, shots
+  const MAX_ROUNDS=28
+  const rounds=Array.from({length:MAX_ROUNDS},()=>({
+    alive:false,pos:new V(),prev:new V(),vel:new V(),dir:new V(),
+    dmg:3,kind:'tracer',life:0,maxLife:1.6
+  }))
+  const _wPrev=new V(),_wPos=new V(),_wDir=new V(),_segA=new V(),_segB=new V()
+  function segDistSq(a,b,p){
+    _segA.subVectors(b,a);const l2=_segA.lengthSq()
+    const t=l2>1e-8?min(1,max(0,_segB.subVectors(p,a).dot(_segA)/l2)):0
+    return _segB.copy(a).addScaledVector(_segA,t).distanceToSquared(p)
+  }
+  function spawnRound(localOrigin,worldDir,speed,dmg,kind){
+    const s=rounds.find(r=>!r.alive)
+    if(!s)return
+    s.alive=true;s.kind=kind;s.dmg=dmg;s.life=0;s.maxLife=kind==='plasma'?1.9:1.35
+    s.pos.copy(localOrigin);s.prev.copy(localOrigin)
+    // Convert world firing direction into carrier-local velocity
+    _wPos.copy(carrier.world(localOrigin)).add(worldDir)
+    s.dir.copy(carrier.local(_wPos)).sub(localOrigin).normalize()
+    s.vel.copy(s.dir).multiplyScalar(speed)
+  }
   let fresh=true, visited=false, cleared=false, lost=false, active=false, time=0, cheer=0
 
   function batch(g,n,opacity=1) {
@@ -34,7 +55,7 @@ export function deck33(scene,carrier,hooks={}) {
     shadows=batch(new T.CircleGeometry(1,14).rotateX(-Math.PI/2),roster.length,.36)
     markers=batch(new T.ConeGeometry(.19,.27,4).rotateX(Math.PI),entries.length)
     bars=batch(new T.BoxGeometry(1,1,1),entries.length*2)
-    shots=batch(new T.BoxGeometry(1,1,1),entries.length,.89)
+    shots=batch(new T.BoxGeometry(1,1,1),MAX_ROUNDS,.92)
   }
   function prepare(n) {
     if(!actors.length){people.removeFromParent();batches()}
@@ -96,6 +117,7 @@ export function deck33(scene,carrier,hooks={}) {
     active=people.visible=false
     people.removeFromParent()
     for(const a of foes)a.charge=a.flash=0
+    for(const r of rounds)r.alive=false
   }
   function finish() {
     if(!visited||cleared||lost||foes.some(a=>a.hp>0))return
@@ -163,24 +185,75 @@ export function deck33(scene,carrier,hooks={}) {
     start.x+=sin(facing)*.63*a.height
     start.z+=cos(facing)*.63*a.height
     const origin=carrier.world(start)
-    const dir=carrier.world(a.lock).sub(origin)
+    const aimPoint=carrier.world(target.clone())
+    const dir=aimPoint.sub(origin)
     const range=dir.length()
+    if(range<1e-4)return
     dir.normalize()
-    a.cooldown=a.robot?2.16:1.75+a.id*.15
+    a.cooldown=a.robot?2.05:1.45+a.id*.14
     a.strike=.25
-    if(hooks.dead?.()||carrier.ray?.(origin,dir,range))return
-    const dodged=target.distanceTo(a.lock)>1.65
+    if(hooks.dead?.())return
     if(a.melee) {
-      if(dodged||a.p.distanceTo(player)>2.58)return
-    } else {
-      a.flash=.115
-      a.beam.copy(a.lock)
-      hooks.spark?.(origin,0xff9632)
-      hooks.sound?.('hostile')
-      // Aim is locked before the strike, so dodging during the wind-up works.
-      if(dodged)return
+      if(carrier.ray?.(origin,dir,range)||target.distanceTo(a.lock)>1.65||a.p.distanceTo(player)>2.58)return
+      hooks.hurt?.(5,origin,dir)
+      return
     }
-    hooks.hurt?.(a.robot?7:a.melee?5:3,origin,dir)
+    // Realistic weapon spread & distinct enemy weapon projectiles (tracer rounds vs plasma bolts)
+    const spread=a.robot?.022:.038
+    dir.x+=(Math.random()-.5)*spread
+    dir.y+=(Math.random()-.5)*spread*.7
+    dir.z+=(Math.random()-.5)*spread
+    dir.normalize()
+    a.flash=.09
+    hooks.spark?.(origin,a.robot?0x5aefff:0xffaa44)
+    hooks.sound?.('hostile')
+    spawnRound(start,dir,a.robot?46:66,a.robot?7:3,a.robot?'plasma':'tracer')
+  }
+  function stepRounds(dt,playerLocal){
+    const pCenter=_wPrev.set(playerLocal.x,playerLocal.y+1.0,playerLocal.z)
+    for(const r of rounds){
+      if(!r.alive)continue
+      r.life+=dt
+      if(r.life>=r.maxLife){r.alive=false;continue}
+      r.prev.copy(r.pos)
+      r.pos.addScaledVector(r.vel,dt)
+      // 1. Check collision against Helicarrier deck, walls, and structures in world space first
+      const wp0=carrier.world(r.prev.clone())
+      const wp1=carrier.world(r.pos.clone())
+      _wDir.subVectors(wp1,wp0)
+      const stepLen=_wDir.length()
+      let wallDist=Infinity
+      if(stepLen>1e-4&&carrier.ray){
+        _wDir.multiplyScalar(1/stepLen)
+        const hit=carrier.ray(wp0,_wDir,stepLen)
+        if(hit){
+          r.alive=false
+          hooks.hit?.(hit.point||wp1,hit.normal||new V(0,1,0),r.kind==='plasma'?.52:.30,false)
+          hooks.envDamage?.(hit.point||wp1,r.kind==='plasma'?2.4:1.35,_wDir)
+          continue
+        }
+      }
+      // 2. Check collision against Iron Man's capsule in deck space
+      if(!hooks.dead?.()&&segDistSq(r.prev,r.pos,pCenter)<(r.kind==='plasma'?.82:.68)**2){
+        r.alive=false
+        const wHit=carrier.world(r.pos.clone())
+        const wDir=_wDir.copy(carrier.world(r.pos.clone().add(r.dir))).sub(wHit).normalize()
+        hooks.hurt?.(r.dmg,wHit,wDir)
+        hooks.hit?.(wHit,wDir.clone().negate(),r.kind==='plasma'?.45:.25,false)
+        continue
+      }
+      // Render active projectile as a sleek tracer or compact plasma bolt
+      const len=r.kind==='plasma'?.72:1.25
+      const thick=r.kind==='plasma'?.085:.042
+      matrix.position.lerpVectors(r.prev,r.pos,.5)
+      matrix.scale.set(thick,thick,len)
+      matrix.quaternion.setFromUnitVectors(Z,r.dir)
+      matrix.updateMatrix()
+      shots.setMatrixAt(shots.count,matrix.matrix)
+      if(r.kind==='plasma')tint.setRGB(1.4,4.2,6.0)
+      else tint.setRGB(5.2,2.8,.6)
+      shots.setColorAt(shots.count++,tint)
+    }
   }
   function guard(a,dt,player) {
     const dx=player.x-a.p.x, dz=player.z-a.p.z
@@ -224,14 +297,6 @@ export function deck33(scene,carrier,hooks={}) {
     const w=a.hp/a.maxHp
     instance(bars,0x190f1a,x,top+.24,z,1.02,.087,.033,yaw)
     instance(bars,color,x,top+.24,z,w,.049,.05,yaw)
-    if(a.flash<=0)return
-    matrix.position.lerpVectors(a.beam,a.origin,.5)
-    delta.subVectors(a.beam,a.origin)
-    matrix.scale.set(.073,.073,delta.length())
-    matrix.quaternion.setFromUnitVectors(Z,delta.normalize())
-    matrix.updateMatrix()
-    shots.setMatrixAt(shots.count,matrix.matrix)
-    shots.setColorAt(shots.count++,tint.setRGB(6,1.56,.36))
   }
   const Z=new V(0,0,1)
   function update(dt,pos) {
@@ -310,6 +375,7 @@ export function deck33(scene,carrier,hooks={}) {
       else if(d2<66*66)a.body.geometry=a.near
       pose(a,dt,time,active,cheer>0)
     }
+    stepRounds(dt,player)
     for(const b of [markers,shadows,bars,shots]) {
       b.visible=b.count>0
       if(!b.visible)continue

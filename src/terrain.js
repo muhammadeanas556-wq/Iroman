@@ -38,7 +38,7 @@ export function terrain(scene,city){
    rubble.count=stones.length;rubble.instanceMatrix.needsUpdate=rubble.instanceColor.needsUpdate=true
  }
  const material=city.pavement, original=city.ground
- const banks=[],tiles=new Map(),n=104,stride=n+1
+ const banks=[],tiles=new Map(),impactEnergy=new Map(),n=104,stride=n+1
  if(!material)throw Error('Missing ground material')
  scene.traverse(m=>{if(m.material===material&&m.geometry.parameters?.width===1664)banks.push(m)})
  const soil=material.clone()
@@ -207,13 +207,22 @@ export function terrain(scene,city){
  // Parked traffic only needs a new contact check when its surface changes.
  ground.revision=0
  ground.isWater=(x,z)=>original(x,z)<0||inundated(x,z)
- function damage(p,r){
+ function damage(p,r,continuous=false){
    if(!banks.length)return 0
+   // Accumulate impact energy per 3m cell so normal shots make shallow marks and sustained fire builds deeper craters.
+   const cellKey=`${Math.round(p.x/3)}:${Math.round(p.z/3)}`
+   const prevE=impactEnergy.get(cellKey)||0
+   const addE=continuous?r*.12:r*.26
+   const energy=Math.min(5,prevE+addE)
+   impactEnergy.set(cellKey,energy)
+   const heavy=r>=5.5
+   const effR=heavy?r:(continuous?Math.min(r*.72,1.6+energy*.42):(energy<1.35?Math.min(2.1,r*.48):Math.min(r*.88,1.7+energy*.52)))
+   const maxDepth=heavy?Math.min(3.6,effR*.45):(energy<1.35?.14:Math.min(2.4,.16+(energy-1)*.45))
    // A second impact on the exposed substrate works below sea level.
    const dy=p.y<0?Math.max(0,ground(p.x,p.z)-p.y):p.y
-   if(dy>r)return 0
-   const size=Math.sqrt(Math.max(0,r*r-dy*dy))
-   if(size<1.3)return 0
+   if(dy>effR)return 0
+   const size=Math.sqrt(Math.max(0,effR*effR-dy*dy))
+   if(size<.85)return 0
    let changed=0
    for(const m of banks){
     const ox=p.x+832,oz=p.z-m.userData.startZ
@@ -242,7 +251,7 @@ export function terrain(scene,city){
        const X=x+t.x,Z=z+t.z
        const fault=.5+.3*Math.sin(X*1.52-Z*.75)+.2*Math.sin(X*.93+Z*2.35)
        f*=1-(1-f)**3*.72*fault
-       const y=Math.fround(Math.max(-9.65,t.position.getY(k)-Math.sqrt(f)*Math.min(8.15,size*.83)*variation))
+       const y=Math.fround(Math.max(-9.65,t.position.getY(k)-Math.sqrt(f)*maxDepth*variation))
        if(y>=t.position.getY(k))continue
        t.position.setY(k,y);changed++
        minX=Math.min(minX,x);maxX=Math.max(maxX,x)
@@ -257,7 +266,7 @@ export function terrain(scene,city){
  function reset(){
   for(const {mesh} of tiles.values()){scene.remove(mesh);mesh.geometry.dispose()}
   stones.length=cursor=rubble.count=0
-  tiles.clear();ground.revision++;city.clearRoadCuts?.()
+  tiles.clear();impactEnergy.clear();ground.revision++;city.clearRoadCuts?.()
   for(const m of banks){m.geometry.index.clearUpdateRanges();m.geometry.index.array.set(m.userData.faces);m.geometry.index.needsUpdate=true}
  }
  return {ground,damage,reset}
