@@ -45,6 +45,12 @@ kbd{font:600 12px/1 Type,Arial,sans-serif;padding:5px 8px 4px;background:#a5cfff
 h1,h2,.actions button,.picker strong{font-family:Display,Impact,'Arial Narrow',sans-serif;font-weight:800;text-transform:uppercase}
 h1{width:var(--nav);margin:0 0 6vh;line-height:0;filter:drop-shadow(0 3px #36434e) drop-shadow(0 12px 20px #0007)}
 .wordmark{width:100%;height:auto;stroke:none}
+#bootStatus{margin:0 0 12px;width:min(320px,82vw);display:flex;flex-direction:column;gap:6px}
+#bootStatus[hidden]{display:none}
+#bootStatus small{font-size:12px;letter-spacing:.08em;color:#a8d8f0;text-transform:uppercase}
+#bootStatus .boot-bar{height:4px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+#bootStatus .boot-bar i{display:block;height:100%;width:10%;background:linear-gradient(90deg,#3ec8ff,#ffc457);transition:width .2s ease}
+#bootStatus button{align-self:flex-start;margin-top:4px;padding:6px 14px;border-radius:6px;border:1px solid #53bbff;background:#0e253a;color:#fff;font:600 12px/1 Oxanium,sans-serif;cursor:pointer}
 .actions{width:var(--nav);display:grid;gap:clamp(7px,1.14vh,14px)}
 .stats{display:none}
 @media(min-width:861px) and (min-height:570px) and (min-aspect-ratio:1/1){

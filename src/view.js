@@ -54,19 +54,22 @@ export async function makeView(canvas,video) {
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=(isMobileDev||detectDeviceProfile().tier==='low')?T.PCFShadowMap:T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate=false
+  const withTimeout=(p,ms,fallback=null)=>Promise.race([p.catch(()=>fallback),new Promise(r=>setTimeout(()=>r(fallback),ms))])
   const [sky,cityLight,bayLight]=await Promise.all([
-    new T.TextureLoader().loadAsync(document.getElementById('sky').textContent),
-    ...(typeof DecompressionStream==='function'?lightProbes.map(decodeProbe):[])
+    withTimeout(new T.TextureLoader().loadAsync(document.getElementById('sky').textContent),12000,null),
+    ...(typeof DecompressionStream==='function'?lightProbes.map(pr=>withTimeout(decodeProbe(pr),8000,null)):[])
   ])
-  sky.wrapS=T.RepeatWrapping
-  sky.mapping=T.EquirectangularReflectionMapping
-  sky.colorSpace=T.SRGBColorSpace
-  scene.userData.steelSky=sky
+  if(sky){
+    sky.wrapS=T.RepeatWrapping
+    sky.mapping=T.EquirectangularReflectionMapping
+    sky.colorSpace=T.SRGBColorSpace
+    scene.userData.steelSky=sky
+  }
   scene.userData.crowdCamera=camera
   if(cityLight){
     scene.environment=cityLight
     scene.userData.hangarLight=bayLight
-  }else{
+  }else if(sky?.image){
     // The sky dome and all glass keep the full 4K source. Image-based lighting
     // is already band-limited by the BRDF. Filter just that input to 256 px per
     // cubemap face, avoiding two 96 MiB floating-point convolution surfaces.
@@ -251,7 +254,7 @@ export async function makeView(canvas,video) {
     // In Hangar showcase (lightweight indoor scene), supersample up to 2.0x so suits & nameplates are razor-sharp!
     const effScale=inShowcase?1.0:(ratio*renderScale)
     const dpr=inShowcase
-      ?Math.min(Math.max(devicePixelRatio||1,coarse?1.25:1.65),2.0)
+      ?(coarse?Math.min(devicePixelRatio||1,maxDpr):Math.min(Math.max(devicePixelRatio||1,1.65),2.0))
       :Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(pixelBudget/(w*h)))*effScale
     renderer.setPixelRatio(dpr)
     renderer.setSize(w,h,false)

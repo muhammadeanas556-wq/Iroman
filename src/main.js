@@ -60,9 +60,22 @@ import {suits,roster,PLAYABLE} from './suits.js'
 import {pilotActions} from './pilot-actions.js'
 import {initOfflinePwa} from './offline-pwa.js'
 async function launch(){
+ const bootBox=by('bootStatus'),bootLabel=by('bootLabel'),bootFill=by('bootFill'),bootRetry=by('bootRetry')
+ function bootStep(pct,msg){
+   if(bootLabel)bootLabel.textContent=`${msg} ${pct}%`
+   if(bootFill)bootFill.style.width=`${pct}%`
+   const st=by('start')?.querySelector('span')
+   if(st&&by('start')?.disabled)st.textContent=`Loading ${pct}%`
+ }
+ if(bootRetry)bootRetry.onclick=()=>location.reload()
+ try{
+ bootStep(12,'Initializing WebGL & sky...')
  const offlinePwa=initOfflinePwa()
  const model=readOptions()
- const [view]=await Promise.all([makeView(canvas,model.video),prepare19(),prepareMark85(()=>import('./mark85-url.js').then(m=>m.default))])
+ const withBootTimeout=(p,ms,fb=null)=>Promise.race([Promise.resolve(p).catch(()=>fb),new Promise(r=>setTimeout(()=>r(fb),ms))])
+ const [view]=await Promise.all([makeView(canvas,model.video),prepare19(),withBootTimeout(prepareMark85(()=>import('./mark85-url.js').then(m=>m.default)),6000,null)])
+ if(!view)throw new Error('3D renderer failed to initialize')
+ bootStep(46,'Building city & terrain...')
  const {scene,camera}=view
  const city=createCity(scene),districtLots=generateDistrictLots(city.lots.length+1),blocks=createBuildings(scene,[...city.lots,...districtLots]),hero=createHero(scene)
  view.weather.city(city,blocks)
@@ -73,13 +86,15 @@ async function launch(){
  const launchBay=createLaunchBay(scene)
  scene.userData.ground=land.ground
  scene.userData.walks=city.walks
+ bootStep(72,'Preparing Iron Man & Hangar...')
  // Build the ride meshes while road textures decode. Crossing the northern
  // district boundary during boost should only switch visibility.
  const rain=makeRain(scene,city)
  const pier=makePier(scene)
  view.primePark(pier)
- scene.userData.rain=await rain
+ scene.userData.rain=await withBootTimeout(rain,4000,null)
  pier.paint(city)
+ bootStep(88,'Finalizing audio & showcase...')
  const fx=effects(scene,hero),sound=audio(),course=makeCourse(scene)
  sound.prepare()
  // Start the audio graph on a real gesture while the button is still down.
@@ -1918,7 +1933,9 @@ async function launch(){
  }
  const meter=by('meter19')
  let msTotal=0,frames=0
- meter.hidden=new URLSearchParams(location.search).get('fps')!=='1'&&!model.video.meter
+ const perfQuery=new URLSearchParams(location.search)
+ const perfMode=perfQuery.get('perf')==='1'
+ meter.hidden=perfQuery.get('fps')!=='1'&&!perfMode&&!model.video.meter
  let recovery=0,lastVideo=''
  const gpuProbe=probeGpuCapabilities()
  let webglLost=false
@@ -1972,6 +1989,8 @@ async function launch(){
      ()=>touch.enabled?[]:[deckFight.preflight(),...invasion.prepare()])
  }
  if(!stepping)preflight()
+ bootStep(100,'Ready')
+ if(bootBox)bootBox.hidden=true
  by('start').disabled=false;by('start').firstElementChild.textContent='Free flight'
  document.body.dataset.mode=mode
  function drawMeter(dt){
@@ -1980,7 +1999,13 @@ async function launch(){
    msTotal+=dt*1000;frames++
    if(msTotal<500)return
    const ms=msTotal/frames
-   meter.innerHTML='<strong>'+Math.round(1000/ms)+' FPS</strong><span>'+ms.toFixed(1)+' ms</span><span>'+canvas.width+' × '+canvas.height+'</span>'
+   const info=view.renderer.info
+   const heapMb=performance?.memory?.usedJSHeapSize?Math.round(performance.memory.usedJSHeapSize/1048576):null
+   const extra=perfMode?`<span>Calls ${info.render.calls} · Geo ${info.memory.geometries} · Tex ${info.memory.textures}${heapMb!=null?' · '+heapMb+'MB':''}</span>`:''
+   if(perfMode&&(info.memory.geometries>1200||info.memory.textures>320||(heapMb&&heapMb>550))){
+     console.warn('[AEGIS Perf Warning] High resource usage:',{geo:info.memory.geometries,tex:info.memory.textures,heapMb})
+   }
+   meter.innerHTML='<strong>'+Math.round(1000/ms)+' FPS</strong><span>'+ms.toFixed(1)+' ms</span><span>'+canvas.width+' × '+canvas.height+'</span>'+extra
    frames=msTotal=0
  }
  let prev=null,shadowCooldown=0,camWallDist=5.3,simTick=0
@@ -2114,6 +2139,14 @@ addEventListener('unhandledrejection',e=>{__telemetry.errors++;__telemetry.lastE
    // Pre-compile city shaders asynchronously on desktop only (skip on mobile to avoid iPhone Safari startup stall!)
    if(!touch?.enabled)setTimeout(()=>{try{if(mode==='home')view.renderer.compileAsync?.(scene,camera)}catch{}},1800)
    requestAnimationFrame(frame)
+ }
+ }catch(err){
+   console.error('[AEGIS Boot Error]',err)
+   if(bootLabel)bootLabel.textContent='Startup failed: '+(err?.message||'WebGL/asset error')
+   if(bootFill)bootFill.style.background='#ff4d4d'
+   if(bootRetry)bootRetry.hidden=false
+   const st=by('start')?.querySelector('span')
+   if(st)st.textContent='Load failed'
  }
 }
 launch()

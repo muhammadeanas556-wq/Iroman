@@ -16,16 +16,21 @@ export function enabled19(key) {
 function decode64(s){
   return Uint8Array.fromBase64 ? Uint8Array.fromBase64(s) : Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 }
-// Decompress offline HTML assets once, in parallel with renderer setup.
-// The rig and city can then synchronously reuse cached geometry every frame.
+// Decompress offline HTML assets once; on mobile decode in batches of 2 with
+// micro-yields to avoid spiking RAM and freezing the boot thread.
 export async function prepare19(){
   if(!embedded)return
-  await Promise.all(Object.keys(embedded).map(async key=>{
-    if(!enabled19(key)||!embedded[key].startsWith('gz:')||loaded.has(key))return
-    const input=new Blob([decode64(embedded[key].slice(3))]).stream()
-    const bytes=await new Response(input.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-    loaded.set(key,parse19(new Uint8Array(bytes)))
-  }))
+  const keys=Object.keys(embedded).filter(k=>enabled19(k)&&embedded[k].startsWith('gz:')&&!loaded.has(k))
+  const isMob=typeof navigator!=='undefined'&&(/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||'')||(navigator.maxTouchPoints>1&&globalThis.innerWidth<1024))
+  const step=isMob?2:keys.length
+  for(let i=0;i<keys.length;i+=step){
+    await Promise.all(keys.slice(i,i+step).map(async key=>{
+      const input=new Blob([decode64(embedded[key].slice(3))]).stream()
+      const bytes=await new Response(input.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+      loaded.set(key,parse19(new Uint8Array(bytes)))
+    }))
+    if(isMob&&i+step<keys.length)await new Promise(r=>setTimeout(r,0))
+  }
 }
 export function model19(key) {
   if (!enabled19(key)) return []

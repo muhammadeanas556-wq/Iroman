@@ -691,19 +691,24 @@ export function hangar(world,hero,suits){
     if(!init&&expanded)triggerHangarEquip(index)
   }
   select(0,true)
+  const hwHangar=detectDeviceProfile()
+  const isMobHangar=hwHangar.isMobile||hwHangar.tier==='low'
   let hangarPreloadTriggered=false
-  if(typeof setTimeout==='function'){
-    setTimeout(()=>{if(!hangarPreloadTriggered){hangarPreloadTriggered=true;preloadAllHangarSuits()}},900)
+  if(!isMobHangar&&typeof setTimeout==='function'){
+    setTimeout(()=>{if(!hangarPreloadTriggered){hangarPreloadTriggered=true;preloadAllHangarSuits()}},1800)
   }
   function ensureCustomStatues(){
     ensureTonyCenter()
     if(!hangarPreloadTriggered){
       hangarPreloadTriggered=true
-      preloadAllHangarSuits()
+      if(!isMobHangar)preloadAllHangarSuits()
     }
-    // Mount 1 ready statue per frame (zero artificial 140ms sleeps!) so Hangar loads fast without blocking UI
-    for(let i=0;i<stands.length;i++){
+    // On mobile/low-end devices, load ONLY the currently selected suit on-demand (prevents OOM crash!)
+    const startIdx=isMobHangar?chosen:0
+    const endIdx=isMobHangar?chosen+1:stands.length
+    for(let i=startIdx;i<endIdx;i++){
       const s=stands[i]
+      if(!s)continue
       const idx=s.pilot.userData?.lazySuit
       if(idx!==undefined){
         const built=hero.mark85?.statue?.(idx)
