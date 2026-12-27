@@ -19,7 +19,8 @@
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/oxanium": "^5.3.1",
     "gsap": "^3.12.7",
-    "three": "0.186.1"
+    "three": "0.186.1",
+    "three.quarks": "^0.18.0"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.1.0",

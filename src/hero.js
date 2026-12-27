@@ -24,7 +24,7 @@ function armorMaterial() {
     [.14,.18,3.3],[.29,.85,0],[.283,.891,0],[.275,.84,0]
   ].map(v => new THREE.Vector3(...v));
   const material = new THREE.MeshPhysicalMaterial({
-    side:THREE.DoubleSide, roughness:1, metalness:1, clearcoat:.55, clearcoatRoughness:.16
+    side:THREE.DoubleSide, roughness:1, metalness:1, clearcoat:.64, clearcoatRoughness:.14, envMapIntensity:1.18
   });
   material.onBeforeCompile = shader => {
     shader.uniforms.cover=shade;

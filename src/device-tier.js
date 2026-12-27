@@ -94,7 +94,7 @@ export const PRESET_RENDER_BUDGETS = {
     debrisCap: 1200,
     reflectionFar: 1100,
     cloudSteps: 10,
-    aoSamples: 0,
+    aoSamples: 2,
     sharpen: 0.24,
     stormbreakerLod: 0,
     adaptiveFloor: 68
@@ -108,7 +108,7 @@ export const PRESET_RENDER_BUDGETS = {
     debrisCap: 1800,
     reflectionFar: 1450,
     cloudSteps: 14,
-    aoSamples: 4,
+    aoSamples: 6,
     sharpen: 0.22,
     stormbreakerLod: 0,
     adaptiveFloor: 74

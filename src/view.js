@@ -52,7 +52,7 @@ export async function makeView(canvas,video) {
   renderer.toneMapping=T.ACESFilmicToneMapping
   renderer.toneMappingExposure=1.05
   renderer.shadowMap.enabled=true
-  renderer.shadowMap.type=T.PCFShadowMap
+  renderer.shadowMap.type=(isMobileDev||detectDeviceProfile().tier==='low')?T.PCFShadowMap:T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate=false
   const [sky,cityLight,bayLight]=await Promise.all([
     new T.TextureLoader().loadAsync(document.getElementById('sky').textContent),
@@ -83,7 +83,7 @@ export async function makeView(canvas,video) {
     pmrem.dispose();radiance.dispose()
     source.width=source.height=1
   }
-  scene.environmentIntensity=.87
+  scene.environmentIntensity=.94
   scene.environmentRotation.y=2.1
   scene.fog=new T.FogExp2(0x9eaec2,.00138)
   const lightDir=new V(-.44,.96,.58).normalize()

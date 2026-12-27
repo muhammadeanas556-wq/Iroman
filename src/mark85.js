@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { detectDeviceProfile } from './device-tier.js'
+import { applyArmorPBR } from './pbr-detail.js'
 
 export const MARK85_SUIT = 27
 export const HULKBUSTER_SUIT = 28
@@ -159,63 +160,58 @@ function polishScene(scene, key) {
           m.roughness = 0.06
           m.metalness = 0.2
         } else {
-          if ('envMapIntensity' in m) m.envMapIntensity = 1.34
-          if (typeof m.metalness === 'number' && m.metalness > 0.45 && typeof m.roughness === 'number') {
-            m.roughness = Math.min(m.roughness, 0.34)
-          }
+          applyArmorPBR(m, { envIntensity: 1.48, maxRoughness: 0.30, normalStrength: 0.20 })
         }
       } else if (key === 'stormbreaker') {
         if (/metal|zinc|uru|hammer/i.test(m.name) || !isDenseHandle) {
-          if ('envMapIntensity' in m) m.envMapIntensity = 1.65
-          if (typeof m.metalness === 'number') m.metalness = Math.max(m.metalness, 0.88)
-          if (typeof m.roughness === 'number') m.roughness = Math.min(m.roughness, 0.26)
+          applyArmorPBR(m, { envIntensity: 1.72, minMetalness: 0.90, maxRoughness: 0.24, normalStrength: 0.22 })
         } else if ('envMapIntensity' in m) {
           m.envMapIntensity = 1.15
         }
       } else if (key === 'mark1') {
         if (/reactor/i.test(m.name)) {
           m.emissive = new T.Color(0x9ceeff)
-          m.emissiveIntensity = 3.2
+          m.emissiveIntensity = 3.4
           m.toneMapped = false
           m.userData.dynamicGlow = 'mark1'
         } else {
-          if ('envMapIntensity' in m) m.envMapIntensity = 1.28
+          applyArmorPBR(m, { envIntensity: 1.35, normalStrength: 0.28 })
         }
       } else if (key === 'warmachine') {
-        if ('envMapIntensity' in m) m.envMapIntensity = 1.38
+        applyArmorPBR(m, { envIntensity: 1.44, maxRoughness: 0.34, normalStrength: 0.24 })
         if (m.emissiveMap) {
           m.emissive = new T.Color(0xff2620)
-          m.emissiveIntensity = 3.0
+          m.emissiveIntensity = 3.2
           m.toneMapped = false
           m.userData.dynamicGlow = 'warmachine'
         }
       } else if (key === 'hulkbuster') {
-        if ('envMapIntensity' in m) m.envMapIntensity = 1.48
-        if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.78)
-        if (typeof m.roughness === 'number') m.roughness = Math.max(0.24, Math.min(m.roughness, 0.36))
+        applyArmorPBR(m, { envIntensity: 1.54, maxRoughness: 0.34, normalStrength: 0.24 })
+        if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.80)
+        if (typeof m.roughness === 'number') m.roughness = Math.max(0.22, m.roughness)
         // Prevent micro-z-fighting / flickering on overlapping mechanical forearm & chest armor plates
         m.polygonOffset = true
         m.polygonOffsetFactor = 1
         m.polygonOffsetUnits = 1
         if (m.emissiveMap || /ArcGlow|glow|reactor/i.test(m.name || '')) {
           m.emissive = new T.Color(0x9cf6ff)
-          m.emissiveIntensity = 3.2
+          m.emissiveIntensity = 3.4
           m.toneMapped = false
           m.userData.dynamicGlow = 'hulkbuster'
         }
       } else if (key === 'tony') {
         if (/WristHolo/i.test(m.name)) {
           m.emissive = new T.Color(0x4ee8ff)
-          m.emissiveIntensity = 1.8
+          m.emissiveIntensity = 1.9
           m.toneMapped = false
         } else if ('envMapIntensity' in m) {
-          m.envMapIntensity = 0.85
+          m.envMapIntensity = 0.90
         }
       } else {
-        if ('envMapIntensity' in m) m.envMapIntensity = 1.3
+        applyArmorPBR(m, { envIntensity: 1.42, maxRoughness: 0.32, normalStrength: 0.20 })
         if (m.emissiveMap) {
           if (!m.emissive || m.emissive.getHex() === 0) m.emissive = new T.Color(0xffffff)
-          m.emissiveIntensity = Math.max(m.emissiveIntensity || 1, 2.35)
+          m.emissiveIntensity = Math.max(m.emissiveIntensity || 1, 2.55)
           m.toneMapped = false
         }
       }

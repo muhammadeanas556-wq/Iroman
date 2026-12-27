@@ -1,5 +1,6 @@
 import {pressureField} from './attack34.js'
 import {beamFactory,showParticle} from './fx32.js'
+import {createQuarksFx} from './quarks-fx.js'
 import * as T from 'three'
 const V=T.Vector3, rand=Math.random
 function disc() {
@@ -34,6 +35,7 @@ export function effects(scene,hero){
  let signature=null,time=0,detail=1,diameter=1,wind=1,rate=1
  const flashes=[],lines=[],particles=[],trails=[]
  const radiance=beamFactory(scene),pressure=pressureField(scene)
+ const quarks=createQuarksFx(scene,halo)
  const palm34=new V(),tip34=new V(),laserEnd=new V()
  let lasing=false,beamTime=0
  const palm=new V(),white=new T.Color(0xffffff)
@@ -167,6 +169,7 @@ export function effects(scene,hero){
   u.drive.value.set(2.2/wind,.7+.3*rate,.16)
   s.width=(laser?.234:.313)*diameter
   flash(a,signature??(laser?0xff6222:0x44e7ff),laser?.5:.8,.075)
+  quarks.emitRepulsor(a,signature??(laser?0xff532a:0x44e7ff))
  }
  function shatter(p,d) {
    // Impact ribbons are outside the body silhouette. The flash expires
@@ -221,6 +224,7 @@ export function effects(scene,hero){
    }
  }
  function hit(p,n,scale=1,continuous=false) {
+   quarks.emitImpact(p,scale,continuous)
    impactLight.color.set(0xff9a42)
   const flare=p.clone().addScaledVector(n,1.3)
   const spread=continuous?.6:1
@@ -238,6 +242,7 @@ export function effects(scene,hero){
   }
  }
  function wave(p,r){
+   quarks.emitExplosion(p,r)
    const ring=rings[ringIndex++%rings.length],u=ring.material.uniforms
    ring.visible=true;ring.position.copy(p);ring.scale.setScalar(.2)
    ring.userData.r=r
@@ -245,6 +250,7 @@ export function effects(scene,hero){
    u.axis.value.set(.31,1,.18).normalize();u.age.value=0
  }
  function clear(){
+  quarks.clear()
   laserTo(null);pressure.clear()
   for(const s of particles){s.life=0;if(s.smoke)s.mesh.visible=false}
   for(const s of flashes)s.life=0
@@ -256,6 +262,8 @@ export function effects(scene,hero){
  }
  const trailSide=new V(),tip=new V(),pair=new V(),cameraBack=new V()
  function update(dt,camera,thrust){
+   quarks.updateThrusters(hero.feet,thrust,dt)
+   quarks.update(dt)
    impactLight.intensity*=Math.exp(-16*dt)
    time+=dt
    if(lasing)beamTime+=dt
@@ -349,6 +357,7 @@ export function effects(scene,hero){
  }
  function quality(level){
    detail=level==='low'?0:level==='medium'?.49:level==='high'?.77:1
+   quarks.setQuality(level)
  }
  return {pressure:pressure.strip,wash,shot,laserTo,hit,scuff,shatter,wave,update,clear,flash,tint,quality,get detail(){return detail}}
 }

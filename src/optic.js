@@ -19,7 +19,7 @@ export function optics(renderer){
       for(int i=0;i<4;i++){vec2 s=vec2(float(i/2),float(i%2))-.5;
       vec3 l=texture2D(src,v+s*pixel*2.).rgb;
       float hot=max(l.b,max(l.r,l.g));
-      c+=min(l,vec3(8.))*smoothstep(.72,2.,hot);}
+      c+=min(l,vec3(9.))*smoothstep(.64,1.9,hot);}
       gl_FragColor=vec4(c*.25,1.);}`})
  const blur=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{src:{value:glow.texture},stepSize:{value:copy}},vertexShader:vert,
  fragmentShader:`varying vec2 v; uniform sampler2D src;uniform vec2 stepSize;
@@ -103,12 +103,14 @@ export function optics(renderer){
    float radiance=dot(c,vec3(.2126,.7152,.0722));
    c*=1.+farGate*(1.9+2.35*smoothstep(.04,.5,radiance));
    c+=vec3(1.,.72,.44)*(.083*farGate+.055*adapt)*smoothstep(.15,.83,v.y);
-   if(bloomOn)c+=texture2D(lights,v).rgb*(.25+.32*adapt);
-   vec3 cool=vec3(.87,.955,1.13);
-   vec3 warm=vec3(1.12,1.03,.925);
+   if(bloomOn)c+=texture2D(lights,v).rgb*(.28+.34*adapt);
+   vec3 cool=vec3(.86,.95,1.14);
+   vec3 warm=vec3(1.13,1.03,.92);
    float lum=dot(c,vec3(.2126,.7152,.0722));
    c*=mix(cool,warm,smoothstep(.04,.68,lum));
-   c=mix(vec3(lum),c,1.11);
+   c=mix(vec3(lum),c,1.13);
+   float vig=1.-.11*smoothstep(.42,1.12,length(v-.5)*1.42);
+   c*=vig;
    if(weather>=0.){
      float shade=1.-smoothstep(.056,.443,lum);
      float grey=dot(c,vec3(.2126,.7152,.0722));
