@@ -688,22 +688,35 @@ export function hangar(world,hero,suits){
     stands[chosen].badge.paint(true,innerWidth<880)
     station.select(index,init)
     stands[chosen].rack.add(active)
-    if(!init&&expanded)triggerHangarEquip(index)
+    if(!init&&expanded&&hangarArmorState==='equipped')triggerHangarEquip(index)
   }
   select(0,true)
   const hwHangar=detectDeviceProfile()
   const isMobHangar=hwHangar.isMobile||hwHangar.tier==='low'
-  let hangarPreloadTriggered=false
-  if(!isMobHangar&&typeof setTimeout==='function'){
-    setTimeout(()=>{if(!hangarPreloadTriggered){hangarPreloadTriggered=true;preloadAllHangarSuits()}},1800)
+  const SUIT_TPL_BY_SLOT={27:'mark85',28:'hulkbuster',29:'mark7',31:'mark85',33:'mark1',34:'warmachine'}
+  let bgQueueStarted=false
+  function startProgressiveSuitQueue(){
+    if(bgQueueStarted||isMobHangar)return
+    bgQueueStarted=true
+    const keys=['mark85','mark7','mark1','warmachine','hulkbuster','stormbreaker','tony']
+    let k=0
+    function stepNext(){
+      if(k>=keys.length)return
+      loadSuitAsset(keys[k++]).finally(()=>setTimeout(stepNext,450))
+    }
+    setTimeout(stepNext,350)
   }
   function ensureCustomStatues(){
     ensureTonyCenter()
-    if(!hangarPreloadTriggered){
-      hangarPreloadTriggered=true
-      if(!isMobHangar)preloadAllHangarSuits()
+    if(isMobHangar){
+      loadSuitAsset('tony')
+      const curSlot=suits[chosen]?.slot
+      if(SUIT_TPL_BY_SLOT[curSlot])loadSuitAsset(SUIT_TPL_BY_SLOT[curSlot])
+      if(curSlot===31)loadSuitAsset('stormbreaker')
+    }else{
+      startProgressiveSuitQueue()
     }
-    // On mobile/low-end devices, load ONLY the currently selected suit on-demand (prevents OOM crash!)
+    // Mount at most 1 ready statue per frame so Hangar never freezes!
     const startIdx=isMobHangar?chosen:0
     const endIdx=isMobHangar?chosen+1:stands.length
     for(let i=startIdx;i<endIdx;i++){
@@ -720,12 +733,13 @@ export function hangar(world,hero,suits){
               if(!m)continue
               if('envMapIntensity' in m)m.envMapIntensity=Math.max(m.envMapIntensity||1,1.25)
               for(const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap']){
-                if(m[k])m[k].anisotropy=8
+                if(m[k])m[k].anisotropy=isMobHangar?2:8
               }
             }
           })
           s.pilot.add(built)
           delete s.pilot.userData.lazySuit
+          break
         }
       }
     }

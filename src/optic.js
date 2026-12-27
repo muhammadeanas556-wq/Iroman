@@ -150,7 +150,7 @@ export function optics(renderer){
   clouds=isLowOrMob?0:v.clouds;u.cloudsOn.value=clouds>0
   // CRITICAL: Keep main render target as HalfFloatType ALWAYS so linear-light HDR values
   // (sun, sky, reflections) are never clamped to [0,1] before ACESFilmic tone mapping.
-  const maxAllowed=isLowOrMob?0:Math.max(v.aa||2,4)
+  const maxAllowed=isLowOrMob?0:v.aa
   const samples=Math.min(renderer.capabilities.maxSamples,maxAllowed)
   if(main.samples!==samples){
    main.dispose()

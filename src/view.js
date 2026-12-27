@@ -251,10 +251,10 @@ export async function makeView(canvas,video) {
     const coarse=matchMedia('(pointer:coarse)').matches||hw.isMobile
     const pixelBudget=inShowcase?Math.max(w*h,coarse?w*h:hw.maxPixelBudgetDesktop):(coarse?hw.maxPixelBudgetMobile:hw.maxPixelBudgetDesktop)
     const maxDpr=coarse?hw.maxDprMobile:hw.maxDprDesktop
-    // In Hangar showcase (lightweight indoor scene), supersample up to 2.0x so suits & nameplates are razor-sharp!
+    // In Hangar showcase, respect low-tier/mobile DPR caps; supersample only on capable mid/high desktops.
     const effScale=inShowcase?1.0:(ratio*renderScale)
     const dpr=inShowcase
-      ?(coarse?Math.min(devicePixelRatio||1,maxDpr):Math.min(Math.max(devicePixelRatio||1,1.65),2.0))
+      ?((hw.tier==='low'||coarse)?Math.min(devicePixelRatio||1,maxDpr):Math.min(Math.max(devicePixelRatio||1,1.35),1.75))
       :Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(pixelBudget/(w*h)))*effScale
     renderer.setPixelRatio(dpr)
     renderer.setSize(w,h,false)
