@@ -598,6 +598,8 @@ export function hangar(world,hero,suits){
     hangarArmorState='unarmored'
   }
 
+  const SUIT_TPL_BY_SLOT={27:'mark85',28:'hulkbuster',29:'mark7',31:'mark85',33:'mark1',34:'warmachine'}
+  let equipRequestId=0
   function triggerHangarEquip(podIdx,onDone=null){
     if(!cases.visible||!stands[podIdx]){onDone?.();return}
     // If this exact suit is already equipped on Tony and EQUIP SUIT was clicked, finish cleanly
@@ -608,8 +610,30 @@ export function hangar(world,hero,suits){
       stands[equippedPodIdx].pilot.visible=true
     }
     if(activeAssembly)activeAssembly.group.visible=false
-    const rig=getOrBuildAssembly(podIdx)
+    const reqId=++equipRequestId
+    const slot=suits[podIdx]?.slot
+    const tplKey=SUIT_TPL_BY_SLOT[slot]
+    let rig=getOrBuildAssembly(podIdx)
+    if((!rig||!rig.parts.length)&&tplKey){
+      // Prioritize loading ONLY the requested suit immediately, then begin animation
+      loadSuitAsset(tplKey).then(()=>{
+        if(reqId!==equipRequestId||!cases.visible)return
+        const built=hero.mark85?.statue?.(slot)
+        if(built&&stands[podIdx]?.pilot&&stands[podIdx].pilot.children.length===0){
+          if(slot===28)built.scale.setScalar(.78)
+          stands[podIdx].pilot.add(built)
+          delete stands[podIdx].pilot.userData.lazySuit
+        }
+        const retryRig=getOrBuildAssembly(podIdx)
+        if(!retryRig||!retryRig.parts.length){onDone?.();return}
+        beginEquipAnim(podIdx,retryRig,onDone)
+      }).catch(()=>{if(reqId===equipRequestId)onDone?.()})
+      return
+    }
     if(!rig||!rig.parts.length){onDone?.();return}
+    beginEquipAnim(podIdx,rig,onDone)
+  }
+  function beginEquipAnim(podIdx,rig,onDone){
     activeAssembly=rig
     equippedPodIdx=podIdx
     const podPos=stands[podIdx].stand.position
@@ -693,22 +717,23 @@ export function hangar(world,hero,suits){
   select(0,true)
   const hwHangar=detectDeviceProfile()
   const isMobHangar=hwHangar.isMobile
-  const SUIT_TPL_BY_SLOT={27:'mark85',28:'hulkbuster',29:'mark7',31:'mark85',33:'mark1',34:'warmachine'}
   let bgQueueStarted=false
   function startProgressiveSuitQueue(){
     if(bgQueueStarted)return
     bgQueueStarted=true
     const keys=['tony','mark85','mark7','mark1','warmachine','hulkbuster','stormbreaker']
     let k=0
-    const batch=isMobHangar?1:2
-    const gap=isMobHangar?160:30
+    const gap=isMobHangar?550:320
     function stepNext(){
       if(k>=keys.length)return
-      const slice=keys.slice(k,k+batch)
-      k+=batch
-      Promise.all(slice.map(id=>loadSuitAsset(id))).finally(()=>setTimeout(stepNext,gap))
+      // Pause background loading while equipping/removing or when outside Hangar
+      if(!expanded||hangarArmorState==='equipping'||hangarArmorState==='removing'){
+        setTimeout(stepNext,400)
+        return
+      }
+      loadSuitAsset(keys[k++]).catch(()=>null).finally(()=>setTimeout(stepNext,gap))
     }
-    setTimeout(stepNext,30)
+    setTimeout(stepNext,220)
   }
   function ensureCustomStatues(){
     ensureTonyCenter()

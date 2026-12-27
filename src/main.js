@@ -633,6 +633,7 @@ async function launch(){
    if(course.active)course.update(0,eye(),camera)
  }
  function startOnDeck(floor){
+   launchBay.resetOpen()
    deckLoad=0;launchAssist=true;tracking=1;hints=0;by('hints').style.opacity=0
    pos.copy(floor);pos.y+=.018
    vel.setScalar(0);yaw=0;pitch=.025;turn=bank=0
@@ -640,26 +641,26 @@ async function launch(){
    heading.copy(direction(yaw,pitch));lateral.set(1,0,0)
    camera.fov=55;view.shadow()
    if(lighting==null&&!view.dusk)view.sunset(true)
-   if(!isTonyHuman()&&padOpen){
-     launchBay.playDeployment({
-       onPlatformUpdate:(yWorld)=>{pos.set(deck.x,yWorld+.018,deck.spawnZ);vel.setScalar(0);flying=false;landed=true},
-       onLocksReleased:()=>{deckLoad=.42;notify('Locks released  /  Doors opening',1.2)},
-       onDoorsOpened:()=>{opening=.55},
-       onLaunchBoost:()=>{
-         if(mode!=='play'||!launchAssist)return
-         flying=true;landed=launchAssist=false;preload=deckLoad=0
-         boost=1;opening=1;launchAge=0
-         vel.copy(direction(yaw,.125)).multiplyScalar(Math.min(kit.boost,54))
-         pos.y+=.045
-         aero.ignition(pos,heading,vel,suit?kit.color:null)
-         notify('Airborne',.78)
-       }
-     })
-     notify('Stark Tower Launch Bay  /  Deploying armor',1.8)
-   }else{
-     launchBay.resetOpen()
-     notify(hintFor(launchTip,psLaunch,padLaunch),3.4)
-   }
+   notify('Press Enter to launch  /  Hold W + Shift',3.4)
+ }
+ function triggerLaunchSequence(){
+   if(mode!=='play'||!launchAssist||!landed||flying||launchBay.active||isTonyHuman()||!padOpen||actions.dead||pier.riding)return false
+   launchBay.playDeployment({
+     onPlatformUpdate:(yWorld)=>{pos.set(deck.x,yWorld+.018,deck.spawnZ);vel.setScalar(0);flying=false;landed=true},
+     onLocksReleased:()=>{deckLoad=.42;notify('Locks released  /  Doors opening',1.2)},
+     onDoorsOpened:()=>{opening=.55},
+     onLaunchBoost:()=>{
+       if(mode!=='play'||!launchAssist)return
+       flying=true;landed=launchAssist=false;preload=deckLoad=0
+       boost=1;opening=1;launchAge=0
+       vel.copy(direction(yaw,.125)).multiplyScalar(Math.min(kit.boost,54))
+       pos.y+=.045
+       aero.ignition(pos,heading,vel,suit?kit.color:null)
+       notify('Airborne',.78)
+     }
+   })
+   notify('Stark Tower Launch Bay  /  Deploying armor',1.8)
+   return true
  }
  function streetStart(){
    launchBay.resetOpen()
@@ -1042,6 +1043,7 @@ async function launch(){
    if(k==='Digit7'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){visitMeridian();return}
    if(k==='KeyG'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){visitPier();return}
    if(k==='KeyY'&&freeRoam()&&pier.cycle(pos)){rideInfo();sound.click();return}
+   if((k==='Enter'||k==='NumpadEnter')&&!e.repeat&&triggerLaunchSequence()){e.preventDefault();return}
    if(k==='Enter'){board();return}
    if((k==='KeyI'||k==='Home')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
      e.preventDefault();recallTower();return
@@ -1988,7 +1990,7 @@ async function launch(){
    return view.warm?.(hero.root,()=>mode==='home',deck,
      ()=>touch.enabled?[]:[deckFight.preflight(),...invasion.prepare()])
  }
- if(!stepping)preflight()
+ if(!stepping)setTimeout(()=>{if(mode==='home')preflight()},3200)
  bootStep(100,'Ready')
  if(bootBox)bootBox.hidden=true
  by('start').disabled=false;by('start').firstElementChild.textContent='Free flight'
@@ -2136,8 +2138,8 @@ addEventListener('unhandledrejection',e=>{__telemetry.errors++;__telemetry.lastE
  if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,tonyArmor,helicarrierDefense,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,launchBay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping){
-   // Pre-compile city shaders asynchronously on desktop only (skip on mobile to avoid iPhone Safari startup stall!)
-   if(!touch?.enabled)setTimeout(()=>{try{if(mode==='home')view.renderer.compileAsync?.(scene,camera)}catch{}},1800)
+   // Pre-compile city shaders asynchronously only on capable desktops after menu settles
+   if(!touch?.enabled&&gpuProbe?.tier!=='low')setTimeout(()=>{try{if(mode==='home'&&!bay.isOverview)view.renderer.compileAsync?.(scene,camera)}catch{}},4500)
    requestAnimationFrame(frame)
  }
  }catch(err){
