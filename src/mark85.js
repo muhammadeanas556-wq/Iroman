@@ -396,8 +396,8 @@ function articulateRigidSuit(srcScene, key) {
     if (y >= sp.headCutY && ax < sp.headCutX) return 'Head'
     if (y >= sp.neckY && ax < sp.headCutX) return 'Neck'
     if (y >= sp.armMinY && ax >= sp.armCutX) {
-      // Keep forearm & gauntlet shields intact on ForeArm; cut Hand cleanly at wrist joint below gauntlet
-      if (y > sp.elbowY + 0.04) return side + 'Arm'
+      // Cut cleanly at the elbow joint so rigid forearm gauntlets pivot without popping out
+      if (y > sp.elbowY) return side + 'Arm'
       if (y > sp.handY - 0.02) return side + 'ForeArm'
       return side + 'Hand'
     }
@@ -1418,11 +1418,14 @@ export function attachMark85(rig) {
       const sp = RIGID_SUIT_SPECS[entry.cfg.tpl]
       if (sp) {
         // Articulated rigid-part suits (Mark 1, War Machine, Hulkbuster):
-        // Full natural shoulder/elbow/forearm motion; keep Hand aligned cleanly to ForeArm so wrists
-        // never twist backwards or pop gauntlet plating during idle/locomotion/flight!
-        driveBone(bones, rest, side + 'Arm', baseArm)
-        driveBone(bones, rest, side + 'ForeArm', baseFore)
-        driveBone(bones, rest, side + 'Hand', state?.aim || state?.firing ? baseHand : baseFore)
+        // Smooth shoulder/elbow motion using sp.armDamp and keep Hand aligned to ForeArm
+        // so rigid gauntlets and fingers stay rock-solid without swinging/twisting!
+        const armK = state?.aim || state?.firing ? 1.0 : sp.armDamp
+        const armD = qPoseB.copy(qSpineW).slerp(baseArm, armK)
+        const foreD = qDelta.copy(armD).slerp(baseFore, armK)
+        driveBone(bones, rest, side + 'Arm', armD)
+        driveBone(bones, rest, side + 'ForeArm', foreD)
+        driveBone(bones, rest, side + 'Hand', foreD)
         const legK = sp.legDamp
         const thighD = qPoseB.copy(qPivotHip).slerp(rigDelta(limb.thigh, qDelta), legK)
         const legD = qDelta.copy(thighD).slerp(rigDelta(limb.knee, qTmp), legK)
