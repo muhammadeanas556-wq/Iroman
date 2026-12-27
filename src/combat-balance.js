@@ -6,15 +6,15 @@ const tmpDelta = new V()
 
 // Central, configurable damage & combat balancing configuration for Iron Man's Stormbreaker & Caps Lock.
 // Exact flat HP damage per valid hit (single-hit-per-attackId via hitSet deduplication):
-//  - TAB Attack (Stormbreaker Throw): 15 HP exact damage
+//  - TAB Attack (Stormbreaker Throw): 20 HP exact damage
 //  - CAPS LOCK Attack (Heavy Lightning / Forward Charge): 25 HP exact damage
 export const COMBAT_CONFIG = {
   stormbreaker: {
     throw: {
-      flatDamage: 15,
-      normalDamagePct: 0.15,
-      bossDamagePct: 0.15,
-      shieldedBossPct: 0.15,
+      flatDamage: 20,
+      normalDamagePct: 0.20,
+      bossDamagePct: 0.20,
+      shieldedBossPct: 0.20,
       hitRadius: 5.2,
       sweptRadius: 0.65,
       maxPierce: 2,

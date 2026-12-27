@@ -83,7 +83,7 @@ async function launch(){
  const works30=works(scene)
  const land=terrain(scene,city)
  const underwaterWorld=createUnderwaterWorld(scene)
- const launchBay=createLaunchBay(scene)
+ const launchBay=createLaunchBay(scene,hero)
  scene.userData.ground=land.ground
  scene.userData.walks=city.walks
  bootStep(72,'Preparing Iron Man & Hangar...')
@@ -641,7 +641,7 @@ async function launch(){
    heading.copy(direction(yaw,pitch));lateral.set(1,0,0)
    camera.fov=55;view.shadow()
    if(lighting==null&&!view.dusk)view.sunset(true)
-   notify('Press Enter to launch  /  Hold W + Shift',3.4)
+   notify('PRESS ENTER TO LAUNCH',3.6)
  }
  function triggerLaunchSequence(){
    if(mode!=='play'||!launchAssist||!landed||flying||launchBay.active||isTonyHuman()||!padOpen||actions.dead||pier.riding)return false
@@ -886,7 +886,10 @@ async function launch(){
      bay.toggleHangarArmor();sound.click();return
    }
    const n=bay.pick(e.clientX,e.clientY,camera)
-   if(n>=0&&suit!==PLAYABLE[n])setSuit(n)
+   if(n>=0){
+     if(suit!==PLAYABLE[n])setSuit(n)
+     bay.triggerHangarEquip(n)
+   }
  }
  // Gameplay Arc Reactor tap/click interaction (touchscreen & unlocked mouse)
  let arcTapX=0,arcTapY=0,arcTapT=0

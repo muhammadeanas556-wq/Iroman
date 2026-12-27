@@ -3,196 +3,318 @@ import gsap from 'gsap'
 import { runway } from './runway.js'
 
 /**
- * Stark Tower Mechanical Launch Bay & Vertical Armour Deployment System.
- * Physically integrated into Stark Tower at (runway.x, runway.top, runway.spawnZ).
- * Sequences platform descent, mechanical lock release, blast doors, and launch handover via GSAP.
+ * Stark Tower Iron Man Engineering Laboratory & Staged Launch Bay.
+ * Physically integrated inside Stark Tower at (runway.x, runway.top, runway.spawnZ).
+ * Before Enter is pressed, the player stands inside an enclosed, detailed engineering lab
+ * (with side armour displays, worktables, computers, and closed blast doors hiding the launch tunnel).
+ * Pressing Enter activates the articulated support arms, opens the blast doors, and launches
+ * Iron Man smoothly through the angular launch corridor into playable flight.
  */
-export function createLaunchBay(scene) {
+export function createLaunchBay(scene, hero = null) {
   const root = new T.Group()
-  root.name = 'StarkTowerLaunchBay'
+  root.name = 'StarkTowerIronManLab'
   const bx = runway.x
   const by = runway.top + 0.17
   const bz = runway.spawnZ
   root.position.set(bx, by, bz)
   scene.add(root)
 
-  // Materials matching Stark Tower & runway.js PBR palette
-  const hullMat = new T.MeshStandardMaterial({ color: 0x1a2636, metalness: 0.82, roughness: 0.34 })
-  const steelMat = new T.MeshStandardMaterial({ color: 0x5c6d7e, metalness: 0.88, roughness: 0.28 })
-  const darkMat = new T.MeshStandardMaterial({ color: 0x0b121c, metalness: 0.72, roughness: 0.45 })
-  const goldMat = new T.MeshStandardMaterial({ color: 0xd09752, metalness: 0.9, roughness: 0.25 })
+  // Shared PBR Materials
+  const wallMat = new T.MeshStandardMaterial({ color: 0x16202e, metalness: 0.78, roughness: 0.36 })
+  const floorMat = new T.MeshStandardMaterial({ color: 0x121a26, metalness: 0.84, roughness: 0.26 })
+  const steelMat = new T.MeshStandardMaterial({ color: 0x5c6d7e, metalness: 0.88, roughness: 0.26 })
+  const darkMat = new T.MeshStandardMaterial({ color: 0x0b111a, metalness: 0.74, roughness: 0.42 })
+  const goldMat = new T.MeshStandardMaterial({ color: 0xd09752, metalness: 0.9, roughness: 0.24 })
+  const glassMat = new T.MeshStandardMaterial({
+    color: 0x74c8e8,
+    transparent: true,
+    opacity: 0.16,
+    roughness: 0.08,
+    metalness: 0.15,
+    depthWrite: false,
+  })
   const cyanStripMat = new T.MeshStandardMaterial({
     color: 0x53bbff,
     emissive: 0x53bbff,
-    emissiveIntensity: 1.8,
+    emissiveIntensity: 1.7,
     roughness: 0.2,
     metalness: 0.3,
   })
   const amberStripMat = new T.MeshStandardMaterial({
     color: 0xff9d28,
     emissive: 0xff9d28,
-    emissiveIntensity: 1.4,
+    emissiveIntensity: 0.45,
     roughness: 0.25,
     metalness: 0.3,
   })
 
-  // 1. Recessed Launch Pit Ring & Deck Collar (around z = 0 local = spawnZ world)
-  const collar = new T.Mesh(new T.RingGeometry(2.35, 3.35, 32), steelMat)
-  collar.rotation.x = -Math.PI / 2
-  collar.position.y = 0.025
-  collar.receiveShadow = true
-  root.add(collar)
-
-  const glowRing = new T.Mesh(new T.RingGeometry(2.15, 2.34, 32), cyanStripMat)
-  glowRing.rotation.x = -Math.PI / 2
-  glowRing.position.y = 0.03
-  root.add(glowRing)
-
-  // 2. Vertical Elevator Guide Columns & Industrial Gantry Framing
-  const colGeo = new T.BoxGeometry(0.45, 9.2, 0.45)
-  const railGeo = new T.BoxGeometry(0.14, 9.0, 0.18)
-  const stripGeo = new T.BoxGeometry(0.08, 8.2, 0.08)
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const col = new T.Mesh(colGeo, hullMat)
-      col.position.set(sx * 3.8, 4.6, sz * 3.2)
-      col.castShadow = true
-      col.receiveShadow = true
-      root.add(col)
-
-      const rail = new T.Mesh(railGeo, steelMat)
-      rail.position.set(sx * 3.45, 4.5, sz * 2.95)
-      root.add(rail)
-
-      const strip = new T.Mesh(stripGeo, cyanStripMat)
-      strip.position.set(sx * 3.38, 4.5, sz * 2.86)
-      root.add(strip)
+  // Procedural Technical Screen CanvasTexture (shared across lab monitors)
+  function createScreenTex(title, accent = '#53bbff') {
+    const c = document.createElement('canvas')
+    c.width = 256
+    c.height = 160
+    const g = c.getContext('2d')
+    g.fillStyle = '#071320'
+    g.fillRect(0, 0, 256, 160)
+    g.strokeStyle = accent
+    g.lineWidth = 3
+    g.strokeRect(4, 4, 248, 152)
+    g.fillStyle = accent
+    g.font = 'bold 16px monospace'
+    g.fillText(title, 14, 26)
+    g.strokeStyle = 'rgba(83,187,255,0.45)'
+    g.lineWidth = 1.5
+    g.beginPath()
+    g.arc(64, 92, 34, 0, Math.PI * 2)
+    g.arc(64, 92, 20, 0, Math.PI * 2)
+    g.stroke()
+    for (let i = 0; i < 5; i++) {
+      g.fillStyle = i % 2 ? accent : 'rgba(180,235,255,0.65)'
+      g.fillRect(114, 52 + i * 18, 55 + ((i * 37) % 65), 8)
     }
+    const tx = new T.CanvasTexture(c)
+    tx.colorSpace = T.SRGBColorSpace
+    return tx
+  }
+  const screenTexA = createScreenTex('MARK DIAGNOSTICS', '#53bbff')
+  const screenTexB = createScreenTex('ARC TELEMETRY', '#7ef4ff')
+  const screenMatA = new T.MeshBasicMaterial({ map: screenTexA })
+  const screenMatB = new T.MeshBasicMaterial({ map: screenTexB })
 
-    // Side engineering stations / hydraulic manifolds
-    const manifold = new T.Mesh(new T.BoxGeometry(1.1, 2.4, 7.6), darkMat)
-    manifold.position.set(sx * 4.7, 1.2, 0)
-    manifold.castShadow = true
-    manifold.receiveShadow = true
-    root.add(manifold)
+  // 1. Enclosed Laboratory Architecture (Floor, Side Walls, Rear Wall, Ceiling)
+  const labFloor = new T.Mesh(new T.BoxGeometry(11.6, 0.24, 19.5), floorMat)
+  labFloor.position.set(0, -0.12, -1.2)
+  labFloor.receiveShadow = true
+  root.add(labFloor)
 
-    const trim = new T.Mesh(new T.BoxGeometry(0.12, 0.16, 7.4), goldMat)
-    trim.position.set(sx * 4.12, 2.25, 0)
-    root.add(trim)
+  const ceiling = new T.Mesh(new T.BoxGeometry(11.8, 0.4, 20.0), darkMat)
+  ceiling.position.set(0, 8.35, -1.2)
+  root.add(ceiling)
 
-    // Floor illuminated guide strips leading forward toward the launch exit (-Z)
-    const floorStrip = new T.Mesh(new T.BoxGeometry(0.16, 0.03, 15.0), cyanStripMat)
-    floorStrip.position.set(sx * 2.2, 0.02, -7.5)
-    root.add(floorStrip)
+  // Overhead ceiling light ribs
+  for (let z = -8; z <= 6; z += 3.5) {
+    const beam = new T.Mesh(new T.BoxGeometry(11.2, 0.26, 0.36), steelMat)
+    beam.position.set(0, 8.02, z)
+    root.add(beam)
+    const strip = new T.Mesh(new T.BoxGeometry(8.6, 0.06, 0.14), cyanStripMat)
+    strip.position.set(0, 7.88, z)
+    root.add(strip)
   }
 
-  // Overhead upper shaft housing (entry collar from upper Stark Tower)
-  const upperCollar = new T.Mesh(new T.BoxGeometry(9.6, 1.1, 8.4), hullMat)
-  upperCollar.position.set(0, 9.2, 0)
-  root.add(upperCollar)
+  // Side walls & structural columns
+  for (const sx of [-1, 1]) {
+    const wall = new T.Mesh(new T.BoxGeometry(0.35, 8.3, 19.8), wallMat)
+    wall.position.set(sx * 5.75, 4.15, -1.2)
+    wall.receiveShadow = true
+    root.add(wall)
 
-  // 3. Descending Vertical Armour Deployment Platform
+    for (let z = -8; z <= 6; z += 3.5) {
+      const col = new T.Mesh(new T.BoxGeometry(0.42, 8.2, 0.42), steelMat)
+      col.position.set(sx * 5.45, 4.1, z)
+      root.add(col)
+    }
+
+    // Floor & wall blue-white guide strips
+    const floorGuide = new T.Mesh(new T.BoxGeometry(0.14, 0.025, 16.5), cyanStripMat)
+    floorGuide.position.set(sx * 2.15, 0.015, -1.8)
+    root.add(floorGuide)
+  }
+
+  // Rear lab wall with entrance door frame (behind player at +Z)
+  const rearWall = new T.Mesh(new T.BoxGeometry(11.6, 8.3, 0.4), wallMat)
+  rearWall.position.set(0, 4.15, 8.6)
+  root.add(rearWall)
+  const entryDoor = new T.Mesh(new T.BoxGeometry(2.8, 3.6, 0.18), darkMat)
+  entryDoor.position.set(0, 1.8, 8.36)
+  root.add(entryDoor)
+  const entryFrame = new T.Mesh(new T.BoxGeometry(3.15, 3.8, 0.12), steelMat)
+  entryFrame.position.set(0, 1.9, 8.32)
+  root.add(entryFrame)
+
+  // 2. Central Launch Preparation Pad (flush with floor — no exposed vertical pipe!)
+  const padBase = new T.Mesh(new T.CylinderGeometry(2.05, 2.2, 0.12, 32), steelMat)
+  padBase.position.set(0, 0.04, 0)
+  padBase.receiveShadow = true
+  root.add(padBase)
+
+  const padRing = new T.Mesh(new T.RingGeometry(1.72, 1.92, 32), cyanStripMat)
+  padRing.rotation.x = -Math.PI / 2
+  padRing.position.set(0, 0.105, 0)
+  root.add(padRing)
+
   const platform = new T.Group()
   platform.position.set(0, 0, 0)
   root.add(platform)
 
-  const padDisc = new T.Mesh(new T.CylinderGeometry(2.12, 2.25, 0.28, 24), steelMat)
-  padDisc.position.y = -0.14
-  padDisc.castShadow = true
+  const padDisc = new T.Mesh(new T.CylinderGeometry(1.68, 1.72, 0.08, 32), darkMat)
+  padDisc.position.y = 0.05
   padDisc.receiveShadow = true
   platform.add(padDisc)
 
-  const padCore = new T.Mesh(new T.CylinderGeometry(1.35, 1.35, 0.3, 24), darkMat)
-  padCore.position.y = -0.13
-  platform.add(padCore)
-
-  const padRimGlow = new T.Mesh(new T.RingGeometry(1.38, 1.54, 24), cyanStripMat)
-  padRimGlow.rotation.x = -Math.PI / 2
-  padRimGlow.position.y = 0.025
-  platform.add(padRimGlow)
-
-  // Telescopic suspension arms connecting platform to upper carriage
-  const strutGeo = new T.CylinderGeometry(0.11, 0.14, 9.2, 8)
-  const struts = []
+  // 3. Articulated Mechanical Support Arms (connected multi-jointed machinery)
+  const supportArms = []
   for (const sx of [-1, 1]) {
-    const strut = new T.Mesh(strutGeo, goldMat)
-    strut.position.set(sx * 2.5, 4.6, 0)
-    platform.add(strut)
-    struts.push(strut)
+    const base = new T.Group()
+    base.position.set(sx * 2.35, 0, -0.3)
+    root.add(base)
+
+    const pedestal = new T.Mesh(new T.CylinderGeometry(0.24, 0.34, 0.65, 12), steelMat)
+    pedestal.position.y = 0.32
+    base.add(pedestal)
+
+    const shoulderPivot = new T.Group()
+    shoulderPivot.position.y = 0.62
+    base.add(shoulderPivot)
+
+    const lowerBoom = new T.Mesh(new T.BoxGeometry(0.22, 1.15, 0.24), darkMat)
+    lowerBoom.position.y = 0.56
+    shoulderPivot.add(lowerBoom)
+
+    const jointTrim = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 0.28, 12), goldMat)
+    jointTrim.rotation.x = Math.PI / 2
+    jointTrim.position.y = 1.12
+    shoulderPivot.add(jointTrim)
+
+    const elbowPivot = new T.Group()
+    elbowPivot.position.y = 1.12
+    shoulderPivot.add(elbowPivot)
+
+    const upperBoom = new T.Mesh(new T.BoxGeometry(0.16, 0.88, 0.18), steelMat)
+    upperBoom.position.y = 0.42
+    elbowPivot.add(upperBoom)
+
+    const clampHead = new T.Mesh(new T.BoxGeometry(0.32, 0.18, 0.28), amberStripMat)
+    clampHead.position.y = 0.88
+    elbowPivot.add(clampHead)
+
+    supportArms.push({ side: sx, shoulder: shoulderPivot, elbow: elbowPivot })
   }
 
-  // 4. Articulated Mechanical Locking Clamps (grip boots, pivot outward on release)
-  const clamps = []
-  const clampGeo = new T.BoxGeometry(0.28, 0.95, 0.42)
-  for (let i = 0; i < 4; i++) {
-    const angle = (i * Math.PI) / 2 + Math.PI / 4
-    const pivot = new T.Group()
-    pivot.position.set(Math.cos(angle) * 1.48, 0.02, Math.sin(angle) * 1.48)
-    pivot.rotation.y = -angle
-    const arm = new T.Mesh(clampGeo, steelMat)
-    arm.position.set(-0.18, 0.45, 0)
-    arm.rotation.z = 0.22
-    pivot.add(arm)
-    const tip = new T.Mesh(new T.BoxGeometry(0.16, 0.18, 0.26), amberStripMat)
-    tip.position.set(-0.32, 0.88, 0)
-    pivot.add(tip)
-    platform.add(pivot)
-    clamps.push(pivot)
+  // 4. Side Armour Display Compartments (4 illuminated glass bays with real GLB suit statues)
+  const displaySlots = [
+    { x: -4.75, z: -3.4, ry: Math.PI / 2, slot: 27, label: 'MK-85' },
+    { x: -4.75, z: 2.2, ry: Math.PI / 2, slot: 29, label: 'MK-46' },
+    { x: 4.75, z: -3.4, ry: -Math.PI / 2, slot: 33, label: 'MK-01' },
+    { x: 4.75, z: 2.2, ry: -Math.PI / 2, slot: 34, label: 'WAR MACHINE' },
+  ]
+  const displayHolders = []
+  for (const d of displaySlots) {
+    const bay = new T.Group()
+    bay.position.set(d.x, 0, d.z)
+    bay.rotation.y = d.ry
+    root.add(bay)
+
+    const plinth = new T.Mesh(new T.CylinderGeometry(0.76, 0.86, 0.2, 20), steelMat)
+    plinth.position.y = 0.1
+    bay.add(plinth)
+
+    const plinthGlow = new T.Mesh(new T.RingGeometry(0.62, 0.72, 20), cyanStripMat)
+    plinthGlow.rotation.x = -Math.PI / 2
+    plinthGlow.position.y = 0.205
+    bay.add(plinthGlow)
+
+    const backPanel = new T.Mesh(new T.BoxGeometry(1.5, 2.75, 0.12), darkMat)
+    backPanel.position.set(0, 1.48, -0.58)
+    bay.add(backPanel)
+
+    const glassCase = new T.Mesh(new T.BoxGeometry(1.42, 2.55, 1.1), glassMat)
+    glassCase.position.set(0, 1.48, 0)
+    bay.add(glassCase)
+
+    const topCap = new T.Mesh(new T.BoxGeometry(1.56, 0.14, 1.24), steelMat)
+    topCap.position.set(0, 2.82, 0)
+    bay.add(topCap)
+
+    const suitMount = new T.Group()
+    suitMount.position.set(0, 0.2, 0)
+    bay.add(suitMount)
+    displayHolders.push({ mount: suitMount, slot: d.slot, mounted: false })
   }
 
-  // 5. Twin Mechanical Blast Doors at z = -10.5 (between bay and open launch corridor)
-  const doorFrame = new T.Mesh(new T.BoxGeometry(11.2, 0.9, 0.9), hullMat)
-  doorFrame.position.set(0, 8.3, -10.5)
-  root.add(doorFrame)
+  // 5. Worktables, Computer Workstations & Engineering Equipment
+  const stations = [
+    { x: -4.45, z: 5.5, ry: Math.PI / 2, tex: screenMatA },
+    { x: 4.45, z: 5.5, ry: -Math.PI / 2, tex: screenMatB },
+    { x: -4.45, z: -6.8, ry: Math.PI / 2, tex: screenMatB },
+    { x: 4.45, z: -6.8, ry: -Math.PI / 2, tex: screenMatA },
+  ]
+  for (const st of stations) {
+    const desk = new T.Group()
+    desk.position.set(st.x, 0, st.z)
+    desk.rotation.y = st.ry
+    root.add(desk)
+
+    const top = new T.Mesh(new T.BoxGeometry(2.1, 0.08, 0.92), steelMat)
+    top.position.y = 0.88
+    desk.add(top)
+    for (const lx of [-0.9, 0.9]) {
+      const leg = new T.Mesh(new T.BoxGeometry(0.1, 0.86, 0.78), darkMat)
+      leg.position.set(lx, 0.43, 0)
+      desk.add(leg)
+    }
+
+    // Angled computer monitor & holographic technical display
+    const stand = new T.Mesh(new T.BoxGeometry(0.12, 0.34, 0.1), darkMat)
+    stand.position.set(-0.35, 1.08, -0.22)
+    desk.add(stand)
+    const monitor = new T.Mesh(new T.BoxGeometry(0.95, 0.56, 0.04), st.tex)
+    monitor.position.set(-0.35, 1.32, -0.18)
+    monitor.rotation.x = -0.12
+    desk.add(monitor)
+
+    // Tool chest & mechanical parts on table
+    const toolbox = new T.Mesh(new T.BoxGeometry(0.46, 0.22, 0.32), goldMat)
+    toolbox.position.set(0.55, 1.03, 0.05)
+    desk.add(toolbox)
+  }
+
+  // 6. Twin Mechanical Blast Doors at z = -10.5 (completely hides launch corridor until Enter!)
+  const doorHeader = new T.Mesh(new T.BoxGeometry(11.6, 1.1, 0.9), wallMat)
+  doorHeader.position.set(0, 7.9, -10.5)
+  root.add(doorHeader)
 
   const doors = []
-  const doorGeo = new T.BoxGeometry(5.1, 8.0, 0.55)
-  const doorTrimGeo = new T.BoxGeometry(0.24, 7.2, 0.62)
+  const doorGeo = new T.BoxGeometry(5.55, 7.6, 0.58)
+  const doorTrimGeo = new T.BoxGeometry(0.24, 6.8, 0.64)
   for (const sx of [-1, 1]) {
-    const door = new T.Mesh(doorGeo, hullMat)
-    door.position.set(sx * 2.56, 4.0, -10.5)
+    const door = new T.Mesh(doorGeo, wallMat)
+    door.position.set(sx * 2.78, 3.8, -10.5)
     door.castShadow = true
     door.receiveShadow = true
-    const warning = new T.Mesh(doorTrimGeo, amberStripMat)
-    warning.position.set(-sx * 2.32, 0, 0)
-    door.add(warning)
+    const seam = new T.Mesh(doorTrimGeo, amberStripMat)
+    seam.position.set(-sx * 2.55, 0, 0)
+    door.add(seam)
     root.add(door)
     doors.push({ mesh: door, side: sx })
   }
 
-  // 6. Bay Lighting (localized point lights, disabled on low tier)
-  const bayLight = new T.PointLight(0x7cd4ff, 18, 22, 1.6)
-  bayLight.position.set(0, 5.8, -1.5)
-  root.add(bayLight)
+  // 7. Restrained Blue-White Laboratory Lighting (disabled on low tier)
+  const labLight = new T.PointLight(0x8cd8ff, 16, 24, 1.5)
+  labLight.position.set(0, 6.2, 0)
+  root.add(labLight)
 
-  // Animation state
+  // State: doors CLOSED (0) in the lab until Enter is pressed!
   const animState = {
     active: false,
     platformY: 0,
-    clampOpen: 1,
-    doorOpen: 1,
+    armEngage: 0,
+    doorOpen: 0,
     warningPulse: 0,
   }
   let timeline = null
 
   function applyPose() {
     platform.position.y = animState.platformY
-    const strutVis = animState.platformY > 0.05
-    for (const s of struts) s.visible = strutVis
-    for (const c of clamps) {
-      // Closed (0) = tilted inward gripping boots; Open (1) = folded flat outward
-      c.children[0].rotation.z = THREE_LERP(0.22, -1.15, animState.clampOpen)
+    for (const a of supportArms) {
+      // At rest (0): arms parked upright/outward; engaged (1): pivot inward toward launch pad
+      a.shoulder.rotation.z = a.side * (0.28 - animState.armEngage * 0.42)
+      a.elbow.rotation.z = a.side * (-0.55 + animState.armEngage * 0.35)
     }
     for (const d of doors) {
-      d.mesh.position.x = d.side * (2.56 + animState.doorOpen * 5.2)
+      d.mesh.position.x = d.side * (2.78 + animState.doorOpen * 5.4)
     }
-    const ready = animState.clampOpen > 0.8
-    amberStripMat.emissiveIntensity = ready ? 0.35 : 1.1 + Math.sin(animState.warningPulse * 8) * 0.7
-    cyanStripMat.emissiveIntensity = ready ? 2.1 : 1.0
-  }
-
-  function THREE_LERP(a, b, t) {
-    return a + (b - a) * t
+    amberStripMat.emissiveIntensity = animState.active ? 1.0 + Math.sin(animState.warningPulse * 8) * 0.6 : 0.45
+    cyanStripMat.emissiveIntensity = animState.doorOpen > 0.7 ? 2.1 : 1.55
   }
 
   function resetOpen() {
@@ -202,20 +324,16 @@ export function createLaunchBay(scene) {
     }
     animState.active = false
     animState.platformY = 0
-    animState.clampOpen = 1
-    animState.doorOpen = 1
+    animState.armEngage = 0
+    animState.doorOpen = 0 // Keep launch doors closed so the lab room is enclosed before Enter!
     applyPose()
   }
 
-  /**
-   * Plays the GSAP-sequenced vertical armour deployment & launch door opening.
-   * @param {Object} callbacks - { onPlatformUpdate(yWorld), onLocksReleased(), onDoorsOpened(), onLaunchBoost() }
-   */
   function playDeployment(callbacks = {}) {
-    if (timeline) timeline.kill()
+    if (timeline || animState.active) return
     animState.active = true
-    animState.platformY = 7.4
-    animState.clampOpen = 0
+    animState.platformY = 0
+    animState.armEngage = 0
     animState.doorOpen = 0
     animState.warningPulse = 0
     applyPose()
@@ -227,7 +345,7 @@ export function createLaunchBay(scene) {
       },
       onComplete: () => {
         animState.platformY = 0
-        animState.clampOpen = 1
+        animState.armEngage = 0
         animState.doorOpen = 1
         applyPose()
         animState.active = false
@@ -236,45 +354,59 @@ export function createLaunchBay(scene) {
       },
     })
 
-    // Phase 1: Vertical elevator descent from upper Stark Tower
+    // Stage 4a: Support arms engage & release launch locks
     timeline.to(animState, {
-      platformY: 0,
-      warningPulse: 4,
-      duration: 1.25,
+      armEngage: 1,
+      warningPulse: 2.5,
+      duration: 0.65,
       ease: 'power2.inOut',
     })
-    // Phase 2: Mechanical lock clamps release
     timeline.to(animState, {
-      clampOpen: 1,
-      duration: 0.42,
-      ease: 'back.out(1.4)',
+      armEngage: 0,
+      duration: 0.45,
+      ease: 'power2.out',
       onStart: () => callbacks.onLocksReleased?.(),
     })
-    // Phase 3: Blast doors slide open revealing launch corridor & city skyline
+    // Stage 4b: Mechanical blast doors slide open revealing the launch corridor
     timeline.to(animState, {
       doorOpen: 1,
-      duration: 0.65,
+      warningPulse: 5,
+      duration: 0.85,
       ease: 'power3.inOut',
       onStart: () => callbacks.onDoorsOpened?.(),
     })
   }
 
+  function mountSideDisplaySuits() {
+    if (!hero?.mark85?.statue) return
+    for (const h of displayHolders) {
+      if (h.mounted) continue
+      const built = hero.mark85.statue(h.slot)
+      if (built) {
+        h.mount.add(built)
+        h.mounted = true
+      }
+    }
+  }
+
   function setQuality(tier) {
-    bayLight.visible = tier !== 'low'
+    labLight.visible = tier !== 'low'
   }
 
   function update(dt) {
-    if (!animState.active) {
-      // Idle subtle cyan glow pulse
-      cyanStripMat.emissiveIntensity = 1.6 + Math.sin(performance.now() * 0.002) * 0.25
-    } else {
+    if (animState.active) {
       animState.warningPulse += dt
+    } else {
+      mountSideDisplaySuits()
+      cyanStripMat.emissiveIntensity = 1.45 + Math.sin(performance.now() * 0.002) * 0.2
     }
   }
 
   function dispose() {
     if (timeline) timeline.kill()
     scene.remove(root)
+    screenTexA.dispose()
+    screenTexB.dispose()
     root.traverse((o) => {
       if (o.isMesh) {
         o.geometry?.dispose()
@@ -290,6 +422,9 @@ export function createLaunchBay(scene) {
     root,
     get active() {
       return animState.active
+    },
+    get doorOpen() {
+      return animState.doorOpen
     },
     get platformWorldY() {
       return by + animState.platformY

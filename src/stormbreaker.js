@@ -355,7 +355,7 @@ export function createStormbreaker(scene, {
     const meta = stormMeta || {
       pct: heavy
         ? (COMBAT_CONFIG.stormbreaker.heavyLightning.normalDamagePct ?? 0.25)
-        : (COMBAT_CONFIG.stormbreaker.throw.normalDamagePct ?? 0.15),
+        : (COMBAT_CONFIG.stormbreaker.throw.normalDamagePct ?? 0.20),
       hitSet: activeHitSet,
       directHit: null
     }
@@ -725,7 +725,7 @@ export function createStormbreaker(scene, {
           })
           const hitEnemy = !!(hit.enemy || hit.unit || res.hits > 0)
           pierceCount += Math.max(1, res.hits)
-          const throwPct = COMBAT_CONFIG.stormbreaker.throw.normalDamagePct ?? 0.15
+          const throwPct = COMBAT_CONFIG.stormbreaker.throw.normalDamagePct ?? 0.20
           emitImpactFX(pos, hit.normal, dir, res.bossHit, {
             pct: throwPct,
             hitSet: activeHitSet,
