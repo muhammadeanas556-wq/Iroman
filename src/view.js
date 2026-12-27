@@ -246,12 +246,10 @@ export async function makeView(canvas,video) {
     camera.aspect=w/h
     camera.updateProjectionMatrix()
     const coarse=matchMedia('(pointer:coarse)').matches||hw.isMobile
-    const pixelBudget=coarse?hw.maxPixelBudgetMobile:hw.maxPixelBudgetDesktop
+    const pixelBudget=inShowcase?Math.max(w*h,coarse?w*h:hw.maxPixelBudgetDesktop):(coarse?hw.maxPixelBudgetMobile:hw.maxPixelBudgetDesktop)
     const maxDpr=coarse?hw.maxDprMobile:hw.maxDprDesktop
-    // In Hangar showcase (lightweight indoor scene), never let city DRS or low city resolution blur the suits!
-    const effScale=inShowcase
-      ? (coarse ? Math.max(renderScale, 0.85) : Math.max(renderScale, hw.tier==='high' ? 1.0 : hw.tier==='mid' ? 0.94 : 0.88))
-      : (ratio * renderScale)
+    // In Hangar showcase (lightweight indoor scene), always render at full native resolution so suits & nameplates stay razor-sharp!
+    const effScale=inShowcase?1.0:(ratio*renderScale)
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(pixelBudget/(w*h)))*effScale)
     renderer.setSize(w,h,false)
   }

@@ -89,11 +89,15 @@ function plaque(i,name,color,plate){
   const hw=detectDeviceProfile()
   const hiRes=!hw.isMobile&&hw.tier!=='low'
   const canvas=document.createElement('canvas')
-  canvas.width=hiRes?1024:640;canvas.height=hiRes?208:130
+  canvas.width=1024;canvas.height=208
   const g=canvas.getContext('2d',{alpha:false})
-  g.scale(hiRes?2:1.25,hiRes?2:1.25)
+  g.scale(2,2)
   const map=new T.CanvasTexture(canvas)
-  map.colorSpace=T.SRGBColorSpace;map.anisotropy=hiRes?8:2
+  map.colorSpace=T.SRGBColorSpace
+  map.generateMipmaps=true
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.magFilter=T.LinearFilter
+  map.anisotropy=hiRes?8:4
   const mesh=new T.Mesh(plate,new T.MeshBasicMaterial({map,fog:false,side:T.DoubleSide}))
   let selected,condensed
   const line=new T.Color(color).getStyle()
@@ -101,25 +105,25 @@ function plaque(i,name,color,plate){
   mesh.paint=(on,compact)=>{
     if(on===selected&&compact===condensed)return
     selected=on;condensed=compact
-    g.fillStyle=on?'#f7b84b':'#071222';g.fillRect(0,0,512,104)
+    g.fillStyle=on?'#f7b84b':'#06101f';g.fillRect(0,0,512,104)
     g.strokeStyle=on?'#fff0bd':'#62c6ff';g.lineWidth=4;g.strokeRect(2,2,508,100)
-    g.fillStyle=line;g.fillRect(0,0,12,104)
+    g.fillStyle=line;g.fillRect(0,0,14,104)
     if(!compact){
-      g.fillStyle=on?'#4f2b09':'#7fd8ff';g.font='700 40px Oxanium, "Barlow Condensed", monospace';g.fillText(String(i+1).padStart(2,'0'),28,67)
-      g.fillStyle=on?'#a96416':'#3c6c94';g.fillRect(98,20,3,64)
+      g.fillStyle=on?'#4f2b09':'#7fd8ff';g.font='700 42px Oxanium, "Barlow Condensed", sans-serif';g.fillText(String(i+1).padStart(2,'0'),28,68)
+      g.fillStyle=on?'#a96416':'#3c6c94';g.fillRect(96,18,3,68)
     }
-    g.fillStyle=on?'#170b02':'#f4faff'
+    g.fillStyle=on?'#170b02':'#ffffff'
     if(compact){
-      g.font='700 60px Oxanium, "Barlow Condensed", sans-serif';g.textAlign='center'
-      g.fillText(name.toUpperCase(),262,73,460)
+      g.font='700 62px Oxanium, "Barlow Condensed", sans-serif';g.textAlign='center'
+      g.fillText(name.toUpperCase(),262,74,460)
       g.textAlign='left'
     }else{
-      g.font='700 44px Oxanium, "Barlow Condensed", sans-serif'
-      g.fillText(name.toUpperCase(),120,68,368)
+      g.font='700 48px Oxanium, "Barlow Condensed", sans-serif'
+      g.fillText(name.toUpperCase(),116,69,374)
     }
     map.needsUpdate=true
   }
-  mesh.position.set(0,.08,1.02)
+  mesh.position.set(0,.09,1.04)
   return mesh
 }
 // A rough, panelled deck. Reflections only refresh when the camera or platforms
@@ -429,13 +433,33 @@ export function hangar(world,hero,suits){
     labRoom.add(seg)
   }
 
-  // Dedicated studio fill & warm workshop rim lighting so every armor plate & Tony Stark read crisply
-  const bayFill=new T.PointLight(0xd8eeff,4.2,14)
-  bayFill.position.set(0,3.2,-1.8)
-  const warmBounce=new T.PointLight(0xffaa55,2.6,11)
-  warmBounce.position.set(3.2,2.2,1.2)
-  const centerLight=new T.PointLight(0x8beeff,4.0,8.5)
-  centerLight.position.set(TONY_X,1.55,TONY_Z+.35)
+  // Large illuminated "TONY STARK" architectural wall sign on the back wall
+  const signCanvas=document.createElement('canvas');signCanvas.width=2048;signCanvas.height=384
+  const sg=signCanvas.getContext('2d')
+  sg.fillStyle='rgba(10, 18, 30, 0.88)';sg.fillRect(0,0,2048,384)
+  sg.strokeStyle='rgba(120, 232, 255, 0.65)';sg.lineWidth=6;sg.strokeRect(8,8,2032,368)
+  sg.fillStyle='rgba(255, 184, 96, 0.9)';sg.fillRect(48,44,1952,6);sg.fillRect(48,334,1952,6)
+  sg.textAlign='center';sg.textBaseline='middle'
+  sg.shadowColor='rgba(100, 225, 255, 0.75)';sg.shadowBlur=22
+  sg.fillStyle='#eef9ff'
+  sg.font='700 176px Oxanium, "Barlow Condensed", sans-serif'
+  sg.fillText('TONY STARK',1024,174)
+  sg.shadowBlur=0
+  sg.fillStyle='#78e8ff'
+  sg.font='600 46px Oxanium, "Barlow Condensed", sans-serif'
+  sg.fillText('STARK INDUSTRIES  ·  HALL OF ARMOR',1024,292)
+  const signTex=new T.CanvasTexture(signCanvas);signTex.colorSpace=T.SRGBColorSpace;signTex.anisotropy=8
+  const signMesh=new T.Mesh(new T.PlaneGeometry(5.6,1.05),new T.MeshBasicMaterial({map:signTex,transparent:true,fog:false}))
+  signMesh.position.set(0,3.88,-6.35)
+  labRoom.add(signMesh)
+
+  // Dedicated studio fill & warm workshop rim lighting (balanced so Tony's face is NEVER blown out)
+  const bayFill=new T.PointLight(0xd8eeff,2.3,14)
+  bayFill.position.set(0,3.1,-1.8)
+  const warmBounce=new T.PointLight(0xffaa55,1.8,11)
+  warmBounce.position.set(3.2,2.1,1.2)
+  const centerLight=new T.PointLight(0x8beeff,1.25,6.5)
+  centerLight.position.set(TONY_X,1.05,TONY_Z+.35)
   labRoom.add(bayFill,warmBounce,centerLight)
 
   // Central Tony Stark character standing upright cleanly in the center of the workshop
@@ -667,6 +691,9 @@ export function hangar(world,hero,suits){
   }
   select(0,true)
   let hangarPreloadTriggered=false
+  if(typeof setTimeout==='function'){
+    setTimeout(()=>{if(!hangarPreloadTriggered){hangarPreloadTriggered=true;preloadAllHangarSuits()}},900)
+  }
   function ensureCustomStatues(){
     ensureTonyCenter()
     if(!hangarPreloadTriggered){
@@ -694,20 +721,20 @@ export function hangar(world,hero,suits){
     const motion=station.switching||layout||Math.abs(close-priorZoom)>.0005
     floor.tick(t,motion,close<.45)
     oldWidth=w;oldHeight=h;priorZoom=close
-    pull=reduced?.matches?+expanded:clamp(pull+(expanded?1:-1)*dt/.36,0,1)
+    pull=reduced?.matches?+expanded:clamp(pull+(expanded?1:-1)*dt/.20,0,1)
     const overview=smoothstep(pull,0,1)
-    hall.fog.density=lerp(.036,.022,overview)
-    hall.environmentIntensity=.82+.14*overview-.10*close*(1-overview)
+    hall.fog.density=lerp(.036,.016,overview)
+    hall.environmentIntensity=.82+.12*overview-.10*close*(1-overview)
     const zoom=close*(1-overview)
     key.position.set(-3.64,2.94-1.75*zoom,2.44+.56*zoom)
-    key.intensity=3.88-1.14*zoom+.16*overview
-    edge.intensity=7.3-1.85*zoom+.42*overview
+    key.intensity=lerp(3.88-1.14*zoom,2.15,overview)
+    edge.intensity=lerp(7.3-1.85*zoom,4.35,overview)
 
     const narrowPad=!portrait&&ratio<1.65?(1.65-ratio)*2.4:0
     const widePad=!portrait&&ratio>1.85?(ratio-1.85)*.85:0
     const portraitPad=portrait?Math.max(0,(0.58-ratio)*10.5):0
-    const yEye=portrait?3.15:2.38,zEye=portrait?(8.65+portraitPad):(6.65+narrowPad+widePad)
-    const depression=portrait?.12:.145,shift=portrait?.02:.03
+    const yEye=portrait?3.05:2.18,zEye=portrait?(8.25+portraitPad):(5.98+narrowPad+widePad)
+    const depression=portrait?.12:.125,shift=portrait?.02:.025
     const isHb=suits[chosen]?.slot===28
     const z=lerp((mobile?8.72:4.65)+(isHb?.95:0),(mobile?2.42:1.55)+(isHb?.65:0),zoom)
     camera.fov=lerp(34,portrait?52:(ratio>1.85?50:48),overview)
