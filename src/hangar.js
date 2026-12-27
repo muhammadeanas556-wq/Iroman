@@ -692,34 +692,32 @@ export function hangar(world,hero,suits){
   }
   select(0,true)
   const hwHangar=detectDeviceProfile()
-  const isMobHangar=hwHangar.isMobile||hwHangar.tier==='low'
+  const isMobHangar=hwHangar.isMobile
   const SUIT_TPL_BY_SLOT={27:'mark85',28:'hulkbuster',29:'mark7',31:'mark85',33:'mark1',34:'warmachine'}
   let bgQueueStarted=false
   function startProgressiveSuitQueue(){
-    if(bgQueueStarted||isMobHangar)return
+    if(bgQueueStarted)return
     bgQueueStarted=true
-    const keys=['mark85','mark7','mark1','warmachine','hulkbuster','stormbreaker','tony']
+    const keys=['tony','mark85','mark7','mark1','warmachine','hulkbuster','stormbreaker']
     let k=0
+    const batch=isMobHangar?1:2
+    const gap=isMobHangar?160:30
     function stepNext(){
       if(k>=keys.length)return
-      loadSuitAsset(keys[k++]).finally(()=>setTimeout(stepNext,450))
+      const slice=keys.slice(k,k+batch)
+      k+=batch
+      Promise.all(slice.map(id=>loadSuitAsset(id))).finally(()=>setTimeout(stepNext,gap))
     }
-    setTimeout(stepNext,350)
+    setTimeout(stepNext,30)
   }
   function ensureCustomStatues(){
     ensureTonyCenter()
-    if(isMobHangar){
-      loadSuitAsset('tony')
-      const curSlot=suits[chosen]?.slot
-      if(SUIT_TPL_BY_SLOT[curSlot])loadSuitAsset(SUIT_TPL_BY_SLOT[curSlot])
-      if(curSlot===31)loadSuitAsset('stormbreaker')
-    }else{
-      startProgressiveSuitQueue()
-    }
-    // Mount at most 1 ready statue per frame so Hangar never freezes!
-    const startIdx=isMobHangar?chosen:0
-    const endIdx=isMobHangar?chosen+1:stands.length
-    for(let i=startIdx;i<endIdx;i++){
+    const curSlot=suits[chosen]?.slot
+    if(SUIT_TPL_BY_SLOT[curSlot])loadSuitAsset(SUIT_TPL_BY_SLOT[curSlot])
+    if(curSlot===31)loadSuitAsset('stormbreaker')
+    startProgressiveSuitQueue()
+    // Mount at most 1 ready statue per frame so ALL 7 suits appear without freezing!
+    for(let i=0;i<stands.length;i++){
       const s=stands[i]
       if(!s)continue
       const idx=s.pilot.userData?.lazySuit
@@ -733,7 +731,7 @@ export function hangar(world,hero,suits){
               if(!m)continue
               if('envMapIntensity' in m)m.envMapIntensity=Math.max(m.envMapIntensity||1,1.25)
               for(const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap']){
-                if(m[k])m[k].anisotropy=isMobHangar?2:8
+                if(m[k])m[k].anisotropy=isMobHangar?2:(hwHangar.tier==='low'?2:8)
               }
             }
           })

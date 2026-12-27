@@ -175,7 +175,8 @@ function polishScene(scene, key) {
           m.toneMapped = false
           m.userData.dynamicGlow = 'mark1'
         } else {
-          applyArmorPBR(m, { envIntensity: 1.35, normalStrength: 0.28 })
+          applyArmorPBR(m, { envIntensity: 1.45, maxRoughness: 0.45, normalStrength: 0.25 })
+          if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.78)
         }
       } else if (key === 'warmachine') {
         applyArmorPBR(m, { envIntensity: 1.44, maxRoughness: 0.34, normalStrength: 0.24 })
@@ -318,9 +319,9 @@ function getLoader() {
 const RIGID_SUIT_SPECS = {
   mark1: {
     hipsY: 0.96, spineY: 1.12, spine1Y: 1.28, spine2Y: 1.44, neckY: 1.60, headY: 1.68,
-    shoulderX: 0.31, shoulderY: 1.50, elbowX: 0.44, elbowY: 1.26, handX: 0.54, handY: 1.02,
+    shoulderX: 0.31, shoulderY: 1.50, elbowX: 0.44, elbowY: 1.26, handX: 0.54, handY: 1.08,
     hipX: 0.17, kneeY: 0.50, ankleY: 0.16,
-    armCutX: 0.31, armMinY: 0.98, headCutY: 1.62, headCutX: 0.18,
+    armCutX: 0.36, armMinY: 1.08, headCutY: 1.62, headCutX: 0.18,
     soleOff: [0, -0.14, -0.04], palmOff: [0, -0.06, -0.06],
     legDamp: 0.85, armDamp: 0.92
   },
@@ -414,7 +415,8 @@ function articulateRigidSuit(srcScene, key) {
   srcScene.traverse(o => { if (o.isMesh && o.geometry?.attributes?.position) meshes.push(o) })
 
   for (const src of meshes) {
-    const g = src.geometry
+    const g = src.geometry.clone()
+    g.applyMatrix4(src.matrixWorld)
     const pos = g.attributes.position
     const posArr = pos.array
     const idx = g.index
@@ -422,8 +424,6 @@ function articulateRigidSuit(srcScene, key) {
     const triTotal = Math.floor((idxArr ? idxArr.length : pos.count) / 3)
     if (triTotal <= 0) continue
 
-    const e = src.matrixWorld.elements
-    const e0 = e[0], e1 = e[1], e4 = e[4], e5 = e[5], e8 = e[8], e9 = e[9], e12 = e[12], e13 = e[13]
     const buckets = {}
     for (let t = 0; t < triTotal; t++) {
       const t3 = t * 3
@@ -431,11 +431,8 @@ function articulateRigidSuit(srcScene, key) {
       const i1 = idxArr ? idxArr[t3 + 1] : t3 + 1
       const i2 = idxArr ? idxArr[t3 + 2] : t3 + 2
       const a3 = i0 * 3, b3 = i1 * 3, c3 = i2 * 3
-      const rx = (posArr[a3] + posArr[b3] + posArr[c3]) * 0.3333333
-      const ry = (posArr[a3 + 1] + posArr[b3 + 1] + posArr[c3 + 1]) * 0.3333333
-      const rz = (posArr[a3 + 2] + posArr[b3 + 2] + posArr[c3 + 2]) * 0.3333333
-      const mx = e0 * rx + e4 * ry + e8 * rz + e12
-      const my = e1 * rx + e5 * ry + e9 * rz + e13
+      const mx = (posArr[a3] + posArr[b3] + posArr[c3]) * 0.3333333
+      const my = (posArr[a3 + 1] + posArr[b3 + 1] + posArr[c3 + 1]) * 0.3333333
       const bKey = classifyTri(mx, my)
       ;(buckets[bKey] ||= []).push(i0, i1, i2)
     }
@@ -1014,6 +1011,21 @@ export function attachMark85(rig) {
         entry.markRoot.visible = true
         syncStormVisibility(entry)
         alignCustomThrusters(entry)
+      } else {
+        const cfg = SUIT_CFG[activeSuit]
+        const targetIdx = activeSuit
+        if (cfg?.tpl) {
+          loadSuitAsset(cfg.tpl).then(() => {
+            if (activeSuit !== targetIdx) return
+            const late = mountIfReady(targetIdx)
+            if (late) {
+              late.markRoot.visible = true
+              syncStormVisibility(late)
+              alignCustomThrusters(late)
+            }
+          })
+          if (cfg.stormbreaker) loadSuitAsset('stormbreaker')
+        }
       }
     } else {
       resetThrusterOffsets()
