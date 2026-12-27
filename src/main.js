@@ -634,7 +634,7 @@ async function launch(){
    sound.init();sound.click()
    clearKeys()
    if(mode==='home'){
-     lockSuit();overview(false);scene.add(hero.root);camera.clearViewOffset();camera.fov=61
+     lockSuit();overview(false);bay.restoreEquippedPod?.();scene.add(hero.root);camera.clearViewOffset();camera.fov=61
      hero.setSuit(suit)
      document.body.classList.remove('inspecting')
      scene.userData.speedLines=0;by('flash').style.opacity=0
@@ -648,7 +648,7 @@ async function launch(){
    if(route){actions.clear();reset(false);course.start(pos)}
    else if(patrol&&!actions.incidents.active){course.clear();streetStart();pitch=-.075;actions.start(yaw)}
    else if(mode==='home'&&!renew)startFreeFlight()
-   if(mode==='home')setLighting(lighting)
+   if(mode==='home'){setLighting(lighting);pose(.016);cameraFrame(.016)}
    mode='play';document.body.dataset.mode=mode;stats.anchor();syncStormUI()
   // Push browser history guard when entering play so accidental mobile/PC Back gestures pause instead of exiting the mission!
   try{if(!history.state?.aegisPlay)history.pushState({aegisPlay:true},'')}catch{}

@@ -89,11 +89,11 @@ function plaque(i,name,color,plate){
   const hw=detectDeviceProfile()
   const hiRes=!hw.isMobile&&hw.tier!=='low'
   const canvas=document.createElement('canvas')
-  canvas.width=hiRes?512:320;canvas.height=hiRes?104:65
+  canvas.width=hiRes?1024:640;canvas.height=hiRes?208:130
   const g=canvas.getContext('2d',{alpha:false})
-  if(!hiRes)g.scale(.625,.625)
+  g.scale(hiRes?2:1.25,hiRes?2:1.25)
   const map=new T.CanvasTexture(canvas)
-  map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
+  map.colorSpace=T.SRGBColorSpace;map.anisotropy=hiRes?8:2
   const mesh=new T.Mesh(plate,new T.MeshBasicMaterial({map,fog:false,side:T.DoubleSide}))
   let selected,condensed
   const line=new T.Color(color).getStyle()
@@ -101,25 +101,25 @@ function plaque(i,name,color,plate){
   mesh.paint=(on,compact)=>{
     if(on===selected&&compact===condensed)return
     selected=on;condensed=compact
-    g.fillStyle=on?'#ffc560':'#071426';g.fillRect(0,0,512,104)
-    g.strokeStyle=on?'#ffe7a8':'#4ea8e8';g.lineWidth=4;g.strokeRect(2,2,508,100)
-    g.fillStyle=line;g.fillRect(0,0,10,104)
+    g.fillStyle=on?'#f7b84b':'#071222';g.fillRect(0,0,512,104)
+    g.strokeStyle=on?'#fff0bd':'#62c6ff';g.lineWidth=4;g.strokeRect(2,2,508,100)
+    g.fillStyle=line;g.fillRect(0,0,12,104)
     if(!compact){
-      g.fillStyle=on?'#5c3612':'#9fd6f5';g.font='700 48px monospace';g.fillText(String(i+1).padStart(2,'0'),30,70)
-      g.fillStyle=on?'#bf7822':'#4b7396';g.fillRect(118,20,3,64)
+      g.fillStyle=on?'#4f2b09':'#7fd8ff';g.font='700 40px Oxanium, "Barlow Condensed", monospace';g.fillText(String(i+1).padStart(2,'0'),28,67)
+      g.fillStyle=on?'#a96416':'#3c6c94';g.fillRect(98,20,3,64)
     }
-    g.fillStyle=on?'#1e1005':'#f4faff'
+    g.fillStyle=on?'#170b02':'#f4faff'
     if(compact){
-      g.font='bold 70px Arial';g.textAlign='center'
-      g.fillText(name.toUpperCase(),260,76,466)
+      g.font='700 60px Oxanium, "Barlow Condensed", sans-serif';g.textAlign='center'
+      g.fillText(name.toUpperCase(),262,73,460)
       g.textAlign='left'
     }else{
-      g.font='bold 52px Arial'
-      g.fillText(name.toUpperCase(),142,70,350)
+      g.font='700 44px Oxanium, "Barlow Condensed", sans-serif'
+      g.fillText(name.toUpperCase(),120,68,368)
     }
     map.needsUpdate=true
   }
-  mesh.position.set(0,.06,.98)
+  mesh.position.set(0,.08,1.02)
   return mesh
 }
 // A rough, panelled deck. Reflections only refresh when the camera or platforms
@@ -352,43 +352,104 @@ export function hangar(world,hero,suits){
   cases.add(...balconies)
   hall.add(cases)
 
-  // ---- Circular Hall of Armor Laboratory Room (Reference Image Composition) ----
+  // ---- Malibu Stark Engineering Workshop & Hall of Armor ----
   const labRoom=new T.Group()
   labRoom.name='HallOfArmorCircularRoom'
   cases.add(labRoom)
-  const wallMat=new T.MeshStandardMaterial({color:0x101722,metalness:.78,roughness:.44,side:T.BackSide})
-  const ceilMat=new T.MeshStandardMaterial({color:0x0b1018,metalness:.72,roughness:.52})
-  const platformMat=new T.MeshStandardMaterial({color:0x192332,metalness:.84,roughness:.30})
+  const wallMat=new T.MeshStandardMaterial({color:0x1b2432,metalness:.62,roughness:.46,side:T.BackSide})
+  const ceilMat=new T.MeshStandardMaterial({color:0x121822,metalness:.68,roughness:.50})
+  const platformMat=new T.MeshStandardMaterial({color:0x233042,metalness:.86,roughness:.26})
+  const deskMat=new T.MeshStandardMaterial({color:0x7b8796,metalness:.88,roughness:.24})
+  const armMat=new T.MeshStandardMaterial({color:0x4b5563,metalness:.82,roughness:.30})
   const segGlowMat=new T.MeshBasicMaterial({color:0x8beeff,toneMapped:false})
-  const wallCyl=new T.Mesh(new T.CylinderGeometry(8.6,8.6,6.2,48,1,true),wallMat)
-  wallCyl.position.y=2.8
+  const bayLedMat=new T.MeshBasicMaterial({color:0xdcf6ff,toneMapped:false})
+  const wallCyl=new T.Mesh(new T.CylinderGeometry(9.4,9.4,7.4,48,1,true),wallMat)
+  wallCyl.position.y=3.4
   labRoom.add(wallCyl)
-  const ceilDisc=new T.Mesh(new T.CircleGeometry(8.6,48).rotateX(PI/2),ceilMat)
-  ceilDisc.position.y=5.8
+  const ceilDisc=new T.Mesh(new T.CircleGeometry(9.4,48).rotateX(PI/2),ceilMat)
+  ceilDisc.position.y=7.0
   labRoom.add(ceilDisc)
-  // Illuminated circular central platform with 12 segmented blue-white light pads (for Tony Stark)
-  const centerPlat=new T.Mesh(new T.CylinderGeometry(1.42,1.62,.14,36),platformMat)
-  centerPlat.position.y=.07
+  // Vertical white/cyan LED architectural columns behind the Hall of Armor bays (Malibu Workshop style)
+  for(let k=-4;k<=4;k++){
+    const a=k*(PI*.11)
+    const bx=Math.sin(a)*5.65,bz=-Math.cos(a)*5.65
+    const col=new T.Mesh(new T.BoxGeometry(.16,3.6,.18),armMat)
+    col.position.set(bx,1.75,bz);col.rotation.y=-a
+    const led=new T.Mesh(new T.BoxGeometry(.05,3.3,.04),bayLedMat)
+    led.position.set(bx-Math.sin(a)*.09,1.75,bz+Math.cos(a)*.09);led.rotation.y=-a
+    labRoom.add(col,led)
+  }
+  const headerBar=new T.Mesh(new T.TorusGeometry(5.65,.045,8,48,PI*.95),bayLedMat)
+  headerBar.rotation.x=PI/2;headerBar.rotation.z=-PI*.975;headerBar.position.y=3.55
+  labRoom.add(headerBar)
+
+  // Holographic schematic canvas texture generator for engineering desk displays
+  function holoTex(kind){
+    const c=document.createElement('canvas');c.width=320;c.height=200
+    const g=c.getContext('2d')
+    g.fillStyle='rgba(6,22,36,0.52)';g.fillRect(0,0,320,200)
+    g.strokeStyle=kind==='arc'?'rgba(95,235,255,0.88)':'rgba(98,255,178,0.85)'
+    g.lineWidth=2;g.strokeRect(4,4,312,192)
+    if(kind==='arc'){
+      for(const r of [24,44,64,78]){g.beginPath();g.arc(110,100,r,0,TAU);g.stroke()}
+      for(let i=0;i<10;i++){const a=i*TAU/10;g.beginPath();g.moveTo(110+Math.cos(a)*26,100+Math.sin(a)*26);g.lineTo(110+Math.cos(a)*64,100+Math.sin(a)*64);g.stroke()}
+      g.fillStyle='rgba(125,244,255,0.8)';g.font='700 13px monospace'
+      g.fillText('MK-85 ARC CORE',198,42);g.fillText('OUTPUT: 3.2 GJ/s',198,66);g.fillText('NANOTECH: READY',198,90)
+    }else{
+      g.beginPath();for(let x=16;x<304;x+=12){const y=110+Math.sin(x*.06)*34+Math.cos(x*.13)*14;if(x===16)g.moveTo(x,y);else g.lineTo(x,y)}g.stroke()
+      g.fillStyle='rgba(115,255,190,0.85)';g.font='700 13px monospace'
+      g.fillText('FLIGHT TELEMETRY',18,32);g.fillText('THRUST VECTOR: NOMINAL',18,54)
+    }
+    const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;return tx
+  }
+
+  // Front-left Tony Stark engineering station + curved brushed-steel holographic workbench
+  const TONY_X=-1.68,TONY_Z=1.18
+  const centerPlat=new T.Mesh(new T.CylinderGeometry(1.18,1.34,.14,36),platformMat)
+  centerPlat.position.set(TONY_X,.07,TONY_Z)
   labRoom.add(centerPlat)
-  const centerInnerRing=new T.Mesh(new T.TorusGeometry(1.18,.025,8,48).rotateX(PI/2),segGlowMat)
-  centerInnerRing.position.y=.145
+  const centerInnerRing=new T.Mesh(new T.TorusGeometry(.98,.022,8,48).rotateX(PI/2),segGlowMat)
+  centerInnerRing.position.set(TONY_X,.145,TONY_Z)
   labRoom.add(centerInnerRing)
   for(let k=0;k<12;k++){
     const a=(k/12)*TAU
-    const seg=new T.Mesh(new T.BoxGeometry(.34,.022,.16),segGlowMat)
-    seg.position.set(Math.sin(a)*1.32,.148,Math.cos(a)*1.32)
+    const seg=new T.Mesh(new T.BoxGeometry(.26,.02,.13),segGlowMat)
+    seg.position.set(TONY_X+Math.sin(a)*1.08,.148,TONY_Z+Math.cos(a)*1.08)
     seg.rotation.y=a
     labRoom.add(seg)
   }
-  const centerLight=new T.PointLight(0x74dcff,3.4,7.5)
-  centerLight.position.set(0,1.2,0)
+  const desk=new T.Group();desk.position.set(-2.95,0,2.75);desk.rotation.y=0.52;desk.scale.setScalar(.76)
+  const deskTop=new T.Mesh(new T.CylinderGeometry(1.35,1.35,.06,24,1,false,0,PI*.75),deskMat)
+  deskTop.position.y=.86
+  const deskLeg=new T.Mesh(new T.CylinderGeometry(.06,.08,.86,12),armMat)
+  deskLeg.position.set(.45,.43,.45)
+  const holoMatA=new T.MeshBasicMaterial({map:holoTex('arc'),transparent:true,opacity:.92,side:T.DoubleSide,depthWrite:false,toneMapped:false})
+  const holoMatB=new T.MeshBasicMaterial({map:holoTex('hud'),transparent:true,opacity:.90,side:T.DoubleSide,depthWrite:false,toneMapped:false})
+  const holoA=new T.Mesh(new T.PlaneGeometry(.82,.52),holoMatA);holoA.position.set(-.18,1.22,.32);holoA.rotation.y=.22
+  const holoB=new T.Mesh(new T.PlaneGeometry(.78,.48),holoMatB);holoB.position.set(.62,1.20,.58);holoB.rotation.y=-.34
+  desk.add(deskTop,deskLeg,holoA,holoB)
+  labRoom.add(desk)
+
+  // Articulated workshop robotic arm (right side, clear of Bay 07 nameplate) with warm amber work light
+  const botArm=new T.Group();botArm.position.set(2.95,0,2.55);botArm.scale.setScalar(.82)
+  const botBase=new T.Mesh(new T.CylinderGeometry(.26,.34,.22,16),armMat);botBase.position.y=.11
+  const botMast=new T.Mesh(new T.BoxGeometry(.10,.95,.10),armMat);botMast.position.y=.62
+  const botBoom=new T.Mesh(new T.BoxGeometry(.75,.09,.09),deskMat);botBoom.position.set(-.28,1.08,0);botBoom.rotation.z=.28
+  botArm.add(botBase,botMast,botBoom)
+  labRoom.add(botArm)
+  const workLight=new T.PointLight(0xffb464,2.4,6.5)
+  workLight.position.set(1.9,1.5,1.4)
+  labRoom.add(workLight)
+
+  const centerLight=new T.PointLight(0x74dcff,3.6,7.5)
+  centerLight.position.set(TONY_X,1.35,TONY_Z)
   labRoom.add(centerLight)
 
-  // Central Tony Stark character standing upright cleanly ON TOP of the circular platform
+  // Tony Stark character standing cleanly on his illuminated workshop platform (never blocking Suit 04!)
   const tonyHolder=new T.Group()
   tonyHolder.name='HangarTonyCenter'
-  tonyHolder.position.set(0,.15,0)
-  tonyHolder.rotation.y=0 // faces -Z toward the semicircular suit pods (camera behind Tony!)
+  tonyHolder.position.set(TONY_X,.15,TONY_Z)
+  tonyHolder.rotation.y=.34
   labRoom.add(tonyHolder)
   let tonyAvatar=null,tonyBones=null,tonyRest=null,tonyHangarMixer=null,tonyArcMat=null,tonyArcHalo=null,tonyArcHit=null,tonyArcGrp=null,tonyArcModelMounted=false,tonyArcEmits=[],tonyArcPulse=0
   function attachHangarArcModel(){
@@ -466,10 +527,11 @@ export function hangar(world,hero,suits){
     tonyAvatar.updateMatrixWorld(true)
   }
 
-  // Reusable Real-GLB Suit-Up & Removal Animation around central Tony Stark (ZERO placeholder cubes!)
+  // Reusable Real-GLB Suit-Up & Removal Animation around Tony Stark (ZERO placeholder cubes!)
   const equipFx=new T.Group()
   equipFx.name='HangarEquipFX'
-  equipFx.position.set(0,.15,0)
+  equipFx.position.set(TONY_X,.15,TONY_Z)
+  equipFx.rotation.y=.34
   labRoom.add(equipFx)
   const assemblyCache=new Map()
   let activeAssembly=null,activeOriginOffset=new T.Vector3()
@@ -534,7 +596,7 @@ export function hangar(world,hero,suits){
     activeAssembly=rig
     equippedPodIdx=podIdx
     const podPos=stands[podIdx].stand.position
-    activeOriginOffset.set(podPos.x,podPos.y-(labRoom.position.y+.15),podPos.z)
+    activeOriginOffset.set(podPos.x-TONY_X,podPos.y-(labRoom.position.y+.15),podPos.z-TONY_Z)
     centerLight.color.setHex(suits[podIdx]?.color??0x6ef2ff)
     equipAnim=0
     equipDur=1.65
@@ -626,10 +688,9 @@ export function hangar(world,hero,suits){
       if(idx!==undefined){
         const built=hero.mark85?.statue?.(idx)
         if(built){
-          if(idx===28)built.scale.setScalar(.86)
+          if(idx===28)built.scale.setScalar(.78)
           s.pilot.add(built)
           delete s.pilot.userData.lazySuit
-          return
         }
       }
     }
@@ -669,7 +730,11 @@ export function hangar(world,hero,suits){
     station.update(dt,overview,zoom,ratio,portrait,deckY,under,rim,hero)
     // Hide the single-suit showcase podium ring & hero during circular Hall of Armor overview so Tony stands cleanly on the glowing circular platform!
     if(station.root)station.root.visible=overview<.25
+    sparks.visible=overview<.25
     sparks.rotation.y=.026*t;sparks.position.y=.117*Math.sin(t*.51)
+    if(botArm)botArm.rotation.y=.18*Math.sin(t*.7)
+    if(holoA)holoA.position.y=1.22+.015*Math.sin(t*1.9)
+    if(holoB)holoB.position.y=1.20+.015*Math.cos(t*1.7)
     cases.visible=overview>.018
     if(hero?.root)hero.root.visible=overview<.25
     if(!cases.visible)return
@@ -803,10 +868,10 @@ export function hangar(world,hero,suits){
       column.rack.rotation.y=turn
       column.pilot.rotation.y=turn+PI // Suit faces inward toward Tony Stark (chests & Arc Reactors visible!)
       column.badge.paint(i===chosen,w<760)
-      const bScale=portrait?.96:1.06
-      column.badge.scale.set(bScale,bScale,1)
-      column.badge.rotation.set(-.26,turn,0,'YXZ')
-      column.badge.position.set(Math.sin(turn)*.98,.09,Math.cos(turn)*.98)
+    const bScale=portrait?.92:.94
+    column.badge.scale.set(bScale,bScale,1)
+    column.badge.rotation.set(-.26,turn,0,'YXZ')
+    column.badge.position.set(Math.sin(turn)*.98,.09,Math.cos(turn)*.98)
 
       column.stand.updateMatrix()
       column.rack.updateMatrix()
@@ -867,8 +932,8 @@ export function hangar(world,hero,suits){
     }
     // Also allow clicking/tapping anywhere on central Tony Stark (or equipped armor on center platform)
     const baseY=labRoom.position.y+.15
-    arcBox.min.set(-.34,baseY+.10,-.34)
-    arcBox.max.set(.34,baseY+1.82,.34)
+    arcBox.min.set(TONY_X-.36,baseY+.10,TONY_Z-.36)
+    arcBox.max.set(TONY_X+.36,baseY+1.82,TONY_Z+.36)
     if(ray.ray.intersectBox(arcBox,destination)){tonyArcPulse=1;return true}
     return false
   }
@@ -878,7 +943,7 @@ export function hangar(world,hero,suits){
     activeAssembly=rig
     return rig.controller.playComponent(key, opts)
   }
-  return {scene:hall,update,select,pick,pickArcReactor,screen,triggerHangarEquip,toggleHangarArmor,suitUpComponent,getAssemblyRig:getOrBuildAssembly,
+  return {scene:hall,update,select,pick,pickArcReactor,screen,triggerHangarEquip,toggleHangarArmor,restoreEquippedPod,suitUpComponent,getAssemblyRig:getOrBuildAssembly,
     get visibleCount(){return cases.visible?n:1},
     get hasTonyCenter(){return !!tonyAvatar},
     get equipActive(){return hangarArmorState==='equipping'||hangarArmorState==='removing'},
