@@ -352,104 +352,97 @@ export function hangar(world,hero,suits){
   cases.add(...balconies)
   hall.add(cases)
 
-  // ---- Malibu Stark Engineering Workshop & Hall of Armor ----
+  // ---- Iron Man Malibu Workshop & Hall of Armor ----
   const labRoom=new T.Group()
   labRoom.name='HallOfArmorCircularRoom'
   cases.add(labRoom)
-  const wallMat=new T.MeshStandardMaterial({color:0x1b2432,metalness:.62,roughness:.46,side:T.BackSide})
-  const ceilMat=new T.MeshStandardMaterial({color:0x121822,metalness:.68,roughness:.50})
-  const platformMat=new T.MeshStandardMaterial({color:0x233042,metalness:.86,roughness:.26})
-  const deskMat=new T.MeshStandardMaterial({color:0x7b8796,metalness:.88,roughness:.24})
-  const armMat=new T.MeshStandardMaterial({color:0x4b5563,metalness:.82,roughness:.30})
-  const segGlowMat=new T.MeshBasicMaterial({color:0x8beeff,toneMapped:false})
-  const bayLedMat=new T.MeshBasicMaterial({color:0xdcf6ff,toneMapped:false})
-  const wallCyl=new T.Mesh(new T.CylinderGeometry(9.4,9.4,7.4,48,1,true),wallMat)
-  wallCyl.position.y=3.4
-  labRoom.add(wallCyl)
-  const ceilDisc=new T.Mesh(new T.CircleGeometry(9.4,48).rotateX(PI/2),ceilMat)
-  ceilDisc.position.y=7.0
-  labRoom.add(ceilDisc)
-  // Vertical white/cyan LED architectural columns behind the Hall of Armor bays (Malibu Workshop style)
-  for(let k=-4;k<=4;k++){
-    const a=k*(PI*.11)
-    const bx=Math.sin(a)*5.65,bz=-Math.cos(a)*5.65
-    const col=new T.Mesh(new T.BoxGeometry(.16,3.6,.18),armMat)
-    col.position.set(bx,1.75,bz);col.rotation.y=-a
-    const led=new T.Mesh(new T.BoxGeometry(.05,3.3,.04),bayLedMat)
-    led.position.set(bx-Math.sin(a)*.09,1.75,bz+Math.cos(a)*.09);led.rotation.y=-a
-    labRoom.add(col,led)
-  }
-  const headerBar=new T.Mesh(new T.TorusGeometry(5.65,.045,8,48,PI*.95),bayLedMat)
-  headerBar.rotation.x=PI/2;headerBar.rotation.z=-PI*.975;headerBar.position.y=3.55
-  labRoom.add(headerBar)
 
-  // Holographic schematic canvas texture generator for engineering desk displays
-  function holoTex(kind){
-    const c=document.createElement('canvas');c.width=320;c.height=200
+  // Procedural Stark Workshop ribbed titanium wall texture (zero external downloads, crisp architectural detail)
+  function workshopWallTex(){
+    const c=document.createElement('canvas');c.width=512;c.height=512
     const g=c.getContext('2d')
-    g.fillStyle='rgba(6,22,36,0.52)';g.fillRect(0,0,320,200)
-    g.strokeStyle=kind==='arc'?'rgba(95,235,255,0.88)':'rgba(98,255,178,0.85)'
-    g.lineWidth=2;g.strokeRect(4,4,312,192)
-    if(kind==='arc'){
-      for(const r of [24,44,64,78]){g.beginPath();g.arc(110,100,r,0,TAU);g.stroke()}
-      for(let i=0;i<10;i++){const a=i*TAU/10;g.beginPath();g.moveTo(110+Math.cos(a)*26,100+Math.sin(a)*26);g.lineTo(110+Math.cos(a)*64,100+Math.sin(a)*64);g.stroke()}
-      g.fillStyle='rgba(125,244,255,0.8)';g.font='700 13px monospace'
-      g.fillText('MK-85 ARC CORE',198,42);g.fillText('OUTPUT: 3.2 GJ/s',198,66);g.fillText('NANOTECH: READY',198,90)
-    }else{
-      g.beginPath();for(let x=16;x<304;x+=12){const y=110+Math.sin(x*.06)*34+Math.cos(x*.13)*14;if(x===16)g.moveTo(x,y);else g.lineTo(x,y)}g.stroke()
-      g.fillStyle='rgba(115,255,190,0.85)';g.font='700 13px monospace'
-      g.fillText('FLIGHT TELEMETRY',18,32);g.fillText('THRUST VECTOR: NOMINAL',18,54)
+    g.fillStyle='#161d28';g.fillRect(0,0,512,512)
+    for(let x=0;x<512;x+=64){
+      const grad=g.createLinearGradient(x,0,x+64,0)
+      grad.addColorStop(0,'#0e141d');grad.addColorStop(.15,'#232d3d');grad.addColorStop(.5,'#1a2230');grad.addColorStop(.85,'#232d3d');grad.addColorStop(1,'#0e141d')
+      g.fillStyle=grad;g.fillRect(x,0,64,512)
+      g.fillStyle='rgba(120,210,255,0.08)';g.fillRect(x+30,0,4,512)
     }
-    const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;return tx
+    for(let y=0;y<512;y+=128){
+      g.fillStyle='rgba(8,12,18,0.65)';g.fillRect(0,y,512,4)
+      g.fillStyle='rgba(255,180,100,0.10)';g.fillRect(0,y+4,512,2)
+    }
+    const tx=new T.CanvasTexture(c);tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.repeat.set(6,2);tx.colorSpace=T.SRGBColorSpace
+    return tx
   }
 
-  // Front-left Tony Stark engineering station + curved brushed-steel holographic workbench
-  const TONY_X=-1.68,TONY_Z=1.18
-  const centerPlat=new T.Mesh(new T.CylinderGeometry(1.18,1.34,.14,36),platformMat)
+  const wallMat=new T.MeshStandardMaterial({map:workshopWallTex(),color:0xc8d6e8,metalness:.72,roughness:.36,side:T.BackSide})
+  const ceilMat=new T.MeshStandardMaterial({color:0x101620,metalness:.75,roughness:.45})
+  const platformMat=new T.MeshStandardMaterial({color:0x222d3d,metalness:.88,roughness:.24})
+  const trimSteelMat=new T.MeshStandardMaterial({color:0x526074,metalness:.86,roughness:.28})
+  const warmAccentMat=new T.MeshBasicMaterial({color:0xffb86b,toneMapped:false})
+  const segGlowMat=new T.MeshBasicMaterial({color:0x78e8ff,toneMapped:false})
+
+  const wallCyl=new T.Mesh(new T.CylinderGeometry(10.5,10.5,8.0,48,1,true),wallMat)
+  wallCyl.position.y=3.7
+  labRoom.add(wallCyl)
+  const ceilDisc=new T.Mesh(new T.CircleGeometry(10.5,48).rotateX(PI/2),ceilMat)
+  ceilDisc.position.y=7.6
+  labRoom.add(ceilDisc)
+  const labFloorMat=new T.MeshStandardMaterial({color:0x141c28,metalness:.82,roughness:.28})
+  const labFloor=new T.Mesh(new T.CircleGeometry(10.5,48).rotateX(-PI/2),labFloorMat)
+  labFloor.position.y=-.002
+  labRoom.add(labFloor)
+
+  // Overhead Stark Workshop structural ring & warm/cool studio cove lighting
+  const ceilRing=new T.Mesh(new T.TorusGeometry(5.6,.12,10,64).rotateX(PI/2),trimSteelMat)
+  ceilRing.position.y=4.4
+  labRoom.add(ceilRing)
+  const ceilGlow=new T.Mesh(new T.TorusGeometry(5.48,.025,8,64).rotateX(PI/2),segGlowMat)
+  ceilGlow.position.y=4.32
+  labRoom.add(ceilGlow)
+
+  // Recessed Stark Workshop architectural ribs & warm tungsten wall sconces around the perimeter
+  for(let k=-5;k<=5;k++){
+    const a=k*(PI*.105)
+    const rx=Math.sin(a)*6.8,rz=-Math.cos(a)*6.8
+    const rib=new T.Mesh(new T.BoxGeometry(.26,5.2,.32),trimSteelMat)
+    rib.position.set(rx,2.5,rz);rib.rotation.y=-a
+    const sconce=new T.Mesh(new T.BoxGeometry(.05,1.6,.06),warmAccentMat)
+    sconce.position.set(rx-Math.sin(a)*.17,2.4,rz+Math.cos(a)*.17);sconce.rotation.y=-a
+    labRoom.add(rib,sconce)
+  }
+
+  // Center Tony Stark illuminated platform (x = 0, slightly forward so suits & nameplates stay clear above/behind)
+  const TONY_X=0,TONY_Z=1.55
+  const centerPlat=new T.Mesh(new T.CylinderGeometry(1.24,1.44,.14,36),platformMat)
   centerPlat.position.set(TONY_X,.07,TONY_Z)
   labRoom.add(centerPlat)
-  const centerInnerRing=new T.Mesh(new T.TorusGeometry(.98,.022,8,48).rotateX(PI/2),segGlowMat)
+  const centerInnerRing=new T.Mesh(new T.TorusGeometry(1.04,.024,8,48).rotateX(PI/2),segGlowMat)
   centerInnerRing.position.set(TONY_X,.145,TONY_Z)
   labRoom.add(centerInnerRing)
   for(let k=0;k<12;k++){
     const a=(k/12)*TAU
-    const seg=new T.Mesh(new T.BoxGeometry(.26,.02,.13),segGlowMat)
-    seg.position.set(TONY_X+Math.sin(a)*1.08,.148,TONY_Z+Math.cos(a)*1.08)
+    const seg=new T.Mesh(new T.BoxGeometry(.28,.02,.14),segGlowMat)
+    seg.position.set(TONY_X+Math.sin(a)*1.14,.148,TONY_Z+Math.cos(a)*1.14)
     seg.rotation.y=a
     labRoom.add(seg)
   }
-  const desk=new T.Group();desk.position.set(-2.95,0,2.75);desk.rotation.y=0.52;desk.scale.setScalar(.76)
-  const deskTop=new T.Mesh(new T.CylinderGeometry(1.35,1.35,.06,24,1,false,0,PI*.75),deskMat)
-  deskTop.position.y=.86
-  const deskLeg=new T.Mesh(new T.CylinderGeometry(.06,.08,.86,12),armMat)
-  deskLeg.position.set(.45,.43,.45)
-  const holoMatA=new T.MeshBasicMaterial({map:holoTex('arc'),transparent:true,opacity:.92,side:T.DoubleSide,depthWrite:false,toneMapped:false})
-  const holoMatB=new T.MeshBasicMaterial({map:holoTex('hud'),transparent:true,opacity:.90,side:T.DoubleSide,depthWrite:false,toneMapped:false})
-  const holoA=new T.Mesh(new T.PlaneGeometry(.82,.52),holoMatA);holoA.position.set(-.18,1.22,.32);holoA.rotation.y=.22
-  const holoB=new T.Mesh(new T.PlaneGeometry(.78,.48),holoMatB);holoB.position.set(.62,1.20,.58);holoB.rotation.y=-.34
-  desk.add(deskTop,deskLeg,holoA,holoB)
-  labRoom.add(desk)
 
-  // Articulated workshop robotic arm (right side, clear of Bay 07 nameplate) with warm amber work light
-  const botArm=new T.Group();botArm.position.set(2.95,0,2.55);botArm.scale.setScalar(.82)
-  const botBase=new T.Mesh(new T.CylinderGeometry(.26,.34,.22,16),armMat);botBase.position.y=.11
-  const botMast=new T.Mesh(new T.BoxGeometry(.10,.95,.10),armMat);botMast.position.y=.62
-  const botBoom=new T.Mesh(new T.BoxGeometry(.75,.09,.09),deskMat);botBoom.position.set(-.28,1.08,0);botBoom.rotation.z=.28
-  botArm.add(botBase,botMast,botBoom)
-  labRoom.add(botArm)
-  const workLight=new T.PointLight(0xffb464,2.4,6.5)
-  workLight.position.set(1.9,1.5,1.4)
-  labRoom.add(workLight)
+  // Dedicated studio fill & warm workshop rim lighting so every armor plate & Tony Stark read crisply
+  const bayFill=new T.PointLight(0xd8eeff,4.2,14)
+  bayFill.position.set(0,3.2,-1.8)
+  const warmBounce=new T.PointLight(0xffaa55,2.6,11)
+  warmBounce.position.set(3.2,2.2,1.2)
+  const centerLight=new T.PointLight(0x8beeff,4.0,8.5)
+  centerLight.position.set(TONY_X,1.55,TONY_Z+.35)
+  labRoom.add(bayFill,warmBounce,centerLight)
 
-  const centerLight=new T.PointLight(0x74dcff,3.6,7.5)
-  centerLight.position.set(TONY_X,1.35,TONY_Z)
-  labRoom.add(centerLight)
-
-  // Tony Stark character standing cleanly on his illuminated workshop platform (never blocking Suit 04!)
+  // Central Tony Stark character standing upright cleanly in the center of the workshop
   const tonyHolder=new T.Group()
   tonyHolder.name='HangarTonyCenter'
   tonyHolder.position.set(TONY_X,.15,TONY_Z)
-  tonyHolder.rotation.y=.34
+  tonyHolder.rotation.y=0
   labRoom.add(tonyHolder)
   let tonyAvatar=null,tonyBones=null,tonyRest=null,tonyHangarMixer=null,tonyArcMat=null,tonyArcHalo=null,tonyArcHit=null,tonyArcGrp=null,tonyArcModelMounted=false,tonyArcEmits=[],tonyArcPulse=0
   function attachHangarArcModel(){
@@ -527,11 +520,10 @@ export function hangar(world,hero,suits){
     tonyAvatar.updateMatrixWorld(true)
   }
 
-  // Reusable Real-GLB Suit-Up & Removal Animation around Tony Stark (ZERO placeholder cubes!)
+  // Reusable Real-GLB Suit-Up & Removal Animation around central Tony Stark (ZERO placeholder cubes!)
   const equipFx=new T.Group()
   equipFx.name='HangarEquipFX'
   equipFx.position.set(TONY_X,.15,TONY_Z)
-  equipFx.rotation.y=.34
   labRoom.add(equipFx)
   const assemblyCache=new Map()
   let activeAssembly=null,activeOriginOffset=new T.Vector3()
@@ -714,8 +706,8 @@ export function hangar(world,hero,suits){
     const narrowPad=!portrait&&ratio<1.65?(1.65-ratio)*2.4:0
     const widePad=!portrait&&ratio>1.85?(ratio-1.85)*.85:0
     const portraitPad=portrait?Math.max(0,(0.58-ratio)*10.5):0
-    const yEye=portrait?2.85:1.72,zEye=portrait?(8.35+portraitPad):(6.10+narrowPad+widePad)
-    const depression=portrait?.06:.075,shift=portrait?.02:.025
+    const yEye=portrait?3.15:2.38,zEye=portrait?(8.65+portraitPad):(6.65+narrowPad+widePad)
+    const depression=portrait?.12:.145,shift=portrait?.02:.03
     const isHb=suits[chosen]?.slot===28
     const z=lerp((mobile?8.72:4.65)+(isHb?.95:0),(mobile?2.42:1.55)+(isHb?.65:0),zoom)
     camera.fov=lerp(34,portrait?52:(ratio>1.85?50:48),overview)
@@ -730,11 +722,9 @@ export function hangar(world,hero,suits){
     station.update(dt,overview,zoom,ratio,portrait,deckY,under,rim,hero)
     // Hide the single-suit showcase podium ring & hero during circular Hall of Armor overview so Tony stands cleanly on the glowing circular platform!
     if(station.root)station.root.visible=overview<.25
+    rail.visible=overview<.25
     sparks.visible=overview<.25
     sparks.rotation.y=.026*t;sparks.position.y=.117*Math.sin(t*.51)
-    if(botArm)botArm.rotation.y=.18*Math.sin(t*.7)
-    if(holoA)holoA.position.y=1.22+.015*Math.sin(t*1.9)
-    if(holoB)holoB.position.y=1.20+.015*Math.cos(t*1.7)
     cases.visible=overview>.018
     if(hero?.root)hero.root.visible=overview<.25
     if(!cases.visible)return
@@ -829,8 +819,8 @@ export function hangar(world,hero,suits){
     // - Desktop / Laptop / Mobile Landscape: Classic single-row circular semicircle around Tony Stark
     // - Mobile Portrait (narrow vertical screen): 2-tier curved Stark Armory Gallery (4 upper + 3 lower)
     //   so ALL 7 suits + nameplates + central Tony Stark fit 100% inside the viewport with zero clipping!
-    const radius=4.75
-    const arcSpan=PI*.80
+    const radius=5.15
+    const arcSpan=PI*.86
     post.count=0
     for(let i=0;i<n;i++){
       const column=stands[i]
