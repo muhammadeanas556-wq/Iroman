@@ -751,11 +751,20 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     return false
   }
 
+  function suitUpComponent(key, opts = {}) {
+    const rig = activeRig || ensureAssemblyRig(currentSuitSlot)
+    if (!rig?.controller) return null
+    activeRig = rig
+    return rig.controller.playComponent(key, opts)
+  }
+
   return {
     toggleArmor,
     checkArcReactorHit,
     setSelectedSuit,
     forceArmored,
+    suitUpComponent,
+    getAssemblyRig: (slot = currentSuitSlot) => ensureAssemblyRig(slot),
     update,
     get state() { return state },
     get humanState() { return humanState },

@@ -872,7 +872,13 @@ export function hangar(world,hero,suits){
     if(ray.ray.intersectBox(arcBox,destination)){tonyArcPulse=1;return true}
     return false
   }
-  return {scene:hall,update,select,pick,pickArcReactor,screen,triggerHangarEquip,toggleHangarArmor,
+  function suitUpComponent(podIdx, key, opts={}){
+    const rig=getOrBuildAssembly(podIdx)
+    if(!rig?.controller)return null
+    activeAssembly=rig
+    return rig.controller.playComponent(key, opts)
+  }
+  return {scene:hall,update,select,pick,pickArcReactor,screen,triggerHangarEquip,toggleHangarArmor,suitUpComponent,getAssemblyRig:getOrBuildAssembly,
     get visibleCount(){return cases.visible?n:1},
     get hasTonyCenter(){return !!tonyAvatar},
     get equipActive(){return hangarArmorState==='equipping'||hangarArmorState==='removing'},

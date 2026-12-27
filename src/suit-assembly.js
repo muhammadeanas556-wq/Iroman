@@ -1,58 +1,101 @@
 import * as T from 'three'
+import gsap from 'gsap'
 
-// Reusable Cinematic Iron Man Suit-Up & Removal Animation System.
-// Uses 100% ACTUAL supplied GLB armor geometry, original materials, and textures — ZERO placeholder cubes!
-// Automatically supports all 3 GLB archetypes present in the hangar:
-//   1. Multi-part rigid hierarchy (e.g. Hulkbuster Mark 44 — 78 rigid meshes on rig nodes)
-//   2. Skinned multi/single-mesh GLB (e.g. Mark 85, Mark 46, Stormbreaker)
+// Reusable Modular Iron Man Suit-Up & Removal Animation System (GSAP-sequenced).
+// Uses 100% ACTUAL supplied GLB armor geometry, original materials, and textures — ZERO placeholder geometry!
+// Automatically supports all 3 GLB archetypes:
+//   1. Multi-part rigid hierarchy (e.g. Hulkbuster Mark 44)
+//   2. Skinned multi/single-mesh GLB (e.g. Mark 85, Mark 46, Stormbreaker, Mark 50)
 //   3. Unrigged static multi/single-mesh GLB (e.g. Mark 1, War Machine)
 
-// 6-Stage Nanotech Chest-Outward Suit-Up Sequence (Infinity War reference):
-// Stage 1: Arc Reactor Activation -> Stage 2: Chest & Back -> Stage 3: Shoulders & Arms
-// -> Stage 4: Waist, Legs & Boots -> Stage 5: Helmet & Faceplate Last -> Stage 6: Final Iron Man Suit
+// 22-Component Modular Suit-Up Sequence:
+// Arc Reactor activates first -> Chest & Back -> Waist -> Shoulders & Upper Arms ->
+// Forearms, Hands & Fingers -> Thighs, Calves & Boots -> Helmet -> Faceplate closes last.
 const STAGE_TRACKS = {
-  chest:  { t0: 0.00, t1: 0.28, off: [ 0.00,  0.02, -0.18], rot: [-0.08,  0.00,  0.00] },
-  back:   { t0: 0.06, t1: 0.34, off: [ 0.00,  0.04,  0.22], rot: [ 0.08,  0.00,  0.00] },
-  armL:   { t0: 0.20, t1: 0.50, off: [-0.26,  0.08, -0.12], rot: [ 0.06,  0.14,  0.12] },
-  armR:   { t0: 0.22, t1: 0.52, off: [ 0.26,  0.08, -0.12], rot: [ 0.06, -0.14, -0.12] },
-  waist:  { t0: 0.32, t1: 0.58, off: [ 0.00,  0.12, -0.16], rot: [ 0.05,  0.00,  0.00] },
-  legL:   { t0: 0.44, t1: 0.72, off: [-0.14,  0.22, -0.14], rot: [-0.06,  0.08,  0.06] },
-  legR:   { t0: 0.46, t1: 0.74, off: [ 0.14,  0.22, -0.14], rot: [-0.06, -0.08, -0.06] },
-  bootL:  { t0: 0.58, t1: 0.84, off: [-0.10,  0.18, -0.12], rot: [ 0.08,  0.06,  0.05] },
-  bootR:  { t0: 0.60, t1: 0.86, off: [ 0.10,  0.18, -0.12], rot: [ 0.08, -0.06, -0.05] },
-  helmet: { t0: 0.74, t1: 0.98, off: [ 0.00,  0.24, -0.16], rot: [-0.14,  0.00,  0.00] }
+  arcReactor: { t0: 0.00, t1: 0.18, off: [ 0.00,  0.00, -0.26], rot: [ 0.00,  0.00,  0.00], lock: 0.014 },
+  chest:      { t0: 0.04, t1: 0.28, off: [ 0.00,  0.04, -0.34], rot: [-0.14,  0.00,  0.00], lock: 0.022 },
+  back:       { t0: 0.08, t1: 0.32, off: [ 0.00,  0.06,  0.38], rot: [ 0.14,  0.00,  0.00], lock: 0.022 },
+  waist:      { t0: 0.16, t1: 0.40, off: [ 0.00,  0.10, -0.28], rot: [ 0.10,  0.00,  0.00], lock: 0.018 },
+  shoulderL:  { t0: 0.22, t1: 0.46, off: [-0.36,  0.16, -0.14], rot: [ 0.08,  0.22,  0.24], lock: 0.024 },
+  shoulderR:  { t0: 0.24, t1: 0.48, off: [ 0.36,  0.16, -0.14], rot: [ 0.08, -0.22, -0.24], lock: 0.024 },
+  upperArmL:  { t0: 0.30, t1: 0.54, off: [-0.38,  0.08, -0.12], rot: [ 0.10,  0.18,  0.18], lock: 0.018 },
+  upperArmR:  { t0: 0.32, t1: 0.56, off: [ 0.38,  0.08, -0.12], rot: [ 0.10, -0.18, -0.18], lock: 0.018 },
+  forearmL:   { t0: 0.38, t1: 0.62, off: [-0.42, -0.02, -0.22], rot: [-0.14,  0.26,  0.14], lock: 0.020 },
+  forearmR:   { t0: 0.40, t1: 0.64, off: [ 0.42, -0.02, -0.22], rot: [-0.14, -0.26, -0.14], lock: 0.020 },
+  handL:      { t0: 0.46, t1: 0.68, off: [-0.36, -0.12, -0.26], rot: [ 0.18,  0.20,  0.16], lock: 0.016 },
+  handR:      { t0: 0.48, t1: 0.70, off: [ 0.36, -0.12, -0.26], rot: [ 0.18, -0.20, -0.16], lock: 0.016 },
+  fingersL:   { t0: 0.52, t1: 0.74, off: [-0.28, -0.16, -0.28], rot: [ 0.28,  0.14,  0.12], lock: 0.012 },
+  fingersR:   { t0: 0.54, t1: 0.76, off: [ 0.28, -0.16, -0.28], rot: [ 0.28, -0.14, -0.12], lock: 0.012 },
+  thighL:     { t0: 0.44, t1: 0.68, off: [-0.22,  0.18, -0.20], rot: [-0.10,  0.12,  0.08], lock: 0.020 },
+  thighR:     { t0: 0.46, t1: 0.70, off: [ 0.22,  0.18, -0.20], rot: [-0.10, -0.12, -0.08], lock: 0.020 },
+  calfL:      { t0: 0.54, t1: 0.78, off: [-0.20,  0.16, -0.26], rot: [ 0.12,  0.10,  0.06], lock: 0.020 },
+  calfR:      { t0: 0.56, t1: 0.80, off: [ 0.20,  0.16, -0.26], rot: [ 0.12, -0.10, -0.06], lock: 0.020 },
+  bootL:      { t0: 0.62, t1: 0.84, off: [-0.16,  0.22, -0.18], rot: [ 0.16,  0.08,  0.06], lock: 0.018 },
+  bootR:      { t0: 0.64, t1: 0.86, off: [ 0.16,  0.22, -0.18], rot: [ 0.16, -0.08, -0.06], lock: 0.018 },
+  helmet:     { t0: 0.74, t1: 0.92, off: [ 0.00,  0.28,  0.18], rot: [-0.18,  0.00,  0.00], lock: 0.022 },
+  faceplate:  { t0: 0.82, t1: 1.00, off: [ 0.00,  0.12, -0.24], rot: [-0.88,  0.00,  0.00], lock: 0.016 }
 }
 
-const PART_KEYS = Object.keys(STAGE_TRACKS)
+export const COMPONENT_KEYS = Object.keys(STAGE_TRACKS)
 
 function classifyByBoneName(name) {
   if (!name) return null
   const n = name.replace(/^mixamorig:?/i, '')
   if (/head|neck/i.test(n)) return 'helmet'
+  if (/left.*(thumb|index|middle|ring|pinky|finger)/i.test(n)) return 'fingersL'
+  if (/right.*(thumb|index|middle|ring|pinky|finger)/i.test(n)) return 'fingersR'
+  if (/left.*hand/i.test(n)) return 'handL'
+  if (/right.*hand/i.test(n)) return 'handR'
+  if (/left.*forearm/i.test(n)) return 'forearmL'
+  if (/right.*forearm/i.test(n)) return 'forearmR'
+  if (/left.*(shoulder|collar)/i.test(n)) return 'shoulderL'
+  if (/right.*(shoulder|collar)/i.test(n)) return 'shoulderR'
+  if (/left.*arm/i.test(n)) return 'upperArmL'
+  if (/right.*arm/i.test(n)) return 'upperArmR'
   if (/left.*(foot|toe)/i.test(n)) return 'bootL'
   if (/right.*(foot|toe)/i.test(n)) return 'bootR'
-  if (/left.*(upleg|leg|thigh|calf)/i.test(n)) return 'legL'
-  if (/right.*(upleg|leg|thigh|calf)/i.test(n)) return 'legR'
-  if (/left.*(shoulder|collar|arm|forearm|hand|finger|thumb|index|middle|ring|pinky)/i.test(n)) return 'armL'
-  if (/right.*(shoulder|collar|arm|forearm|hand|finger|thumb|index|middle|ring|pinky)/i.test(n)) return 'armR'
+  if (/left.*(leg|calf|shin)/i.test(n) && !/upleg/i.test(n)) return 'calfL'
+  if (/right.*(leg|calf|shin)/i.test(n) && !/upleg/i.test(n)) return 'calfR'
+  if (/left.*(upleg|thigh)/i.test(n)) return 'thighL'
+  if (/right.*(upleg|thigh)/i.test(n)) return 'thighR'
   if (/hips|pelvis/i.test(n)) return 'waist'
   if (/spine|ribcage|chest/i.test(n)) return 'chest'
   return null
 }
 
-function classifyByNormalizedPos(nx, ny, nz) {
+function classifyByNormalizedPos(nx, ny, nz, boneHint = null) {
   // Normalized coordinates relative to suit bounding box:
   // ny in [0..1] (0 = soles, 1 = crown), nx = x / H, nz = z / H (-Z is front, +Z is back)
-  if (ny >= 0.84 && Math.abs(nx) < 0.14) return 'helmet'
-  if (ny < 0.16) return nx < 0 ? 'bootL' : 'bootR'
-  if (ny < 0.48) return nx < 0 ? 'legL' : 'legR'
-  if (ny >= 0.50 && Math.abs(nx) >= 0.145) return nx < 0 ? 'armL' : 'armR'
+  if (boneHint === 'helmet' || (ny >= 0.84 && Math.abs(nx) < 0.14)) {
+    return nz < -0.025 && ny < 0.955 ? 'faceplate' : 'helmet'
+  }
+  if (boneHint === 'fingersL' || boneHint === 'fingersR') return boneHint
+  if (boneHint === 'handL' || boneHint === 'handR') return boneHint
+  if (boneHint === 'forearmL' || boneHint === 'forearmR') return boneHint
+  if (boneHint === 'shoulderL' || boneHint === 'shoulderR') return boneHint
+  if (boneHint === 'upperArmL' || boneHint === 'upperArmR') return boneHint
+  if (boneHint === 'bootL' || boneHint === 'bootR') return boneHint
+  if (boneHint === 'calfL' || boneHint === 'calfR') return boneHint
+  if (boneHint === 'thighL' || boneHint === 'thighR') return boneHint
+
+  if (ny < 0.11) return nx < 0 ? 'bootL' : 'bootR'
+  if (ny < 0.29) return nx < 0 ? 'calfL' : 'calfR'
+  if (ny < 0.48) return nx < 0 ? 'thighL' : 'thighR'
+  if (ny >= 0.50 && Math.abs(nx) >= 0.145) {
+    const side = nx < 0 ? 'L' : 'R'
+    if (ny >= 0.74 && Math.abs(nx) < 0.24) return 'shoulder' + side
+    if (ny >= 0.60) return 'upperArm' + side
+    if (ny >= 0.49) return 'forearm' + side
+    if (ny >= 0.43) return 'hand' + side
+    return 'fingers' + side
+  }
   if (ny < 0.58) return 'waist'
+  if (nz < -0.075 && ny >= 0.67 && ny <= 0.77 && Math.abs(nx) < 0.055) return 'arcReactor'
   return nz > 0.02 ? 'back' : 'chest'
 }
 
-// Builds a reusable real-geometry assembly rig from any loaded Three.js suit model.
-// Returns { group, parts, height, apply(progress, opts), dispose() }
+// Builds a reusable modular assembly rig from any loaded Three.js suit model,
+// complete with a GSAP-powered timeline controller for full and per-component animations.
 export function buildSuitAssemblyRig(sourceModel, opts = {}) {
   const group = new T.Group()
   group.name = 'RealGlbSuitAssembly'
@@ -61,7 +104,6 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
   sourceModel.updateMatrixWorld(true)
   const rootInv = sourceModel.matrixWorld.clone().invert()
 
-  // Measure normalized suit bounding box in sourceModel local space
   const box = new T.Box3()
   const meshes = []
   sourceModel.traverse(o => {
@@ -76,7 +118,15 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
   })
 
   if (!meshes.length || box.isEmpty()) {
-    return { group, parts: [], height: 1.9, apply() {}, dispose() {} }
+    return {
+      group,
+      parts: [],
+      partMap: new Map(),
+      height: 1.9,
+      apply() {},
+      controller: null,
+      dispose() {}
+    }
   }
 
   const size = box.getSize(new T.Vector3())
@@ -85,10 +135,10 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
   const cz = (box.min.z + box.max.z) * 0.5
   const minY = box.min.y
 
-  // Create one pivot container per anatomical stage
   const partGroups = {}
   const partMeta = []
-  for (const key of PART_KEYS) {
+  const partMap = new Map()
+  for (const key of COMPONENT_KEYS) {
     const g = new T.Group()
     g.name = 'SuitPart_' + key
     group.add(g)
@@ -100,26 +150,22 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
   const localMat = new T.Matrix4()
 
   if (isMultiPartRigid) {
-    // Archetype 1 (e.g. Hulkbuster Mark 44): directly group existing rigid meshes without slicing!
     for (const src of meshes) {
       localMat.copy(rootInv).multiply(src.matrixWorld)
       src.geometry.computeBoundingBox()
       src.geometry.boundingBox.getCenter(vMid).applyMatrix4(localMat)
 
-      // Prefer parent rig node classification if available
-      let key = null
+      let boneHint = null
       let p = src.parent
       while (p && p !== sourceModel) {
-        key = classifyByBoneName(p.name)
-        if (key) break
+        boneHint = classifyByBoneName(p.name)
+        if (boneHint) break
         p = p.parent
       }
       const nx = (vMid.x - cx) / H
       const ny = (vMid.y - minY) / H
       const nz = (vMid.z - cz) / H
-      if (!key || key === 'chest') {
-        key = classifyByNormalizedPos(nx, ny, nz)
-      }
+      const key = classifyByNormalizedPos(nx, ny, nz, boneHint)
 
       const cloneMesh = new T.Mesh(src.geometry, src.material)
       cloneMesh.matrixAutoUpdate = false
@@ -128,8 +174,6 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
       partGroups[key].add(cloneMesh)
     }
   } else {
-    // Archetype 2 & 3 (Skinned GLB like Mark 85/Mark 46 OR Static GLB like Mark 1/War Machine):
-    // Partition each mesh's actual triangle index buffer by anatomical region, sharing GPU vertex buffers!
     for (const src of meshes) {
       localMat.copy(rootInv).multiply(src.matrixWorld)
       const g = src.geometry
@@ -141,8 +185,6 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
       const skinIdx = src.isSkinnedMesh ? g.attributes.skinIndex : null
       const bones = src.isSkinnedMesh ? src.skeleton?.bones : null
 
-      // For SkinnedMesh (e.g. Mark 85, Mark 46, Stormbreaker), bake exact posed vertex positions
-      // via src.applyBoneTransform() so non-skinned assembly pieces match the statue's exact scale & height!
       let bakedPosAttr = pos
       if (src.isSkinnedMesh && typeof src.applyBoneTransform === 'function') {
         const baked = new Float32Array(pos.count * 3)
@@ -156,9 +198,8 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
         bakedPosAttr = new T.Float32BufferAttribute(baked, 3)
       }
 
-      // Bucket triangles into anatomical stages
       const buckets = {}
-      for (const k of PART_KEYS) buckets[k] = []
+      for (const k of COMPONENT_KEYS) buckets[k] = []
 
       for (let t = 0; t < triTotal; t++) {
         const i0 = idx ? idx.getX(t * 3) : t * 3
@@ -170,26 +211,23 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
         vC.fromBufferAttribute(bakedPosAttr, i2).applyMatrix4(localMat)
         vMid.copy(vA).add(vB).add(vC).multiplyScalar(1 / 3)
 
-        let key = null
+        let boneHint = null
         if (skinIdx && bones) {
           const bName = bones[skinIdx.getX(i0)]?.name
-          key = classifyByBoneName(bName)
+          boneHint = classifyByBoneName(bName)
         }
         const nx = (vMid.x - cx) / H
         const ny = (vMid.y - minY) / H
         const nz = (vMid.z - cz) / H
-        if (!key || key === 'chest') {
-          key = classifyByNormalizedPos(nx, ny, nz)
-        }
+        const key = classifyByNormalizedPos(nx, ny, nz, boneHint)
         buckets[key].push(i0, i1, i2)
       }
 
       const mat = src.material
-      for (const key of PART_KEYS) {
+      for (const key of COMPONENT_KEYS) {
         const list = buckets[key]
         if (!list.length) continue
         const subGeo = new T.BufferGeometry()
-        // Share original GPU vertex buffers (normal, uv) and use baked posed positions for skinned suits!
         for (const [attrName, attr] of Object.entries(g.attributes)) {
           if (attrName === 'skinIndex' || attrName === 'skinWeight') continue
           subGeo.setAttribute(attrName, attrName === 'position' ? bakedPosAttr : attr)
@@ -204,23 +242,26 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
     }
   }
 
-  // Finalize populated parts list with scaled offsets proportional to suit height
   const heightScale = H / 1.92
-  for (const key of PART_KEYS) {
+  for (const key of COMPONENT_KEYS) {
     const pg = partGroups[key]
     if (!pg.children.length) continue
     const tr = STAGE_TRACKS[key]
-    partMeta.push({
+    const meta = {
       key,
       group: pg,
       t0: tr.t0,
       t1: tr.t1,
+      lock: tr.lock ?? 0.018,
       off: new T.Vector3(tr.off[0] * heightScale, tr.off[1] * heightScale, tr.off[2] * heightScale),
-      rot: tr.rot
-    })
+      rot: tr.rot,
+      progress: 0
+    }
+    partMeta.push(meta)
+    partMap.set(key, meta)
   }
 
-  // Optional subtle cyan/suit-color assembly lock flash ring (no placeholder geometry!)
+  // Arc Reactor activation ring & pulse
   const lockRing = new T.Mesh(
     new T.TorusGeometry(0.16 * heightScale, 0.018 * heightScale, 8, 28),
     new T.MeshBasicMaterial({
@@ -235,7 +276,6 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
   lockRing.position.set(0, H * 0.72, -0.22 * heightScale)
   group.add(lockRing)
 
-  // Pooled nanotech micro-particles emerging from the chest Arc Reactor and flowing outward along the suit-up wave
   const NANO_N = 48
   const nanoPos = new Float32Array(NANO_N * 3)
   const nanoSeed = new Float32Array(NANO_N * 3)
@@ -261,31 +301,25 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
   group.add(nanoPoints)
 
   const tmpOrigin = new T.Vector3()
-  function apply(progress, { originOffset = null, reverse = false, stayEquipped = false } = {}) {
-    const p = T.MathUtils.clamp(progress, 0, 1)
-    const dirP = reverse ? (1 - p) : p
-    group.visible = stayEquipped ? (dirP > 0.001) : (p > 0.001 && p < 0.999)
+  function applyComponent(pm, u, originOffset = null) {
+    const ease = 1 - Math.pow(1 - u, 3)
+    const inv = 1 - ease
+    const snap = u > 0.84 && u < 1 ? Math.sin(((u - 0.84) / 0.16) * Math.PI) * pm.lock : 0
 
-    for (const pm of partMeta) {
-      const u = T.MathUtils.clamp((dirP - pm.t0) / (pm.t1 - pm.t0), 0, 1)
-      // Smooth nanotech spread & mechanical lock-in
-      const ease = 1 - Math.pow(1 - u, 3)
-      const inv = 1 - ease
-      const snap = u > 0.85 && u < 1 ? Math.sin(((u - 0.85) / 0.15) * Math.PI) * 0.018 : 0
-
-      pm.group.visible = u > 0.005
-      if (originOffset) {
-        tmpOrigin.copy(originOffset).multiplyScalar(0.35).add(pm.off)
-        pm.group.position.copy(tmpOrigin).multiplyScalar(inv)
-      } else {
-        pm.group.position.copy(pm.off).multiplyScalar(inv + snap)
-      }
-      pm.group.rotation.set(pm.rot[0] * inv, pm.rot[1] * inv, pm.rot[2] * inv)
-      const sc = 0.88 + 0.12 * ease
-      pm.group.scale.setScalar(sc)
+    pm.progress = u
+    pm.group.visible = u > 0.005
+    if (originOffset) {
+      tmpOrigin.copy(originOffset).multiplyScalar(0.35).add(pm.off)
+      pm.group.position.copy(tmpOrigin).multiplyScalar(inv)
+    } else {
+      pm.group.position.copy(pm.off).multiplyScalar(inv + snap)
     }
+    pm.group.rotation.set(pm.rot[0] * inv, pm.rot[1] * inv, pm.rot[2] * inv)
+    const sc = 0.86 + 0.14 * ease
+    pm.group.scale.setScalar(sc)
+  }
 
-    // Animate nanotech particles streaming outward from chest Arc Reactor (y = 0.72*H) across the spreading wave
+  function updateVfx(dirP, p) {
     const waveVis = dirP > 0.02 && dirP < 0.98 ? Math.sin(dirP * Math.PI) : 0
     nanoPoints.visible = waveVis > 0.02
     if (nanoPoints.visible) {
@@ -300,7 +334,6 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
       nanoGeo.attributes.position.needsUpdate = true
     }
 
-    // Arc reactor ignition pulse at start & completion lock-in
     const startPulse = dirP < 0.25 ? Math.sin((dirP / 0.25) * Math.PI) * 0.85 : 0
     const endFlash = dirP >= 0.995 ? 0 : T.MathUtils.smoothstep(dirP, 0.84, 1.0)
     const flash = Math.max(startPulse, endFlash)
@@ -308,7 +341,108 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
     lockRing.scale.setScalar(0.65 + flash * 1.9)
   }
 
+  function apply(progress, { originOffset = null, reverse = false, stayEquipped = false } = {}) {
+    const p = T.MathUtils.clamp(progress, 0, 1)
+    const dirP = reverse ? (1 - p) : p
+    group.visible = stayEquipped ? (dirP > 0.001) : (p > 0.001 && p < 0.999)
+
+    for (const pm of partMeta) {
+      const u = T.MathUtils.clamp((dirP - pm.t0) / (pm.t1 - pm.t0), 0, 1)
+      applyComponent(pm, u, originOffset)
+    }
+    updateVfx(dirP, p)
+  }
+
+  // GSAP-sequenced modular suit-up & per-component animation controller
+  function createController() {
+    const state = { progress: 0 }
+    let masterTl = null
+    const compTweens = new Map()
+
+    function killAll() {
+      masterTl?.kill?.()
+      masterTl = null
+      for (const tw of compTweens.values()) tw.kill()
+      compTweens.clear()
+    }
+
+    function playFullSuitUp({
+      duration = 2.2,
+      reverse = false,
+      originOffset = null,
+      stayEquipped = false,
+      onUpdate = null,
+      onComplete = null
+    } = {}) {
+      killAll()
+      state.progress = 0
+      group.visible = true
+      masterTl = gsap.timeline({
+        onUpdate: () => {
+          apply(state.progress, { originOffset, reverse, stayEquipped })
+          onUpdate?.(state.progress)
+        },
+        onComplete: () => {
+          apply(1, { originOffset, reverse, stayEquipped })
+          onComplete?.()
+        }
+      })
+      masterTl.to(state, { progress: 1, duration, ease: 'power2.inOut' })
+      return masterTl
+    }
+
+    function playComponent(key, {
+      duration = 0.55,
+      reverse = false,
+      originOffset = null,
+      onUpdate = null,
+      onComplete = null
+    } = {}) {
+      const pm = partMap.get(key)
+      if (!pm) return null
+      compTweens.get(key)?.kill()
+      group.visible = true
+      const proxy = { u: reverse ? 1 : 0 }
+      const targetU = reverse ? 0 : 1
+      const tw = gsap.to(proxy, {
+        u: targetU,
+        duration,
+        ease: reverse ? 'power2.in' : 'back.out(1.35)',
+        onUpdate: () => {
+          applyComponent(pm, T.MathUtils.clamp(proxy.u, 0, 1), originOffset)
+          onUpdate?.(proxy.u, key)
+        },
+        onComplete: () => {
+          applyComponent(pm, targetU, originOffset)
+          compTweens.delete(key)
+          onComplete?.(key)
+        }
+      })
+      compTweens.set(key, tw)
+      return tw
+    }
+
+    return {
+      playFullSuitUp,
+      playComponent,
+      pause: () => masterTl?.pause(),
+      resume: () => masterTl?.resume(),
+      seek: t => masterTl?.seek(t),
+      setProgress: p => {
+        if (masterTl) masterTl.progress(T.MathUtils.clamp(p, 0, 1))
+        else apply(p)
+      },
+      setSpeed: rate => masterTl?.timeScale(rate),
+      kill: killAll,
+      get components() { return partMeta.map(m => m.key) },
+      get active() { return !!(masterTl?.isActive() || compTweens.size) }
+    }
+  }
+
+  const controller = createController()
+
   function dispose() {
+    controller.kill()
     for (const pm of partMeta) {
       for (const ch of pm.group.children) {
         if (ch.isMesh && !isMultiPartRigid) ch.geometry?.dispose?.()
@@ -320,5 +454,5 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
     lockRing.material.dispose()
   }
 
-  return { group, parts: partMeta, height: H, apply, dispose }
+  return { group, parts: partMeta, partMap, height: H, apply, controller, dispose }
 }
