@@ -393,6 +393,7 @@ export function makeMotion(rig){
   let run=0,side=0,ahead=1,drift=0,dive=0,launch=0,landing=0,accelerate=0
   let cutX=0,cutZ=0,stopping=0,plantCut=0,cut=0,priorSpeed=0,priorHeading=0
   let sprint=0,guard=0,bank=0,fall=0,heading=0,show=0,wasMenu=true,ungrounded=0
+  let smoothPitch=0
   const unroll=new Quaternion(),outward=new Vector3(0,0,1)
   let bounding=false,bound=0,boundTime=0
   let thrust=0,jetGain=0,jetPitch=0,handPitch=0
@@ -584,7 +585,9 @@ export function makeMotion(rig){
     const weightShift=cos(TAU*(phase-cycle*.44))*walk
     const turnRate=abs(side)>.3&&reverse>.1&&reverse<.9?11:16
     heading=damping(heading,-side*(1-2*reverse)*1.28*walk*(1-.475*deploying),turnRate)
-    const flightPitch=state.pathPitch??pitch
+    const rawFlightPitch=state.pathPitch??pitch
+    smoothPitch=snap?rawFlightPitch:decay(smoothPitch,rawFlightPitch,10,dt)
+    const flightPitch=smoothPitch
     const lean=(.144*prep+.012*float+.154*raise-.094*lower-.033*carve+.148*loadBack-.485*driveDown+.092*fan+.109*airWind-.472*airDrive+.223*airReturn+lerp(prone*(-1.511+flightPitch)-.058*hover+.41*stop-.14*launch,-3.067,dive))*(1-squat)
     const roll=(-.068*leanInto-.081*float+.568*slip+.054*raise-.37*breach+bank*(.43+.58*prone)*flying*(1-.81*carve)-.12*strafe*hover+.022*trim)*(1-plant)
     const yawSlip=-.65*drift*(strafe<0?-1:1)*(1-carve)
@@ -627,7 +630,7 @@ export function makeMotion(rig){
     pivot.position.y-=clip.drop*(1-plant)*(1-squat)
     pivot.position.z+=clip.weight*clip.recoil*(.058+.042*fly)*(1-prone*.49)
     const intentionalAcro=abs(circuit)>.02||abs(cork)>.02||abs(flipAngle)>.05||ko>.1||q>.01
-    const safeLean=intentionalAcro?lean:clamp(lean,-1.38,1.38)
+    const safeLean=intentionalAcro?lean:clamp(lean,-3.08,1.38)
     const safeRoll=intentionalAcro?roll:clamp(roll,-.85,.85)
     pivot.rotation.set(safeLean*(1-plant)+flipAngle+.049*show+ko*1.50,heading+yawSlip,safeRoll,'ZXY')
     if(follow>.001&&abs(safeRoll)>.001&&abs(flightPitch)>.001&&!circuit){
@@ -637,8 +640,8 @@ export function makeMotion(rig){
       pivot.rotation.z=0
       pivot.quaternion.premultiply(spin.setFromAxisAngle(line,safeRoll))
     }
-    // Prevent accidental 180-degree inversion during normal flight & turns while preserving intentional maneuvers.
-    if(!intentionalAcro){
+    // Prevent accidental 180-degree inversion during level/upward flight while allowing forward/downward diving.
+    if(!intentionalAcro&&flightPitch>=-.05&&dive<.05){
       outward.set(0,1,0).applyQuaternion(pivot.quaternion)
       if(outward.y<0.05){
         pivot.rotation.set(clamp(safeLean*(1-plant),-1.25,1.25),heading+yawSlip,clamp(safeRoll,-.65,.65),'ZXY')

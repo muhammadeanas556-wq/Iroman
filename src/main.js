@@ -640,6 +640,7 @@ async function launch(){
      scene.userData.speedLines=0;by('flash').style.opacity=0
      hero.root.visible=true;grab=null
    }
+   minimap.setVisible(!pier.riding)
    if(route||patrol||invade)practiceStart=false
    else if(mode==='home'||renew&&practice)practiceStart=practice
    if(mode==='home'||patrol)hints=12
@@ -671,6 +672,7 @@ async function launch(){
    if(mode!=='play')return
    if(pier.riding)leaveRide()
    mode='pause';document.body.dataset.mode=mode;clearKeys();stats.flush()
+   minimap.setVisible(false)
    resetExitConfirm()
    if(document.pointerLockElement===canvas)document.exitPointerLock()
    by('meridian').disabled=carrier.falling||carrier.wrecked||actions.dead||missions?.active
@@ -696,6 +698,7 @@ async function launch(){
    if(pier.riding)leaveRide()
    clearKeys();course.clear();actions.clear();reset(false)
    mode='home';document.body.dataset.mode=mode
+   minimap.setVisible(false)
    manual.hide()
    by('start').firstElementChild.textContent='Free flight'
    by('start').querySelector('small').textContent='Explore the city'
@@ -1461,12 +1464,12 @@ async function launch(){
    const plant=T.MathUtils.smoothstep(impactAge,0,.117)*(1-T.MathUtils.smoothstep(impactAge,.41,.921))
    kneel=interrupt?damp(kneel,0,32,dt):plant
    let reach=0
-   if((flying||!landed)&&!diving&&vel.y< -4.5&&approachSpeed<14&&actions.state.action==='idle'){
-     const dist=Math.max(2.6,-vel.y*.38)
+   if((flying||!landed)&&!diving&&vel.y< -4.5&&approachSpeed<6&&!forward&&!side&&actions.state.action==='idle'){
+     const dist=Math.max(2.2,-vel.y*.34)
      const ground=trace(eye(),down,dist+1.04,0,true)
      const gDist=ground&&ground.normal.y>.65?ground.distance-1.03:(missionFloor!==null?pos.y-missionFloor:Infinity)
      if(gDist>=0&&gDist<dist){
-       const speedW=T.MathUtils.smoothstep(-vel.y,4.5,13)*(1-T.MathUtils.smoothstep(approachSpeed,8,14))
+       const speedW=T.MathUtils.smoothstep(-vel.y,4.5,13)*(1-T.MathUtils.smoothstep(approachSpeed,3.5,6))
        reach=(1-T.MathUtils.smoothstep(gDist,0,dist))*speedW
      }
    }
@@ -1519,7 +1522,9 @@ async function launch(){
    }
    brace=damp(brace,+contactSoon,contactSoon?25:10,dt)
    const run=clamp(Math.hypot(vel.x,vel.z)/7,0,1)
-   const actualPitch=vel.length()>4?Math.asin(clamp(vel.y/vel.length(),-1,1)):pitch
+   const spd=vel.length()
+   const velPitch=spd>.5?Math.asin(clamp(vel.y/spd,-1,1)):0
+   const actualPitch=spd>1.5?T.MathUtils.lerp(pitch,velPitch,T.MathUtils.smoothstep(spd,1.5,6)):pitch
    const ready=tracking*(1-T.MathUtils.smoothstep(vel.length(),.2,6)*(1-sprint))*(1-T.MathUtils.smoothstep(deck.spawnZ-pos.z,2,9))
    const windup=0
    const runwayBound=0

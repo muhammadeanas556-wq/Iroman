@@ -30,6 +30,8 @@ export function createMinimap({ ground, getEnemies } = {}) {
         transition: opacity .22s ease;
       }
       #aegisMinimap[hidden] { display: none !important; }
+      body[data-mode="pause"] #aegisMinimap,
+      body[data-mode="home"] #aegisMinimap { display: none !important; }
       #aegisMinimap .mm-ring {
         position: relative;
         width: 152px;
