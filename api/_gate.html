@@ -215,10 +215,22 @@
             body: JSON.stringify({ code })
           })
           const data = await res.json().catch(() => ({}))
-          if (res.ok && data.ok) {
-            btn.textContent = 'ACCESS GRANTED'
-            const sep = window.location.search ? '&' : '?'
-            window.location.replace(window.location.pathname + window.location.search + sep + '_auth=' + Date.now())
+          if (res.ok && data.ok && data.grant) {
+            btn.textContent = 'ACCESS GRANTED — LOADING...'
+            const gameRes = await fetch('/api/gate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ grant: data.grant })
+            })
+            if (!gameRes.ok) {
+              err.textContent = 'Session authorization failed. Please try again.'
+              return
+            }
+            const gameHtml = await gameRes.text()
+            document.open()
+            document.write(gameHtml)
+            document.close()
             return
           }
           err.textContent = data.error || 'Invalid authorization code. Access denied.'
@@ -227,7 +239,7 @@
         } catch {
           err.textContent = 'Security verification server unreachable.'
         } finally {
-          if (btn.textContent !== 'ACCESS GRANTED') {
+          if (!btn.textContent.startsWith('ACCESS GRANTED')) {
             btn.disabled = false
             btn.textContent = 'ENTER GAME'
           }

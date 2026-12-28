@@ -3,8 +3,13 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import {
   setSecurityHeaders,
+  validateOrigin,
+  enforcePostJson,
   verifySessionRequest,
-  buildSessionCookieHeader
+  verifyPayload,
+  getSessionSecret,
+  logSecurityEvent,
+  getClientIp
 } from './_security.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -28,40 +33,49 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private, max-age=0')
   res.setHeader('Pragma', 'no-cache')
 
+  // POST /api/gate: deliver the game HTML ONLY when BOTH the HttpOnly session cookie
+  // AND a fresh short-lived (30s) per-verification grant token are valid.
+  if (req.method === 'POST') {
+    if (!validateOrigin(req, res)) return
+    const session = verifySessionRequest(req)
+    const body = enforcePostJson(req, res, 2048)
+    if (!body) return
+    const grantToken = typeof body.grant === 'string' ? body.grant : ''
+    const grant = verifyPayload(grantToken, getSessionSecret())
+    const grantValid = !!(
+      grant &&
+      grant.sub === 'aegis-authorized' &&
+      typeof grant.exp === 'number' &&
+      Date.now() < grant.exp
+    )
+    if (!session || !grantValid) {
+      logSecurityEvent('unauthorized_gate_post', { ip: getClientIp(req) })
+      return res.status(401).json({ error: 'Unauthorized: OTP verification required' })
+    }
+    try {
+      const gameHtml = await loadHtml(GAME_HTML_PATH, true)
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
+      res.end(gameHtml)
+    } catch {
+      res.status(503).end('Game bundle unavailable. Run npm run build.')
+    }
+    return
+  }
+
   if (!['GET', 'HEAD'].includes(req.method || 'GET')) {
     res.status(405).end('Method Not Allowed')
     return
   }
 
-  const url = new URL(req.url || '/', 'http://localhost')
-  if (url.searchParams.get('logout') === '1') {
-    res.setHeader('Set-Cookie', buildSessionCookieHeader(req, '', 0))
+  // EVERY GET page load (initial load, F5 refresh, new tab, browser reopen, direct route)
+  // ALWAYS serves ONLY the JARVIS OTP screen — never the game bundle!
+  try {
     const gateHtml = await loadHtml(GATE_HTML_PATH, false)
     res.statusCode = 200
     res.setHeader('Content-Type', 'text/html; charset=utf-8')
     res.end(req.method === 'HEAD' ? undefined : gateHtml)
-    return
-  }
-
-  const session = verifySessionRequest(req)
-  if (!session) {
-    try {
-      const gateHtml = await loadHtml(GATE_HTML_PATH, false)
-      res.statusCode = 200
-      res.setHeader('Content-Type', 'text/html; charset=utf-8')
-      res.end(req.method === 'HEAD' ? undefined : gateHtml)
-    } catch {
-      res.status(503).end('OTP Gate unavailable. Run npm run build.')
-    }
-    return
-  }
-
-  try {
-    const gameHtml = await loadHtml(GAME_HTML_PATH, true)
-    res.statusCode = 200
-    res.setHeader('Content-Type', 'text/html; charset=utf-8')
-    res.end(req.method === 'HEAD' ? undefined : gameHtml)
   } catch {
-    res.status(503).end('Game bundle unavailable. Run npm run build.')
+    res.status(503).end('OTP Gate unavailable. Run npm run build.')
   }
 }

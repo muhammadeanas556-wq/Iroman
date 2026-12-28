@@ -59,6 +59,10 @@ export function createAegisServer() {
       req.body = await readBody(req)
       return directorHandler(req, res)
     }
+    if (urlPath === '/api/gate') {
+      req.body = await readBody(req)
+      return gateHandler(req, res)
+    }
     if (urlPath.startsWith('/assets/') || urlPath === '/sw.js' || urlPath === '/manifest.webmanifest' || urlPath === '/offline-manifest.json') {
       const rel = normalize(urlPath.replace(/^\/+/, ''))
       const fp = join(DIST_DIR, rel)
@@ -72,14 +76,7 @@ export function createAegisServer() {
       }
     }
     if (urlPath === '/lab' || urlPath === '/Motion%20Lab.html') {
-      if (!verifySessionRequest(req)) return gateHandler(req, res)
-      try {
-        const data = await readFile(join(DIST_DIR, 'Motion Lab.html'))
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
-        return res.end(req.method === 'HEAD' ? undefined : data)
-      } catch {
-        return res.writeHead(404).end('Not found')
-      }
+      return gateHandler(req, res)
     }
     // Protect /, /AEGIS.html, /free-roam, /missions, /hangar, and all SPA routes via server-side gate
     return gateHandler(req, res)

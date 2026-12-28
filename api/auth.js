@@ -46,7 +46,9 @@ export default async function handler(req, res) {
   clearOtpFailures(req)
   const ttlSec = getSessionTtlSec()
   const token = createSessionToken(ttlSec)
+  // Short-lived (30s) single-page-load grant for POST /api/gate so refresh/new-tab ALWAYS requires OTP
+  const grant = createSessionToken(30)
   res.setHeader('Set-Cookie', buildSessionCookieHeader(req, token, ttlSec))
   logSecurityEvent('otp_authorized', { ip: getClientIp(req), ttlSec })
-  return res.status(200).json({ ok: true, expiresInSec: ttlSec })
+  return res.status(200).json({ ok: true, grant, expiresInSec: ttlSec })
 }
