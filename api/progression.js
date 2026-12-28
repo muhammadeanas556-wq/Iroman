@@ -7,7 +7,8 @@ import {
   logSecurityEvent,
   getClientIp,
   signPayload,
-  verifyPayload
+  verifyPayload,
+  requireGameSession
 } from './_security.js'
 
 // Authoritative Mission Registry order (must match src/missions37.js)
@@ -71,6 +72,7 @@ function isUnlockedInState(state, missionId) {
 export default async function handler(req, res) {
   setSecurityHeaders(res)
   if (!validateOrigin(req, res)) return
+  if (!requireGameSession(req, res)) return
   const body = enforcePostJson(req, res, 2048)
   if (!body) return
 

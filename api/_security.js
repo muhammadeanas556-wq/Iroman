@@ -4,7 +4,162 @@ import crypto from 'node:crypto'
 // Prefixed with "_" so Vercel does not expose this module as a public HTTP endpoint.
 
 const buckets = new Map()
+const otpFailures = new Map()
 const MAX_BUCKETS = 2000
+
+const DEFAULT_OTP_SHA256 = '222ceffd47da43bb4ee1b638366f283db80a33e54a9192e1c405f821dcfd2385'
+const FALLBACK_SESSION_SECRET = crypto
+  .createHash('sha256')
+  .update(`aegis-local-session:${process.cwd()}`)
+  .digest('hex')
+
+export const SESSION_COOKIE_NAME = 'aegis_session'
+export const DEFAULT_SESSION_TTL_SEC = 8 * 60 * 60 // 8 hours
+
+export function getSessionTtlSec() {
+  const raw = Number(process.env.AEGIS_SESSION_TTL_SEC || 0)
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_SESSION_TTL_SEC
+}
+
+export function getSessionSecret() {
+  return process.env.AEGIS_SESSION_SECRET || process.env.AEGIS_SIGNING_SECRET || FALLBACK_SESSION_SECRET
+}
+
+function getExpectedOtpHash() {
+  const envHash = String(process.env.AEGIS_OTP_HASH || '').trim().toLowerCase()
+  if (/^[a-f0-9]{64}$/.test(envHash)) return envHash
+  const envOtp = String(process.env.AEGIS_ACCESS_OTP || '').trim()
+  if (envOtp) return crypto.createHash('sha256').update(envOtp, 'utf8').digest('hex')
+  return DEFAULT_OTP_SHA256
+}
+
+export function verifyOtpCode(submitted) {
+  if (typeof submitted !== 'string' || !/^\d{6}$/.test(submitted)) return false
+  const actualHash = crypto.createHash('sha256').update(submitted, 'utf8').digest('hex')
+  const expectedHash = getExpectedOtpHash()
+  const a = Buffer.from(actualHash, 'hex')
+  const b = Buffer.from(expectedHash, 'hex')
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
+
+export function parseCookies(req) {
+  const raw = String(req?.headers?.cookie || '')
+  const out = {}
+  if (!raw) return out
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=')
+    if (idx <= 0) continue
+    const k = part.slice(0, idx).trim()
+    const v = part.slice(idx + 1).trim()
+    if (k) out[k] = decodeURIComponent(v)
+  }
+  return out
+}
+
+export function createSessionToken(ttlSec = getSessionTtlSec()) {
+  const now = Date.now()
+  const payload = {
+    sub: 'aegis-authorized',
+    iat: now,
+    exp: now + ttlSec * 1000,
+    nonce: crypto.randomBytes(8).toString('hex')
+  }
+  return signPayload(payload, getSessionSecret())
+}
+
+export function verifySessionRequest(req) {
+  const cookies = parseCookies(req)
+  const token = cookies[SESSION_COOKIE_NAME]
+  if (!token) return null
+  const parsed = verifyPayload(token, getSessionSecret())
+  if (!parsed || parsed.sub !== 'aegis-authorized') return null
+  if (typeof parsed.exp !== 'number' || Date.now() >= parsed.exp) return null
+  return parsed
+}
+
+export function requireGameSession(req, res) {
+  const session = verifySessionRequest(req)
+  if (session) return true
+  logSecurityEvent('unauthorized_api_access', {
+    ip: getClientIp(req),
+    path: String(req.url || '').split('?')[0].slice(0, 80)
+  })
+  res.status(401).json({ error: 'Unauthorized: valid OTP session required' })
+  return false
+}
+
+export function isHttpsRequest(req) {
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').toLowerCase()
+  return proto.includes('https') || !!req?.socket?.encrypted || process.env.VERCEL === '1'
+}
+
+export function buildSessionCookieHeader(req, token, maxAgeSec = getSessionTtlSec()) {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Strict',
+    `Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`
+  ]
+  if (isHttpsRequest(req)) parts.push('Secure')
+  return parts.join('; ')
+}
+
+export function checkOtpLockout(req, res, { maxAttempts = 5, windowMs = 15 * 60_000, lockMs = 5 * 60_000 } = {}) {
+  const now = Date.now()
+  const ip = getClientIp(req)
+  const rec = otpFailures.get(ip)
+  if (!rec) return true
+  if (rec.lockedUntil && now < rec.lockedUntil) {
+    const retrySec = Math.max(1, Math.ceil((rec.lockedUntil - now) / 1000))
+    res.setHeader('Retry-After', String(retrySec))
+    logSecurityEvent('otp_locked_request', { ip, retrySec })
+    res.status(429).json({
+      error: `Too many failed attempts. Access temporarily locked for ${retrySec}s.`
+    })
+    return false
+  }
+  if (now - rec.firstAt >= windowMs || (rec.lockedUntil && now >= rec.lockedUntil)) {
+    otpFailures.delete(ip)
+  }
+  return true
+}
+
+export function recordOtpFailure(req, res, { maxAttempts = 5, windowMs = 15 * 60_000, lockMs = 5 * 60_000 } = {}) {
+  const now = Date.now()
+  const ip = getClientIp(req)
+  if (otpFailures.size > MAX_BUCKETS) {
+    for (const [k, v] of otpFailures) {
+      if (now - v.firstAt >= windowMs && (!v.lockedUntil || now >= v.lockedUntil)) otpFailures.delete(k)
+    }
+  }
+  let rec = otpFailures.get(ip)
+  if (!rec || now - rec.firstAt >= windowMs) {
+    rec = { count: 0, firstAt: now, lockedUntil: 0 }
+    otpFailures.set(ip, rec)
+  }
+  rec.count++
+  if (rec.count >= maxAttempts) {
+    rec.lockedUntil = now + lockMs
+    const retrySec = Math.ceil(lockMs / 1000)
+    res.setHeader('Retry-After', String(retrySec))
+    logSecurityEvent('otp_lockout', { ip, attempts: rec.count, lockSec: retrySec })
+    res.status(429).json({
+      error: `Too many failed attempts. Access temporarily locked for ${retrySec}s.`
+    })
+    return true
+  }
+  logSecurityEvent('otp_failed_attempt', { ip, attempts: rec.count })
+  return false
+}
+
+export function clearOtpFailures(req) {
+  otpFailures.delete(getClientIp(req))
+}
+
+export function _resetOtpLockoutsForTest() {
+  otpFailures.clear()
+}
 
 export function setSecurityHeaders(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff')

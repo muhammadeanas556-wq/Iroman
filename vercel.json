@@ -1,5 +1,10 @@
 {
   "outputDirectory": "dist",
+  "functions": {
+    "api/gate.js": {
+      "includeFiles": "api/_*.html"
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",
@@ -44,6 +49,6 @@
   ],
   "rewrites": [
     { "source": "/assets/(.*)", "destination": "/assets/$1" },
-    { "source": "/((?!api/|assets/|sw\\.js|manifest\\.webmanifest|offline-manifest\\.json).*)", "destination": "/AEGIS.html" }
+    { "source": "/((?!api/|assets/|sw\\.js|manifest\\.webmanifest|offline-manifest\\.json).*)", "destination": "/api/gate" }
   ]
 }

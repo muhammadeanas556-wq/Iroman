@@ -4,7 +4,8 @@ import {
   enforcePostJson,
   rateLimit,
   logSecurityEvent,
-  getClientIp
+  getClientIp,
+  requireGameSession
 } from './_security.js'
 
 // Hardened Vercel Serverless Proxy for Gemini AI Tactical Battle Director
@@ -27,6 +28,7 @@ const clampNum = (v, lo, hi, fallback = lo) => {
 export default async function handler(req, res) {
   setSecurityHeaders(res)
   if (!validateOrigin(req, res)) return
+  if (!requireGameSession(req, res)) return
   if (!rateLimit(req, res, { bucket: 'gemini-director', limit: 10, windowMs: 60_000 })) return
 
   const raw = enforcePostJson(req, res, 1024)

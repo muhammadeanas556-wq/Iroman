@@ -1,7 +1,7 @@
 import { embedFonts, fontLicense } from './fonts.mjs'
 import { embed19 } from './embed19.mjs'
 import { build } from 'esbuild'
-import { readFileSync as read, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
+import { readFileSync as read, writeFileSync, mkdirSync, copyFileSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { basename } from 'node:path'
@@ -47,12 +47,16 @@ for(const out of js.outputFiles){
 const asset=name=>'data:image/jpeg;base64,'+read('src/textures/'+name+'.jpg').toString('base64')
 const styles=embedFonts(['src/style.css','src/sl/controls.css','src/cockpit.css','src/settings32.css','src/invasion33.css','src/update33.css','src/touch33.css','src/missions37.css'].map(path=>read(path,'utf8')).join('\n'))
 const html=template('src/index.html').replace('/*STYLE*/',()=>styles).replace('//!GAME',()=>mainJs.replace(/<\/script/gi,'<\\/script')).replace('SKY_TEXTURE',()=>asset('clouds')).replace('ASPHALT_TEXTURES',()=>JSON.stringify(['Diffuse','nor_gl','Rough'].map(n=>asset('asphalt-'+n))))
-const name=test?'test/diagnostics.html':'dist/AEGIS.html'
+const name=test?'test/diagnostics.html':'api/_game.html'
 const license=read('LICENSE','utf8')+'\n'+'three\n'+read('node_modules/three/LICENSE','utf8').replaceAll('--','—')+'\n'+['oxanium','barlow-condensed'].map(n=>'@fontsource/'+n+'\n'+fontLicense(n)).join('\n')
 const finalHtml=html+'\n<!-- AEGIS Credits\n'+license+'\nSL UI Library\n'+read('src/sl/LICENSE','utf8').replaceAll('--','—')+'\n'+read('src/audio24/CREDITS.md','utf8').replaceAll('--','—')+'\n-->\n'
 writeFileSync(name,finalHtml)
 console.log(name,Math.round(html.length/1024),'KiB')
 if(!test){
+ const gateSrc=read('src/gate.html','utf8')
+ writeFileSync('api/_gate.html',gateSrc)
+ writeFileSync('dist/index.html',gateSrc)
+ rmSync('dist/AEGIS.html',{force:true})
  const buildVersion=createHash('sha256').update(finalHtml).update(emittedAssets.join('|')).digest('hex').slice(0,10)
  const pwaManifest={
    name:'MR NOBODY — Iron Man 3D',
@@ -71,12 +75,12 @@ if(!test){
    ]
  }
  writeFileSync('dist/manifest.webmanifest',JSON.stringify(pwaManifest,null,2))
- const offlineFiles=['./','./AEGIS.html','./manifest.webmanifest',...emittedAssets]
+ const offlineFiles=['./manifest.webmanifest',...emittedAssets]
  writeFileSync('dist/offline-manifest.json',JSON.stringify({version:buildVersion,files:offlineFiles},null,2))
  const swSource=`// MR NOBODY Versioned Offline Service Worker (${buildVersion})
 const VERSION = ${JSON.stringify(buildVersion)};
 const CACHE_NAME = 'mr-nobody-offline-' + VERSION;
-const CORE_SHELL = ['./', './AEGIS.html', './manifest.webmanifest', './offline-manifest.json', './assets/mr-nobody-logo.png'];
+const CORE_SHELL = ['./manifest.webmanifest', './offline-manifest.json', './assets/mr-nobody-logo.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -101,19 +105,9 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
-  // Navigation requests: network-first with instant offline fallback to cached shell
+  // Navigation requests must ALWAYS go to the server OTP gate (never serve cached HTML offline)
   if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put('./AEGIS.html', copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.open(CACHE_NAME).then((c) => c.match('./AEGIS.html').then((m) => m || c.match('./'))))
-    );
+    event.respondWith(fetch(req));
     return;
   }
 
