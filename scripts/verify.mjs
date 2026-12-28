@@ -10,7 +10,7 @@ process.chdir(fileURLToPath(new URL('../', import.meta.url)))
 const hash = data => createHash('sha256').update(data).digest('hex')
 const license = read('LICENSE', 'utf8').trim()
 const credits = ['https://github.com/Mnilax/aegis', 'https://x.com/mnilax']
-for (const file of ['dist/AEGIS.html','dist/Motion Lab.html']) {
+for (const file of ['api/_game.html','dist/Motion Lab.html']) {
   const page = read(file, 'utf8')
   assert(page.includes(license), file + ' missing license')
   for (const url of credits) assert(page.includes('href="' + url + '"'), file + ' missing credit link')

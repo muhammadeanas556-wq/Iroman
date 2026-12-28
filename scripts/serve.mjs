@@ -6,6 +6,7 @@ import authHandler from '../api/auth.js'
 import gateHandler from '../api/gate.js'
 import progressionHandler from '../api/progression.js'
 import directorHandler from '../api/gemini-director.js'
+import { verifySessionRequest } from '../api/_security.js'
 
 const DIST_DIR = fileURLToPath(new URL('../dist', import.meta.url))
 const MIME = {
@@ -71,6 +72,7 @@ export function createAegisServer() {
       }
     }
     if (urlPath === '/lab' || urlPath === '/Motion%20Lab.html') {
+      if (!verifySessionRequest(req)) return gateHandler(req, res)
       try {
         const data = await readFile(join(DIST_DIR, 'Motion Lab.html'))
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })

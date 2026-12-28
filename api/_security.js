@@ -10,7 +10,7 @@ const MAX_BUCKETS = 2000
 const DEFAULT_OTP_SHA256 = '222ceffd47da43bb4ee1b638366f283db80a33e54a9192e1c405f821dcfd2385'
 const FALLBACK_SESSION_SECRET = crypto
   .createHash('sha256')
-  .update(`aegis-local-session:${process.cwd()}`)
+  .update(`aegis-stark-session:${DEFAULT_OTP_SHA256}:${process.env.VERCEL_PROJECT_ID || 'local'}`)
   .digest('hex')
 
 export const SESSION_COOKIE_NAME = 'aegis_session'
@@ -98,7 +98,7 @@ export function buildSessionCookieHeader(req, token, maxAgeSec = getSessionTtlSe
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
-    'SameSite=Strict',
+    'SameSite=Lax',
     `Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`
   ]
   if (isHttpsRequest(req)) parts.push('Secure')

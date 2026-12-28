@@ -160,7 +160,7 @@
         <span>J.A.R.V.I.S. // STARK DEFENSE PROTOCOL</span>
       </div>
       <h1>SECURE GAME ACCESS</h1>
-      <p class="subtitle">Enter your 6-digit authorization code to continue.</p>
+      <p class="subtitle">Enter your authorization code to access the Iron Man game.</p>
       <form id="otpForm" autocomplete="off" novalidate>
         <label class="otp-label" for="otpCode">Authorization Code</label>
         <input
@@ -217,7 +217,8 @@
           const data = await res.json().catch(() => ({}))
           if (res.ok && data.ok) {
             btn.textContent = 'ACCESS GRANTED'
-            window.location.replace(window.location.pathname + window.location.search)
+            const sep = window.location.search ? '&' : '?'
+            window.location.replace(window.location.pathname + window.location.search + sep + '_auth=' + Date.now())
             return
           }
           err.textContent = data.error || 'Invalid authorization code. Access denied.'

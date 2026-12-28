@@ -55,7 +55,7 @@ console.log(name,Math.round(html.length/1024),'KiB')
 if(!test){
  const gateSrc=read('src/gate.html','utf8')
  writeFileSync('api/_gate.html',gateSrc)
- writeFileSync('dist/index.html',gateSrc)
+ rmSync('dist/index.html',{force:true})
  rmSync('dist/AEGIS.html',{force:true})
  const buildVersion=createHash('sha256').update(finalHtml).update(emittedAssets.join('|')).digest('hex').slice(0,10)
  const pwaManifest={
