@@ -3,7 +3,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js'
-import {getTonyTemplate, getArcReactorTemplate, loadSuitAsset, preloadAllHangarSuits} from './mark85.js'
+import {getTonyTemplate, getArcReactorTemplate, getWarMachinePartsTemplate, loadSuitAsset, preloadAllHangarSuits} from './mark85.js'
 import {buildSuitAssemblyRig} from './suit-assembly.js'
 import {buildTonyAnimationClips} from './tony-anims.js'
 import {detectDeviceProfile} from './device-tier.js'
@@ -577,9 +577,10 @@ export function hangar(world,hero,suits){
   function getOrBuildAssembly(podIdx){
     const slot=suits[podIdx]?.slot
     if(assemblyCache.has(slot))return assemblyCache.get(slot)
-    // REUSE the already-mounted pod statue directly (zero duplicate SkeletonUtils.clone() freeze on click!)
+    // Use the 32-part separated War Machine GLB when available for cinematic part-by-part assembly!
+    const wmParts=slot===34?getWarMachinePartsTemplate():null
     const podPilot=stands[podIdx]?.pilot
-    const src=(podPilot&&podPilot.children.length>0)?podPilot:(slot>=27?hero.mark85?.statue?.(slot):null)
+    const src=wmParts||((podPilot&&podPilot.children.length>0)?podPilot:(slot>=27?hero.mark85?.statue?.(slot):null))
     if(!src)return null
     const rig=buildSuitAssemblyRig(src,{glowColor:suits[podIdx]?.color??0x7ef4ff})
     if(slot===28&&src!==podPilot)rig.group.scale.setScalar(.86)
@@ -602,7 +603,7 @@ export function hangar(world,hero,suits){
     hangarArmorState='unarmored'
   }
 
-  const SUIT_TPL_BY_SLOT={27:'mark85',28:'hulkbuster',29:'mark7',31:'mark85',33:'mark1',34:'warmachine'}
+  const SUIT_TPL_BY_SLOT={27:'mark85',28:'hulkbuster',29:'mark7',31:'mark85',33:'mark1',34:'warmachineParts'}
   let equipRequestId=0
   function triggerHangarEquip(podIdx,onDone=null){
     if(!cases.visible||!stands[podIdx]){onDone?.();return}
@@ -618,10 +619,11 @@ export function hangar(world,hero,suits){
     const slot=suits[podIdx]?.slot
     const tplKey=SUIT_TPL_BY_SLOT[slot]
     let rig=getOrBuildAssembly(podIdx)
-    if((!rig||!rig.parts.length)&&tplKey){
+    if((!rig||!rig.parts.length||(slot===34&&!getWarMachinePartsTemplate()))&&tplKey){
       // Prioritize loading ONLY the requested suit immediately, then begin animation
       loadSuitAsset(tplKey).then(()=>{
         if(reqId!==equipRequestId||!cases.visible)return
+        if(slot===34)assemblyCache.delete(34)
         const built=hero.mark85?.statue?.(slot)
         if(built&&stands[podIdx]?.pilot&&stands[podIdx].pilot.children.length===0){
           if(slot===28)built.scale.setScalar(.78)
@@ -644,7 +646,7 @@ export function hangar(world,hero,suits){
     activeOriginOffset.set(podPos.x-TONY_X,podPos.y-(labRoom.position.y+.15),podPos.z-TONY_Z)
     centerLight.color.setHex(suits[podIdx]?.color??0x6ef2ff)
     equipAnim=0
-    equipDur=1.65
+    equipDur=suits[podIdx]?.slot===34?2.55:1.65
     hangarArmorState='equipping'
     equipOnDone=onDone
     if(tonyAvatar)tonyAvatar.visible=true
@@ -737,7 +739,7 @@ export function hangar(world,hero,suits){
   function startProgressiveSuitQueue(){
     if(bgQueueStarted)return
     bgQueueStarted=true
-    const keys=['tony','mark85','mark7','mark1','warmachine','hulkbuster','stormbreaker']
+    const keys=['tony','mark85','mark7','mark1','warmachine','warmachineParts','hulkbuster','stormbreaker']
     let k=0
     const batch=isMobHangar?2:3
     const gap=isMobHangar?180:40
