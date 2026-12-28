@@ -589,6 +589,10 @@ export function hangar(world,hero,suits){
   }
 
   function restoreEquippedPod(){
+    equipRequestId++
+    equipAnim=0
+    equipOnDone=null
+    centerLight.intensity=1.1
     if(equippedPodIdx>=0&&stands[equippedPodIdx]){
       stands[equippedPodIdx].pilot.visible=true
     }
@@ -718,22 +722,26 @@ export function hangar(world,hero,suits){
   const hwHangar=detectDeviceProfile()
   const isMobHangar=hwHangar.isMobile
   let bgQueueStarted=false
+  let loadedSuitCount=0,failedSuits=[]
   function startProgressiveSuitQueue(){
     if(bgQueueStarted)return
     bgQueueStarted=true
     const keys=['tony','mark85','mark7','mark1','warmachine','hulkbuster','stormbreaker']
     let k=0
-    const gap=isMobHangar?280:95
+    const batch=isMobHangar?2:3
+    const gap=isMobHangar?180:40
     function stepNext(){
       if(k>=keys.length)return
-      // Pause background loading while equipping/removing or when outside Hangar
+      // Pause background loading only during active suit-up/removal animation or gameplay
       if(!expanded||hangarArmorState==='equipping'||hangarArmorState==='removing'){
-        setTimeout(stepNext,400)
+        setTimeout(stepNext,250)
         return
       }
-      loadSuitAsset(keys[k++]).catch(()=>null).finally(()=>setTimeout(stepNext,gap))
+      const slice=keys.slice(k,k+batch)
+      k+=batch
+      Promise.all(slice.map(id=>loadSuitAsset(id).then(r=>{if(r)loadedSuitCount++;else failedSuits.push(id);return r}).catch(()=>{failedSuits.push(id);return null}))).finally(()=>setTimeout(stepNext,gap))
     }
-    setTimeout(stepNext,220)
+    setTimeout(stepNext,40)
   }
   function ensureCustomStatues(){
     ensureTonyCenter()
@@ -1019,5 +1027,6 @@ export function hangar(world,hero,suits){
     get equipActive(){return hangarArmorState==='equipping'||hangarArmorState==='removing'},
     get hangarArmorState(){return hangarArmorState},
     get equippedPodIdx(){return equippedPodIdx},
+    get loadProgress(){return {loaded:loadedSuitCount,total:7,failed:failedSuits.slice()}},
     overview(value){expanded=!!value},get isOverview(){return expanded}}
 }

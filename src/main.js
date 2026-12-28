@@ -171,6 +171,11 @@ async function launch(){
    if(mode!=='home')return
    if(on)lockSuit()
    if(on&&zoomTarget)inspect()
+   if(!on){
+     bay.restoreEquippedPod?.()
+     camera.clearViewOffset()
+     hero.setSuit(suit)
+   }
    document.body.classList.toggle('overview',on);bay.overview(on)
    gallery.setView(on?'list':'grid')
    by('gallery').title=on?'Back to menu [G]':'Hangar [G]'
@@ -2021,7 +2026,7 @@ async function launch(){
    if(webglLost)return
    pad.poll(raw)
    drawMeter(raw)
-   if(!stepping&&mode==='play'&&model.video.adaptive&&!document.hidden){
+   if(!stepping&&mode==='play'&&model.video.adaptive&&!document.hidden&&(model.video.autoMode||model.video.preset==='low'||model.video.preset==='medium')){
      const minRes=getPresetBudget(model.video.preset).adaptiveFloor||52
      const floorRatio=Math.min(1,minRes/Math.max(40,model.video.resolution))
      scale=adaptiveGraphics.sample(raw,{active:true,video:model.video,floorRatio})

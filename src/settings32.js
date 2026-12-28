@@ -7,7 +7,7 @@ const presetLabel=p=>PUBG_PRESET_LABELS[p]||p
 const presetValues={
  low:   [55,0,0,0,0,0,0,0,0,false,false],
  medium:[75,1,0,1,1,1,1,1,1,false,true],
- high:  [90,2,2,1,2,2,2,2,2,true,true],
+ high:  [100,2,2,1,2,2,2,2,2,true,true],
  ultra: [100,3,4,2,2,2,2,3,2,true,true]
 }
 const fields=['resolution','shadows','aa','reflections','clouds','textures','effects','viewDist','postFx','occlusion','bloom']
