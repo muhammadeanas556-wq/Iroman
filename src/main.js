@@ -153,7 +153,7 @@ async function launch(){
  const heading=new V(),lateral=new V()
  const gear=equipment({scene,hero,pos,vel,eye,camera,trace,heading,notify,fx,sound,
    recharge:inc=>{power=Math.min(1,power+inc)}})
- const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier,city,notify,sound,fx})
+ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()=>carrier,city,notify,sound,fx,ensureFly:()=>{if(!flying){flying=true;landed=launchAssist=false;preload=0;pos.y+=.15}}})
  const externalFight=()=>!!(deckFight?.active||invasion?.active&&!invasion.won||missions?.fighting)
  const actions=pilotActions({externalFight,externalRay:(...args)=>deckFight?.ray(...args)??missions?.ray(...args),
   externalTarget:(...args)=>invasion?.target(...args)??missions?.target(...args),scene,camera,fx,land,trace,sound,notify,alarm:scene.userData.alarm,interceptHit:gear.intercept,

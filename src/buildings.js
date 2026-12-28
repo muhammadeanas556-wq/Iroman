@@ -2419,6 +2419,7 @@ export function createBuildings(scene,lots) {
     const angle=a.lean*shift*shift*(3-2*shift);
     const clear=min(a.widthAlong*.19,4)*Math.sin(angle);
     const part=a.parts[0],{mesh,start}=part;
+    if(part.grabbed)return;
     const separated=max(0,a.age-a.breakAt);
     const twist=clamp(separated/(.97+part.lag),0,1)**1.55;
     const lag=part.lag*clamp(separated/.48,0,1);

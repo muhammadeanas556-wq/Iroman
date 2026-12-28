@@ -178,7 +178,7 @@ function polishScene(scene, key) {
           applyArmorPBR(m, { envIntensity: 1.45, maxRoughness: 0.45, normalStrength: 0.25 })
           if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.78)
         }
-      } else if (key === 'warmachine' || key === 'warmachineParts') {
+      } else if (key === 'warmachine') {
         applyArmorPBR(m, { envIntensity: 1.44, maxRoughness: 0.34, normalStrength: 0.24 })
         if (m.emissiveMap) {
           m.emissive = new T.Color(0xff2620)
@@ -242,10 +242,6 @@ export function getWristbandTemplate() {
 
 export function getArcReactorTemplate() {
   return templates.arcReactor || null
-}
-
-export function getWarMachinePartsTemplate() {
-  return templates.warmachineParts || null
 }
 
 // Load custom suit GLBs + Thor's Stormbreaker once with their original PBR maps.
@@ -331,9 +327,9 @@ const RIGID_SUIT_SPECS = {
   },
   warmachine: {
     hipsY: 0.98, spineY: 1.14, spine1Y: 1.30, spine2Y: 1.46, neckY: 1.60, headY: 1.68,
-    shoulderX: 0.26, shoulderY: 1.50, elbowX: 0.41, elbowY: 1.26, handX: 0.54, handY: 1.04,
+    shoulderX: 0.26, shoulderY: 1.50, elbowX: 0.41, elbowY: 1.26, handX: 0.54, handY: 1.00,
     hipX: 0.12, kneeY: 0.50, ankleY: 0.15,
-    armCutX: 0.27, armMinY: 0.86, headCutY: 1.62, headCutX: 0.16,
+    armCutX: 0.27, armMinY: 0.96, headCutY: 1.62, headCutX: 0.16,
     soleOff: [0, -0.14, -0.04], palmOff: [0, -0.05, -0.05],
     legDamp: 0.92, armDamp: 0.96
   },
@@ -510,17 +506,6 @@ export function loadSuitAsset(key) {
         normRoot.add(holder)
         templates[key] = normRoot
         return normRoot
-      }
-      if (key === 'warmachineParts') {
-        // Normalize separated 32-part War Machine GLB to match warmachine.glb (1.94m height, centered at X=0)
-        const wmNorm = new T.Group()
-        wmNorm.name = 'WarMachinePartsNormalized'
-        gltf.scene.scale.setScalar(1.803)
-        gltf.scene.position.set(-0.0165 * 1.803, 0, 0)
-        wmNorm.add(gltf.scene)
-        wmNorm.updateMatrixWorld(true)
-        templates[key] = wmNorm
-        return wmNorm
       }
       if (RIGID_SUIT_SPECS[key]) {
         // Keep the single-mesh polished scene for ultra-fast 1-draw-call Hangar previews!

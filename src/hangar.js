@@ -3,9 +3,8 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js'
-import {getTonyTemplate, getArcReactorTemplate, getWarMachinePartsTemplate, loadSuitAsset, preloadAllHangarSuits} from './mark85.js'
+import {getTonyTemplate, getArcReactorTemplate, loadSuitAsset, preloadAllHangarSuits} from './mark85.js'
 import {buildSuitAssemblyRig} from './suit-assembly.js'
-import {buildWarMachineAssemblyRig} from './warmachine-assembly.js'
 import {buildTonyAnimationClips} from './tony-anims.js'
 import {detectDeviceProfile} from './device-tier.js'
 
@@ -578,14 +577,11 @@ export function hangar(world,hero,suits){
   function getOrBuildAssembly(podIdx){
     const slot=suits[podIdx]?.slot
     if(assemblyCache.has(slot))return assemblyCache.get(slot)
-    // Use the dedicated 32-part War Machine assembly system when available!
-    const wmParts=slot===34?getWarMachinePartsTemplate():null
+    // REUSE the already-mounted pod statue directly (zero duplicate SkeletonUtils.clone() freeze on click!)
     const podPilot=stands[podIdx]?.pilot
-    const src=wmParts||((podPilot&&podPilot.children.length>0)?podPilot:(slot>=27?hero.mark85?.statue?.(slot):null))
+    const src=(podPilot&&podPilot.children.length>0)?podPilot:(slot>=27?hero.mark85?.statue?.(slot):null)
     if(!src)return null
-    const rig=wmParts
-      ?buildWarMachineAssemblyRig(wmParts,{glowColor:suits[podIdx]?.color??0xff3b30})
-      :buildSuitAssemblyRig(src,{glowColor:suits[podIdx]?.color??0x7ef4ff})
+    const rig=buildSuitAssemblyRig(src,{glowColor:suits[podIdx]?.color??0x7ef4ff})
     if(slot===28&&src!==podPilot)rig.group.scale.setScalar(.86)
     equipFx.add(rig.group)
     assemblyCache.set(slot,rig)
@@ -606,7 +602,7 @@ export function hangar(world,hero,suits){
     hangarArmorState='unarmored'
   }
 
-  const SUIT_TPL_BY_SLOT={27:'mark85',28:'hulkbuster',29:'mark7',31:'mark85',33:'mark1',34:'warmachineParts'}
+  const SUIT_TPL_BY_SLOT={27:'mark85',28:'hulkbuster',29:'mark7',31:'mark85',33:'mark1',34:'warmachine'}
   let equipRequestId=0
   function triggerHangarEquip(podIdx,onDone=null){
     if(!cases.visible||!stands[podIdx]){onDone?.();return}
@@ -622,11 +618,10 @@ export function hangar(world,hero,suits){
     const slot=suits[podIdx]?.slot
     const tplKey=SUIT_TPL_BY_SLOT[slot]
     let rig=getOrBuildAssembly(podIdx)
-    if((!rig||!rig.parts.length||(slot===34&&!getWarMachinePartsTemplate()))&&tplKey){
+    if((!rig||!rig.parts.length)&&tplKey){
       // Prioritize loading ONLY the requested suit immediately, then begin animation
       loadSuitAsset(tplKey).then(()=>{
         if(reqId!==equipRequestId||!cases.visible)return
-        if(slot===34)assemblyCache.delete(34)
         const built=hero.mark85?.statue?.(slot)
         if(built&&stands[podIdx]?.pilot&&stands[podIdx].pilot.children.length===0){
           if(slot===28)built.scale.setScalar(.78)
@@ -649,7 +644,7 @@ export function hangar(world,hero,suits){
     activeOriginOffset.set(podPos.x-TONY_X,podPos.y-(labRoom.position.y+.15),podPos.z-TONY_Z)
     centerLight.color.setHex(suits[podIdx]?.color??0x6ef2ff)
     equipAnim=0
-    equipDur=suits[podIdx]?.slot===34?5.20:1.65
+    equipDur=1.65
     hangarArmorState='equipping'
     equipOnDone=onDone
     if(tonyAvatar)tonyAvatar.visible=true
@@ -742,7 +737,7 @@ export function hangar(world,hero,suits){
   function startProgressiveSuitQueue(){
     if(bgQueueStarted)return
     bgQueueStarted=true
-    const keys=['tony','mark85','mark7','mark1','warmachine','warmachineParts','hulkbuster','stormbreaker']
+    const keys=['tony','mark85','mark7','mark1','warmachine','hulkbuster','stormbreaker']
     let k=0
     const batch=isMobHangar?2:3
     const gap=isMobHangar?180:40
@@ -882,14 +877,14 @@ export function hangar(world,hero,suits){
           stands[equippedPodIdx].pilot.visible=false
         }
         activeAssembly.group.position.y=idleY
-        activeAssembly.group.rotation.y=activeAssembly.isWarMachine?idleRot:(idleRot+PI)
+        activeAssembly.group.rotation.y=idleRot+PI
         activeAssembly.apply(armP,{originOffset:activeOriginOffset,reverse:isRemoving,stayEquipped:true})
         centerLight.intensity=1.25+3.5*Math.sin(armP*PI)
         if(!isRemoving&&tonyAvatar)tonyAvatar.visible=armP<0.78
       }else if(isRemoving){
         activeAssembly.group.visible=true
         activeAssembly.group.position.y=idleY
-        activeAssembly.group.rotation.y=activeAssembly.isWarMachine?idleRot:(idleRot+PI)
+        activeAssembly.group.rotation.y=idleRot+PI
       }
 
       if(rawP>=1){

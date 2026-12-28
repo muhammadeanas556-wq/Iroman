@@ -1,9 +1,8 @@
 import * as T from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { getTonyTemplate, getArcReactorTemplate, getWarMachinePartsTemplate, loadSuitAsset } from './mark85.js'
+import { getTonyTemplate, getArcReactorTemplate, loadSuitAsset } from './mark85.js'
 import { suits, finishes } from './suits.js'
 import { buildSuitAssemblyRig } from './suit-assembly.js'
-import { buildWarMachineAssemblyRig } from './warmachine-assembly.js'
 import { buildTonyAnimationClips } from './tony-anims.js'
 
 // Cinematic Iron Man Armor Equip / Remove System + Natural Humanoid Tony Stark + Supplied Smart Wristband.
@@ -80,18 +79,6 @@ export function createTonyArmorSystem(hero, hooks = {}) {
 
   function getOrBuildSuitRig(slot) {
     if (assemblyCache.has(slot)) return assemblyCache.get(slot)
-    if (slot === 34) {
-      const wmParts = getWarMachinePartsTemplate()
-      if (wmParts) {
-        const rig = buildWarMachineAssemblyRig(wmParts, { glowColor: finishes[slot]?.[7] ?? 0xff3b30 })
-        // Gameplay Tony faces -Z (tonyInner.rotation.y = Math.PI); rotate +Z-facing War Machine GLB to match
-        rig.group.rotation.y = Math.PI
-        fxGroup.add(rig.group)
-        assemblyCache.set(slot, rig)
-        return rig
-      }
-      loadSuitAsset('warmachineParts').then(() => assemblyCache.delete(34))
-    }
     let src = slot >= 27 ? hero.mark85?.statue?.(slot) : null
     if (!src && slot >= 27) {
       // Fallback: clone the live custom suit root if statue isn't cached yet
@@ -315,7 +302,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     if (state === 'armored') {
       state = 'removing'
       animT = 0
-      animDur = currentSuitSlot === 34 ? 2.10 : 1.45
+      animDur = 1.45
       arcPulse = 1.0
       if (tonyRoot) tonyRoot.visible = true
       setIronManSuitVisible(false)
@@ -325,7 +312,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     } else {
       state = 'equipping'
       animT = 0
-      animDur = currentSuitSlot === 34 ? 5.20 : 1.50
+      animDur = 1.50
       arcPulse = 1.0
       if (tonyRoot) tonyRoot.visible = true
       setIronManSuitVisible(false)

@@ -216,7 +216,7 @@ export function carrier34(scene,root,parts,colliders,home,hooks,fragment,ground,
     clock+=dt
     if(landed<bodies.length){
       for(let t=dt;t>1e-8;t-=1/60){
-        for(const b of bodies)if(!b.resting)step(b,Math.min(t,1/60))
+        for(const b of bodies)if(!b.resting&&!b.grabbed)step(b,Math.min(t,1/60))
       }
     }
     drain()
@@ -258,7 +258,14 @@ export function carrier34(scene,root,parts,colliders,home,hooks,fragment,ground,
     crushed.clear()
     groundHits.clear()
   }
+  function listFalling(){
+    const out=[]
+    for(const b of bodies){
+      if(!b.resting&&b.m&&b.m.visible)out.push({kind:'carrier',body:b,mesh:b.m,radius:b.radius})
+    }
+    return out
+  }
   const stats=()=>({debris:bodies.length-landed,resting:landed,wreckParts:bodies.length,
     crushed:crushed.size,groundHits:groundHits.size,pendingHits:walls.length+scars.length})
-  return {shipContact,release,split,update,rubbleRay,reset,stats}
+  return {shipContact,release,split,update,rubbleRay,listFalling,reset,stats}
 }
