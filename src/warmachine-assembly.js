@@ -5,48 +5,50 @@ import gsap from 'gsap'
 // Completely separate from legacy Iron Man suit animations:
 // - Uses 100% intact Blender-separated nodes from warmachine-parts.glb (zero triangle slicing).
 // - Preserves exact native +Z forward orientation (chest/faceplate front, back/cannon rear).
-// - Each of the 32 components flies from its own 3D approach vector, rotates in mid-air, and locks onto Tony Stark.
+// - Every individual armor part flies in from a camera-visible 3D approach trajectory, rotates in mid-air, and locks onto Tony Stark.
 
 const WM_PART_TRACKS = {
-  // Phase 1: Core Torso & Waist (0.00 - 0.36)
-  Back:                   { t0: 0.00, t1: 0.24, off: [ 0.00,  0.42, -1.55], rot: [ 0.38,  0.00,  0.00], lock: 0.020 },
-  Chest:                  { t0: 0.04, t1: 0.28, off: [ 0.00,  0.48,  1.65], rot: [-0.42,  0.00,  0.00], lock: 0.024 },
-  Abdomen:                { t0: 0.10, t1: 0.32, off: [ 0.00, -0.28,  1.25], rot: [ 0.26,  0.00,  0.00], lock: 0.018 },
-  Waist_Pelvis:           { t0: 0.14, t1: 0.36, off: [ 0.00, -0.42,  1.30], rot: [ 0.22,  0.00,  0.00], lock: 0.020 },
-  HipPlate_L:             { t0: 0.18, t1: 0.38, off: [ 1.25, -0.10,  0.30], rot: [ 0.14, -0.55, -0.35], lock: 0.016 },
-  HipPlate_R:             { t0: 0.19, t1: 0.39, off: [-1.25, -0.10,  0.30], rot: [ 0.14,  0.55,  0.35], lock: 0.016 },
+  // Phase 1: Boots, Shins & Knees (0.00 - 0.36)
+  Foot_L:                 { t0: 0.00, t1: 0.16, off: [ 1.05,  0.18,  0.72], rot: [ 0.55, -0.45, -0.25], lock: 0.020 },
+  Foot_R:                 { t0: 0.04, t1: 0.20, off: [-1.05,  0.18,  0.72], rot: [ 0.55,  0.45,  0.25], lock: 0.020 },
+  Shin_L:                 { t0: 0.10, t1: 0.26, off: [ 1.32,  0.28,  0.65], rot: [-0.35, -0.75, -0.32], lock: 0.020 },
+  Shin_R:                 { t0: 0.14, t1: 0.30, off: [-1.32,  0.28,  0.65], rot: [-0.35,  0.75,  0.32], lock: 0.020 },
+  Knee_L:                 { t0: 0.20, t1: 0.34, off: [ 0.78,  0.22,  0.88], rot: [ 0.65, -0.30,  0.00], lock: 0.018 },
+  Knee_R:                 { t0: 0.23, t1: 0.37, off: [-0.78,  0.22,  0.88], rot: [ 0.65,  0.30,  0.00], lock: 0.018 },
 
-  // Phase 2: Legs — Boots, Shins, Knees, Thighs (0.22 - 0.60)
-  Foot_L:                 { t0: 0.22, t1: 0.44, off: [ 0.72, -0.35,  1.15], rot: [ 0.45, -0.35, -0.20], lock: 0.018 },
-  Foot_R:                 { t0: 0.24, t1: 0.46, off: [-0.72, -0.35,  1.15], rot: [ 0.45,  0.35,  0.20], lock: 0.018 },
-  Shin_L:                 { t0: 0.28, t1: 0.50, off: [ 0.95, -0.12,  1.20], rot: [-0.28, -0.65, -0.28], lock: 0.020 },
-  Shin_R:                 { t0: 0.30, t1: 0.52, off: [-0.95, -0.12,  1.20], rot: [-0.28,  0.65,  0.28], lock: 0.020 },
-  Knee_L:                 { t0: 0.34, t1: 0.54, off: [ 0.38,  0.08,  1.38], rot: [ 0.52, -0.22,  0.00], lock: 0.016 },
-  Knee_R:                 { t0: 0.36, t1: 0.56, off: [-0.38,  0.08,  1.38], rot: [ 0.52,  0.22,  0.00], lock: 0.016 },
-  Thigh_L:                { t0: 0.38, t1: 0.58, off: [ 1.22,  0.24,  0.65], rot: [-0.22, -0.52, -0.30], lock: 0.020 },
-  Thigh_R:                { t0: 0.40, t1: 0.60, off: [-1.22,  0.24,  0.65], rot: [-0.22,  0.52,  0.30], lock: 0.020 },
-  ThighPlate_L:           { t0: 0.42, t1: 0.62, off: [ 1.35,  0.14,  0.85], rot: [ 0.18, -0.68, -0.25], lock: 0.016 },
-  ThighPlate_R:           { t0: 0.44, t1: 0.64, off: [-1.35,  0.14,  0.85], rot: [ 0.18,  0.68,  0.25], lock: 0.016 },
+  // Phase 2: Thighs & Pelvis/Waist (0.28 - 0.56)
+  Thigh_L:                { t0: 0.28, t1: 0.44, off: [ 1.42,  0.46,  0.48], rot: [-0.28, -0.62, -0.35], lock: 0.020 },
+  Thigh_R:                { t0: 0.31, t1: 0.47, off: [-1.42,  0.46,  0.48], rot: [-0.28,  0.62,  0.35], lock: 0.020 },
+  ThighPlate_L:           { t0: 0.35, t1: 0.49, off: [ 1.50,  0.32,  0.68], rot: [ 0.24, -0.75, -0.28], lock: 0.016 },
+  ThighPlate_R:           { t0: 0.38, t1: 0.52, off: [-1.50,  0.32,  0.68], rot: [ 0.24,  0.75,  0.28], lock: 0.016 },
+  Waist_Pelvis:           { t0: 0.41, t1: 0.55, off: [ 0.00, -0.18,  0.88], rot: [ 0.32,  0.00,  0.00], lock: 0.020 },
+  HipPlate_L:             { t0: 0.44, t1: 0.56, off: [ 1.28,  0.10,  0.35], rot: [ 0.18, -0.65, -0.40], lock: 0.016 },
+  HipPlate_R:             { t0: 0.46, t1: 0.58, off: [-1.28,  0.10,  0.35], rot: [ 0.18,  0.65,  0.40], lock: 0.016 },
 
-  // Phase 3: Arms, Elbows, Forearms, Wrists & Hands (0.42 - 0.78)
-  Shoulder_L:             { t0: 0.42, t1: 0.64, off: [ 1.32,  0.72, -0.25], rot: [ 0.25, -0.45, -0.55], lock: 0.022 },
-  Shoulder_R:             { t0: 0.44, t1: 0.66, off: [-1.32,  0.72, -0.25], rot: [ 0.25,  0.45,  0.55], lock: 0.022 },
-  UpperArm_L:             { t0: 0.48, t1: 0.68, off: [ 1.52,  0.32,  0.22], rot: [ 0.20, -0.58, -0.42], lock: 0.018 },
-  UpperArm_R:             { t0: 0.50, t1: 0.70, off: [-1.52,  0.32,  0.22], rot: [ 0.20,  0.58,  0.42], lock: 0.018 },
-  Elbow_L:                { t0: 0.52, t1: 0.71, off: [ 1.45,  0.10, -0.45], rot: [-0.30, -0.45, -0.25], lock: 0.014 },
-  Elbow_R:                { t0: 0.54, t1: 0.73, off: [-1.45,  0.10, -0.45], rot: [-0.30,  0.45,  0.25], lock: 0.014 },
-  Forearm_L:              { t0: 0.56, t1: 0.75, off: [ 1.36, -0.08,  1.05], rot: [-0.28, -0.62, -0.28], lock: 0.018 },
-  Forearm_R:              { t0: 0.58, t1: 0.77, off: [-1.36, -0.08,  1.05], rot: [-0.28,  0.62,  0.28], lock: 0.018 },
-  WristPlate_L:           { t0: 0.60, t1: 0.78, off: [ 1.24, -0.18,  1.12], rot: [-0.22, -0.48, -0.20], lock: 0.014 },
-  WristPlate_R:           { t0: 0.62, t1: 0.80, off: [-1.24, -0.18,  1.12], rot: [-0.22,  0.48,  0.20], lock: 0.014 },
-  Hand_L:                 { t0: 0.64, t1: 0.82, off: [ 1.04, -0.34,  1.24], rot: [ 0.34, -0.42, -0.26], lock: 0.016 },
-  Hand_R:                 { t0: 0.66, t1: 0.84, off: [-1.04, -0.34,  1.24], rot: [ 0.34,  0.42,  0.26], lock: 0.016 },
+  // Phase 3: Abdomen, Back & Chest (0.48 - 0.70)
+  Abdomen:                { t0: 0.48, t1: 0.62, off: [-0.45,  0.12,  0.86], rot: [ 0.28,  0.35,  0.00], lock: 0.018 },
+  Back:                   { t0: 0.52, t1: 0.66, off: [ 0.00,  0.78, -1.10], rot: [ 0.42,  0.00,  0.00], lock: 0.020 },
+  Chest:                  { t0: 0.56, t1: 0.70, off: [ 0.55,  0.82,  0.86], rot: [-0.45, -0.32,  0.00], lock: 0.024 },
 
-  // Phase 4: Helmet, Faceplate & Shoulder Cannon (0.72 - 1.00)
-  Helmet_Shell:           { t0: 0.72, t1: 0.90, off: [ 0.00,  0.92, -0.88], rot: [ 0.35,  0.00,  0.00], lock: 0.020 },
-  Faceplate:              { t0: 0.80, t1: 0.96, off: [ 0.00,  0.54,  1.42], rot: [-0.92,  0.00,  0.00], lock: 0.018 },
-  Shoulder_Cannon_Mount:  { t0: 0.84, t1: 0.97, off: [ 0.42,  0.86, -1.25], rot: [ 0.42, -0.36,  0.14], lock: 0.018 },
-  Shoulder_Cannon_Barrel: { t0: 0.88, t1: 1.00, off: [ 0.48,  0.98, -1.58], rot: [-0.52, -0.24,  0.00], lock: 0.016 }
+  // Phase 4: Shoulders, Arms, Forearms & Hands (0.62 - 0.88)
+  Shoulder_L:             { t0: 0.62, t1: 0.74, off: [ 1.45,  0.88, -0.15], rot: [ 0.30, -0.52, -0.62], lock: 0.022 },
+  Shoulder_R:             { t0: 0.64, t1: 0.76, off: [-1.45,  0.88, -0.15], rot: [ 0.30,  0.52,  0.62], lock: 0.022 },
+  UpperArm_L:             { t0: 0.67, t1: 0.79, off: [ 1.62,  0.48,  0.28], rot: [ 0.24, -0.68, -0.48], lock: 0.018 },
+  UpperArm_R:             { t0: 0.69, t1: 0.81, off: [-1.62,  0.48,  0.28], rot: [ 0.24,  0.68,  0.48], lock: 0.018 },
+  Elbow_L:                { t0: 0.71, t1: 0.82, off: [ 1.50,  0.18, -0.42], rot: [-0.35, -0.50, -0.30], lock: 0.014 },
+  Elbow_R:                { t0: 0.73, t1: 0.84, off: [-1.50,  0.18, -0.42], rot: [-0.35,  0.50,  0.30], lock: 0.014 },
+  Forearm_L:              { t0: 0.75, t1: 0.86, off: [ 1.38,  0.08,  0.82], rot: [-0.32, -0.72, -0.34], lock: 0.018 },
+  Forearm_R:              { t0: 0.77, t1: 0.88, off: [-1.38,  0.08,  0.82], rot: [-0.32,  0.72,  0.34], lock: 0.018 },
+  WristPlate_L:           { t0: 0.79, t1: 0.89, off: [ 1.24, -0.04,  0.88], rot: [-0.26, -0.55, -0.25], lock: 0.014 },
+  WristPlate_R:           { t0: 0.80, t1: 0.90, off: [-1.24, -0.04,  0.88], rot: [-0.26,  0.55,  0.25], lock: 0.014 },
+  Hand_L:                 { t0: 0.82, t1: 0.92, off: [ 1.12, -0.18,  0.90], rot: [ 0.42, -0.48, -0.30], lock: 0.016 },
+  Hand_R:                 { t0: 0.83, t1: 0.93, off: [-1.12, -0.18,  0.90], rot: [ 0.42,  0.48,  0.30], lock: 0.016 },
+
+  // Phase 5: Helmet, Faceplate & Shoulder Cannon (0.85 - 1.00)
+  Helmet_Shell:           { t0: 0.85, t1: 0.94, off: [ 0.00,  1.05, -0.55], rot: [ 0.40,  0.00,  0.00], lock: 0.020 },
+  Faceplate:              { t0: 0.89, t1: 0.97, off: [ 0.00,  0.65,  0.85], rot: [-1.05,  0.00,  0.00], lock: 0.018 },
+  Shoulder_Cannon_Mount:  { t0: 0.91, t1: 0.98, off: [ 0.48,  0.95, -0.95], rot: [ 0.45, -0.40,  0.18], lock: 0.018 },
+  Shoulder_Cannon_Barrel: { t0: 0.94, t1: 1.00, off: [ 0.56,  1.08, -1.18], rot: [-0.55, -0.28,  0.00], lock: 0.016 }
 }
 
 function resolveWarMachinePartKey(nodeName, worldCenterX) {
@@ -83,7 +85,6 @@ export function buildWarMachineAssemblyRig(sourceModel, opts = {}) {
   const partMap = new Map()
   const localMat = new T.Matrix4()
   const vMid = new T.Vector3()
-  const tmpOrigin = new T.Vector3()
 
   for (const src of meshes) {
     localMat.copy(rootInv).multiply(src.matrixWorld)
@@ -143,7 +144,7 @@ export function buildWarMachineAssemblyRig(sourceModel, opts = {}) {
   lockRing.position.set(0, H * 0.72, 0.22 * heightScale)
   group.add(lockRing)
 
-  function applyPart(pm, u, originOffset = null) {
+  function applyPart(pm, u) {
     const ease = 1 - Math.pow(1 - u, 3)
     const inv = 1 - ease
     const snap = u > 0.86 && u < 1 ? Math.sin(((u - 0.86) / 0.14) * Math.PI) * pm.lock : 0
@@ -152,25 +153,20 @@ export function buildWarMachineAssemblyRig(sourceModel, opts = {}) {
     pm.holder.visible = u > 0.005
     if (!pm.holder.visible) return
 
-    if (originOffset) {
-      tmpOrigin.copy(originOffset).multiplyScalar(0.25).add(pm.off)
-      pm.group.position.copy(pm.restPos).addScaledVector(tmpOrigin, inv + snap)
-    } else {
-      pm.group.position.copy(pm.restPos).addScaledVector(pm.off, inv + snap)
-    }
+    pm.group.position.copy(pm.restPos).addScaledVector(pm.off, inv + snap)
     pm.group.rotation.set(pm.rot[0] * inv, pm.rot[1] * inv, pm.rot[2] * inv)
-    const sc = 0.82 + 0.18 * ease
+    const sc = 0.84 + 0.16 * ease
     pm.group.scale.setScalar(sc)
   }
 
-  function apply(progress, { originOffset = null, reverse = false, stayEquipped = false } = {}) {
+  function apply(progress, { reverse = false, stayEquipped = false } = {}) {
     const p = T.MathUtils.clamp(progress, 0, 1)
     const dirP = reverse ? (1 - p) : p
     group.visible = stayEquipped ? (dirP > 0.001) : (p > 0.001 && p < 0.999)
 
     for (const pm of partMeta) {
       const u = T.MathUtils.clamp((dirP - pm.t0) / (pm.t1 - pm.t0), 0, 1)
-      applyPart(pm, u, originOffset)
+      applyPart(pm, u)
     }
 
     const startPulse = dirP < 0.25 ? Math.sin((dirP / 0.25) * Math.PI) * 0.85 : 0
@@ -190,9 +186,8 @@ export function buildWarMachineAssemblyRig(sourceModel, opts = {}) {
     }
 
     function playFullSuitUp({
-      duration = 3.2,
+      duration = 5.2,
       reverse = false,
-      originOffset = null,
       stayEquipped = false,
       onUpdate = null,
       onComplete = null
@@ -202,15 +197,15 @@ export function buildWarMachineAssemblyRig(sourceModel, opts = {}) {
       group.visible = true
       masterTl = gsap.timeline({
         onUpdate: () => {
-          apply(state.progress, { originOffset, reverse, stayEquipped })
+          apply(state.progress, { reverse, stayEquipped })
           onUpdate?.(state.progress)
         },
         onComplete: () => {
-          apply(1, { originOffset, reverse, stayEquipped })
+          apply(1, { reverse, stayEquipped })
           onComplete?.()
         }
       })
-      masterTl.to(state, { progress: 1, duration, ease: 'power1.inOut' })
+      masterTl.to(state, { progress: 1, duration, ease: 'none' })
       return masterTl
     }
 
@@ -218,6 +213,7 @@ export function buildWarMachineAssemblyRig(sourceModel, opts = {}) {
   }
 
   return {
+    isWarMachine: true,
     group,
     parts: partMeta,
     apply,

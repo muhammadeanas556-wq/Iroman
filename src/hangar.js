@@ -649,7 +649,7 @@ export function hangar(world,hero,suits){
     activeOriginOffset.set(podPos.x-TONY_X,podPos.y-(labRoom.position.y+.15),podPos.z-TONY_Z)
     centerLight.color.setHex(suits[podIdx]?.color??0x6ef2ff)
     equipAnim=0
-    equipDur=suits[podIdx]?.slot===34?3.20:1.65
+    equipDur=suits[podIdx]?.slot===34?5.20:1.65
     hangarArmorState='equipping'
     equipOnDone=onDone
     if(tonyAvatar)tonyAvatar.visible=true
@@ -882,14 +882,14 @@ export function hangar(world,hero,suits){
           stands[equippedPodIdx].pilot.visible=false
         }
         activeAssembly.group.position.y=idleY
-        activeAssembly.group.rotation.y=idleRot+PI
+        activeAssembly.group.rotation.y=activeAssembly.isWarMachine?idleRot:(idleRot+PI)
         activeAssembly.apply(armP,{originOffset:activeOriginOffset,reverse:isRemoving,stayEquipped:true})
         centerLight.intensity=1.25+3.5*Math.sin(armP*PI)
         if(!isRemoving&&tonyAvatar)tonyAvatar.visible=armP<0.78
       }else if(isRemoving){
         activeAssembly.group.visible=true
         activeAssembly.group.position.y=idleY
-        activeAssembly.group.rotation.y=idleRot+PI
+        activeAssembly.group.rotation.y=activeAssembly.isWarMachine?idleRot:(idleRot+PI)
       }
 
       if(rawP>=1){

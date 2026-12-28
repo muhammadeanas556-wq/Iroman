@@ -325,7 +325,7 @@ export function createTonyArmorSystem(hero, hooks = {}) {
     } else {
       state = 'equipping'
       animT = 0
-      animDur = currentSuitSlot === 34 ? 3.20 : 1.50
+      animDur = currentSuitSlot === 34 ? 5.20 : 1.50
       arcPulse = 1.0
       if (tonyRoot) tonyRoot.visible = true
       setIronManSuitVisible(false)
