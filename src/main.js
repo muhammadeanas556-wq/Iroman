@@ -50,6 +50,7 @@ import {createTargetLock} from './target-lock.js'
 import {createMinimap} from './minimap.js'
 import {createUnderwaterWorld} from './underwater.js'
 import {createLaunchBay} from './launch-bay.js'
+import {createFallingGrab} from './falling-grab.js'
 import {hangar} from './hangar.js'
 import {createCrowd} from './pedestrians.js'
 const V=T.Vector3,clamp=T.MathUtils.clamp,by=id=>document.getElementById(id)
@@ -152,6 +153,7 @@ async function launch(){
  const heading=new V(),lateral=new V()
  const gear=equipment({scene,hero,pos,vel,eye,camera,trace,heading,notify,fx,sound,
    recharge:inc=>{power=Math.min(1,power+inc)}})
+ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier,city,notify,sound,fx})
  const externalFight=()=>!!(deckFight?.active||invasion?.active&&!invasion.won||missions?.fighting)
  const actions=pilotActions({externalFight,externalRay:(...args)=>deckFight?.ray(...args)??missions?.ray(...args),
   externalTarget:(...args)=>invasion?.target(...args)??missions?.target(...args),scene,camera,fx,land,trace,sound,notify,alarm:scene.userData.alarm,interceptHit:gear.intercept,
@@ -674,7 +676,7 @@ async function launch(){
    heading.copy(direction(yaw,pitch));lateral.set(Math.cos(yaw),0,-Math.sin(yaw))
    camDist=4.26;offset=.82;view.shadow()
  }
- function clearKeys(){touch?.clear();deckLoad=0;gear.release(true);preload=0;keys.clear();lmb=rmb=winding=queuedShot=false}
+ function clearKeys(){touch?.clear();deckLoad=0;gear.release(true);fallingGrab.release(true);preload=0;keys.clear();lmb=rmb=winding=queuedShot=false}
  function requestLock(){
    if(stepping||touch?.enabled||document.body.dataset.input==='gamepad')return
    if(document.pointerLockElement!==canvas){
@@ -1121,8 +1123,13 @@ async function launch(){
      }
      return
    }
-   if((k==='Backspace'||k==='KeyK')&&!e.repeat&&!avengerCtrl.isCustomHero&&!document.activeElement?.matches('input,textarea,[contenteditable]')){
-     if(k==='Backspace')e.preventDefault()
+   if(k==='KeyK'&&!e.repeat&&!avengerCtrl.isCustomHero&&!document.activeElement?.matches('input,textarea,[contenteditable]')){
+     e.preventDefault()
+     if(!isTonyHuman()&&!actions.holding&&!actions.busy)fallingGrab.toggle()
+     return
+   }
+   if(k==='Backspace'&&!e.repeat&&!avengerCtrl.isCustomHero&&!document.activeElement?.matches('input,textarea,[contenteditable]')){
+     e.preventDefault()
      tonyArmor?.toggleArmor?.()
      return
    }
@@ -2104,7 +2111,7 @@ async function launch(){
      minimap.setVisible(showMap)
      if(showMap)minimap.update(dt,pos.x,pos.z,yaw)
      if(mode==='play'){
-       actions.render(dt,yaw);if(!actions.dead)activateRift(dt);shoot();gear.draw();course.update(dt,eye(),camera,notify,sound.click);hud(dt);rideInfo()
+       actions.render(dt,yaw);if(!actions.dead)activateRift(dt);shoot();gear.draw();fallingGrab.update(dt,yaw);course.update(dt,eye(),camera,notify,sound.click);hud(dt);rideInfo()
      }else{
        view.showcase(bay.scene)
        return
@@ -2143,7 +2150,7 @@ addEventListener('touchstart',e=>{
 },{passive:false})
 addEventListener('error',e=>{__telemetry.errors++;__telemetry.lastErr=e.message;if(DEBUG)console.warn('[AEGIS Guard] Recovered runtime error:',e.message)})
 addEventListener('unhandledrejection',e=>{__telemetry.errors++;__telemetry.lastErr=String(e.reason);if(DEBUG)console.warn('[AEGIS Guard] Recovered rejection:',e.reason);e.preventDefault()})
- if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,tonyArmor,helicarrierDefense,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,launchBay,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
+ if(DEBUG)window.pilot={missions,launchMission,launchAgeOfUltron,avengerSelect,avengerCtrl,interiors,tonyArmor,helicarrierDefense,stormbreaker,mark50Nano,ironmanCharge,targetLock,adaptiveGraphics,gpuProbe,chargeIronMan,throwStormbreaker,heavyStormbreaker,preflight,touch,carrier,deckFight,invasion,visitMeridian,sound,options,pad,fx,projectiles,works30,pier,stats,acro,bay,launchBay,fallingGrab,port,actions,setSuit:(slot,init)=>setSuit(Math.max(0,PLAYABLE.indexOf(slot)),init),city,crowd,aero,menu,land,blocks,debris,hero,view,course,keys,pos,vel,reset,trace,breakAt,play,pause,pose,motion,cameraFrame,shoot,step(sec){frame(prev+sec*1000)},
   look(a,b){yaw=a;pitch=b}, setFly(v){flying=v},state:()=>({mode,suit,dusk:view.dusk,wingCarry,launchAssist,kneel,flare,brace,glideAge,glidePose,glidePrep,glideSide,combat:actions.stats(),equipment:gear.stats(),hitCount,drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,arrest:aero.settle,brakeAge:aero.phase,carve:aero.carve,slip:aero.slip,surge:aero.front.gain,maneuver:acro.name||aero.label,position:pos.toArray(),speed:vel.length(),flying,landed,power,boost,shockCD,time,yaw,pitch,scale,lastfps,render:{...scene.userData.frameInfo},mem:{...view.renderer.info.memory}})}
  if(!stepping){
    // Pre-compile city shaders asynchronously only on capable desktops after menu settles

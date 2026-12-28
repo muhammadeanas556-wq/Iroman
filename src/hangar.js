@@ -681,13 +681,24 @@ export function hangar(world,hero,suits){
   const post=instance(new T.BoxGeometry(.172,1,.341),gun)
   const pose=new T.Matrix4(),scaleRack=new T.Matrix4().makeScale(1,.922,1)
   active.scale.y=.922
+  const SUIT_NAME_BY_SLOT={
+    0:'Titan',
+    27:'Mark 85',
+    28:'Hulkbuster',
+    29:'Mark 46',
+    31:'Mark 85 Stormbreaker',
+    33:'Mark 1',
+    34:'War Machine'
+  }
   for(let i=0;i<n;i++){
     const stand=new T.Group(),rack=new T.Group()
-    const badge=plaque(i,suits[i].title,suits[i].color,plate)
+    const slotId=suits[i].slot
+    const displayName=SUIT_NAME_BY_SLOT[slotId]||suits[i].title
+    const badge=plaque(i,displayName,suits[i].color,plate)
     stand.add(rack,pilots[i],badge)
     cases.add(stand)
     pilots[i].position.y=.006
-    stands.push({stand,pilot:pilots[i],rack,badge})
+    stands.push({stand,pilot:pilots[i],rack,badge,slot:slotId,name:displayName})
   }
   const station=makePodium(hall,suits,{box,ring,drum,add,bake},
     {black,gun,tile,alloy,light,cold},shadow)

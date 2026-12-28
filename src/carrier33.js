@@ -320,5 +320,6 @@ export function carrier33(scene,hooks={}){
       activeFans,sections:panels.length,remaining,...broken.stats(),fans:fans.map(state),panels:panels.map(state)}
   }
   reset()
-  return {root,ray,rubbleRay:broken.rubbleRay,damage,update,reset,setAnchor,restoreHome,stats,hover,deckAt,world,local,get falling(){return falling},get wrecked(){return wrecked}}
+  function listFalling(){return []}
+  return {root,ray,rubbleRay:broken.rubbleRay,damage,update,reset,setAnchor,restoreHome,stats,hover,deckAt,world,local,listFalling,get falling(){return falling},get wrecked(){return wrecked}}
 }

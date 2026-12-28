@@ -2324,6 +2324,7 @@ export function createBuildings(scene,lots) {
     const drop=14.5*travelTime*travelTime;
     for(let j=a.parts.length-1;j>=0;j--){
       const part=a.parts[j],{mesh,start,reach,rows,equipment}=part;
+      if(part.grabbed)continue;
       if(part.done){
         if(!equipment)remove(mesh);
         a.parts.splice(j,1);continue;
@@ -2456,7 +2457,7 @@ export function createBuildings(scene,lots) {
           // roof in the air beyond the initial compression interval.
           // A single short building has only a few branches. Its rooftop
           // sockets and falling equipment must switch within two ticks.
-          const due=job.age>=.1||(job.started&&pending.size===1&&t.floors<=10&&!t.astoria);
+          const due=job.age>=.05||(job.started&&pending.size===1&&t.floors<=10&&!t.astoria);
           job.started=true;
           startDrop(t,due?Infinity:until);
         }
@@ -2516,5 +2517,16 @@ export function createBuildings(scene,lots) {
     if(!face||face.id!==hit.id||face.moving||face.normal.dot(hit.normal)<.96)return false;
     return traces.scuff(face,speed);
   }
-  return {ray,damage,update,reset,dispose,scuff,stats,towers,getBuildingHealth:id=>towerById.get(id)?.structHp??1,get backlog(){return {surfaces:surfaces.size,pending:pending.size,detail:detailing.size}},hardware:hardware.stats,get damagedArea(){return stats.area}};
+  function listFalling(){
+    const out=[];
+    for(const a of falling){
+      for(const part of a.parts){
+        if(!part.done&&part.mesh&&part.mesh.visible){
+          out.push({kind:'building',a,part,mesh:part.mesh,radius:Math.max(1.5,(part.height||4)*.45)});
+        }
+      }
+    }
+    return out;
+  }
+  return {ray,damage,update,reset,dispose,scuff,stats,towers,listFalling,getBuildingHealth:id=>towerById.get(id)?.structHp??1,get backlog(){return {surfaces:surfaces.size,pending:pending.size,detail:detailing.size}},hardware:hardware.stats,get damagedArea(){return stats.area}};
 }
