@@ -135,7 +135,7 @@ export function optics(renderer){
        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.804,.949,1.),.056*rays*fade*speedLines);
      }
    }
-   gl_FragColor.rgb+=.0105*(fract(412.219*sin(dot(gl_FragCoord.xy,vec2(71.3,124.1))))-.5);
+   gl_FragColor.rgb+=.003*(fract(412.219*sin(dot(gl_FragCoord.xy,vec2(71.3,124.1))))-.5);
  }`})
  let w=0,h=0
  let clouds=2

@@ -238,7 +238,7 @@ export async function makeView(canvas,video) {
   water.rotation.x=-Math.PI/2;water.position.y=-5.02;scene.add(water)
   const hw=detectDeviceProfile()
   const last=new V(1e5,0,0)
-  let ratio=1,renderScale=1,inShowcase=false,reflections=2,shadowInterval=.079,dirty=true,lastShadow=-Infinity,currentSpan=96
+  let ratio=1,renderScale=1,inShowcase=false,reflections=2,shadowInterval=.079,dirty=true,lastShadow=-Infinity,currentSpan=96,currentPreset=video?.preset||hw.recommendedPreset
   function sunset(value){
     dusk.value=+value
     weather.apply()
@@ -249,14 +249,21 @@ export async function makeView(canvas,video) {
     camera.aspect=w/h
     camera.updateProjectionMatrix()
     const coarse=matchMedia('(pointer:coarse)').matches||hw.isMobile
-    const pixelBudget=inShowcase?Math.max(w*h,coarse?w*h:hw.maxPixelBudgetDesktop):(coarse?hw.maxPixelBudgetMobile:hw.maxPixelBudgetDesktop)
-    const maxDpr=coarse?hw.maxDprMobile:hw.maxDprDesktop
-    // In Hangar showcase, respect low-tier/mobile DPR caps; supersample only on capable mid/high desktops.
+    const devDpr=devicePixelRatio||1
     const effScale=inShowcase?1.0:(ratio*renderScale)
-    const dpr=inShowcase
-      ?((hw.tier==='low'||coarse)?Math.min(devicePixelRatio||1,maxDpr):Math.min(Math.max(devicePixelRatio||1,1.35),1.75))
-      :Math.min(devicePixelRatio||1,maxDpr,Math.sqrt(pixelBudget/(w*h)))*effScale
-    renderer.setPixelRatio(dpr)
+    let dpr
+    if(currentPreset==='ultra'&&!coarse){
+      dpr=Math.min(devDpr,2.0)*effScale
+    }else if(currentPreset==='high'&&!coarse){
+      dpr=Math.min(devDpr,1.5)*effScale
+    }else{
+      const pixelBudget=inShowcase?Math.max(w*h,coarse?w*h:hw.maxPixelBudgetDesktop):(coarse?hw.maxPixelBudgetMobile:hw.maxPixelBudgetDesktop)
+      const maxDpr=coarse?hw.maxDprMobile:hw.maxDprDesktop
+      dpr=inShowcase
+        ?((hw.tier==='low'||coarse)?Math.min(devDpr,maxDpr):Math.min(Math.max(devDpr,1.25),1.75))
+        :Math.min(devDpr,maxDpr,Math.sqrt(pixelBudget/(w*h)))*effScale
+    }
+    renderer.setPixelRatio(Math.max(0.5,dpr))
     renderer.setSize(w,h,false)
   }
   function applyTextureQuality(level){
@@ -280,7 +287,8 @@ export async function makeView(canvas,video) {
     })
   }
   function configure(v){
-    const budget=getPresetBudget(v.preset)
+    currentPreset=v.preset||hw.recommendedPreset
+    const budget=getPresetBudget(currentPreset)
     const fxScale=[0.45,0.75,1.0][v.effects??2]??1.0
     const distScale=[0.55,0.78,1.0,1.25][v.viewDist??2]??1.0
     // CRITICAL: Keep camera.far at 4200 ALWAYS!
@@ -299,9 +307,9 @@ export async function makeView(canvas,video) {
     scene.userData.reflectionFar=Math.round(Math.min(hw.reflectionFar*1.2,budget.reflectionFar*distScale))
     scene.userData.stormbreakerLod=Math.max(hw.stormbreakerLodBias>1?1:0,budget.stormbreakerLod,v.effects===0?2:0)
     applyTextureQuality(v.textures)
-    const maxShadow=(hw.tier==='low'||isMobileDev)?512:hw.tier==='mid'?1024:3072
+    const maxShadow=isMobileDev?512:(currentPreset==='ultra'?3072:currentPreset==='high'?2048:hw.tier==='low'?512:hw.tier==='mid'?1024:3072)
     const size=v.preset==='low'?0:Math.min(maxShadow,[0,512,1024,3072][v.shadows])
-    const softType=v.shadows>=2&&hw.tier==='high'&&!isMobileDev?T.PCFSoftShadowMap:T.PCFShadowMap
+    const softType=v.shadows>=2&&!isMobileDev&&(currentPreset==='ultra'||currentPreset==='high'||hw.tier==='high')?T.PCFSoftShadowMap:T.PCFShadowMap
     if(renderer.shadowMap.type!==softType){
       renderer.shadowMap.type=softType
       sun.shadow.map?.dispose();sun.shadow.map=null

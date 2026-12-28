@@ -723,7 +723,7 @@ export function hangar(world,hero,suits){
     bgQueueStarted=true
     const keys=['tony','mark85','mark7','mark1','warmachine','hulkbuster','stormbreaker']
     let k=0
-    const gap=isMobHangar?550:320
+    const gap=isMobHangar?280:95
     function stepNext(){
       if(k>=keys.length)return
       // Pause background loading while equipping/removing or when outside Hangar
@@ -860,7 +860,7 @@ export function hangar(world,hero,suits){
         activeAssembly.group.position.y=idleY
         activeAssembly.group.rotation.y=idleRot+PI
         activeAssembly.apply(armP,{originOffset:activeOriginOffset,reverse:isRemoving,stayEquipped:true})
-        centerLight.intensity=3.4+4.5*Math.sin(armP*PI)
+        centerLight.intensity=1.25+3.5*Math.sin(armP*PI)
         if(!isRemoving&&tonyAvatar)tonyAvatar.visible=armP<0.78
       }else if(isRemoving){
         activeAssembly.group.visible=true
@@ -870,7 +870,7 @@ export function hangar(world,hero,suits){
 
       if(rawP>=1){
         applyTonyArcTap(0)
-        centerLight.intensity=3.4
+        centerLight.intensity=1.25
         if(isRemoving){
           restoreEquippedPod()
         }else{
