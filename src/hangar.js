@@ -5,6 +5,7 @@ import {Reflector} from 'three/addons/objects/Reflector.js'
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js'
 import {getTonyTemplate, getArcReactorTemplate, getWarMachinePartsTemplate, loadSuitAsset, preloadAllHangarSuits} from './mark85.js'
 import {buildSuitAssemblyRig} from './suit-assembly.js'
+import {buildWarMachineAssemblyRig} from './warmachine-assembly.js'
 import {buildTonyAnimationClips} from './tony-anims.js'
 import {detectDeviceProfile} from './device-tier.js'
 
@@ -577,12 +578,14 @@ export function hangar(world,hero,suits){
   function getOrBuildAssembly(podIdx){
     const slot=suits[podIdx]?.slot
     if(assemblyCache.has(slot))return assemblyCache.get(slot)
-    // Use the 32-part separated War Machine GLB when available for cinematic part-by-part assembly!
+    // Use the dedicated 32-part War Machine assembly system when available!
     const wmParts=slot===34?getWarMachinePartsTemplate():null
     const podPilot=stands[podIdx]?.pilot
     const src=wmParts||((podPilot&&podPilot.children.length>0)?podPilot:(slot>=27?hero.mark85?.statue?.(slot):null))
     if(!src)return null
-    const rig=buildSuitAssemblyRig(src,{glowColor:suits[podIdx]?.color??0x7ef4ff})
+    const rig=wmParts
+      ?buildWarMachineAssemblyRig(wmParts,{glowColor:suits[podIdx]?.color??0xff3b30})
+      :buildSuitAssemblyRig(src,{glowColor:suits[podIdx]?.color??0x7ef4ff})
     if(slot===28&&src!==podPilot)rig.group.scale.setScalar(.86)
     equipFx.add(rig.group)
     assemblyCache.set(slot,rig)
@@ -646,7 +649,7 @@ export function hangar(world,hero,suits){
     activeOriginOffset.set(podPos.x-TONY_X,podPos.y-(labRoom.position.y+.15),podPos.z-TONY_Z)
     centerLight.color.setHex(suits[podIdx]?.color??0x6ef2ff)
     equipAnim=0
-    equipDur=suits[podIdx]?.slot===34?2.55:1.65
+    equipDur=suits[podIdx]?.slot===34?3.20:1.65
     hangarArmorState='equipping'
     equipOnDone=onDone
     if(tonyAvatar)tonyAvatar.visible=true

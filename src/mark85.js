@@ -331,9 +331,9 @@ const RIGID_SUIT_SPECS = {
   },
   warmachine: {
     hipsY: 0.98, spineY: 1.14, spine1Y: 1.30, spine2Y: 1.46, neckY: 1.60, headY: 1.68,
-    shoulderX: 0.26, shoulderY: 1.50, elbowX: 0.41, elbowY: 1.26, handX: 0.54, handY: 1.00,
+    shoulderX: 0.26, shoulderY: 1.50, elbowX: 0.41, elbowY: 1.26, handX: 0.54, handY: 1.04,
     hipX: 0.12, kneeY: 0.50, ankleY: 0.15,
-    armCutX: 0.27, armMinY: 0.96, headCutY: 1.62, headCutX: 0.16,
+    armCutX: 0.27, armMinY: 0.86, headCutY: 1.62, headCutX: 0.16,
     soleOff: [0, -0.14, -0.04], palmOff: [0, -0.05, -0.05],
     legDamp: 0.92, armDamp: 0.96
   },
