@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {texture,triplanar,rimLight} from './missions37-tex.js'
 import {plain,hasModel} from './missions37-assets.js'
+import {createInvasionRelay} from './portal33.js'
 // Reusable building blocks for mission worlds. Everything is generated from
 // primitives, so missions add no asset files. Units are plain objects that the
 // mission world (missions37.js) updates, damages and ray-tests.
@@ -1336,23 +1337,20 @@ export function allyJet(w,x,y,z,{name='Viper-1',center=null,radius=140,alt=48,ph
 // Supports mortarTower (mortar-tower.glb), teslaTower (tesla-tower.glb), spawnPortal (enemy-spawn-portal.glb).
 // Fully integrated with Iron Man combat, Stormbreaker, electrical sparks, fire, smoke, gravity debris & mission objectives!
 const STRUCT_SPECS={
- mortarTower:{model:'mortarTower',name:'Mortar Defense Tower',hp:180,radius:2.4,height:5.4,scale:1.85,range:92,cool:3.4,electric:false},
- teslaTower:{model:'teslaTower',name:'Tesla Server Relay',hp:190,radius:2.4,height:7.6,scale:1.75,range:62,cool:2.4,electric:true},
- spawnPortal:{model:'spawnPortal',name:'Enemy Server Core',hp:220,radius:3.2,height:6.6,scale:1.9,range:0,cool:0,electric:true}
+ mortarTower:{model:'mortarTower',name:'Invasion Mortar Relay',hp:190,radius:2.8,height:9.6,scale:0.24,range:92,cool:3.4,electric:false,isHub:false},
+ teslaTower:{model:'teslaTower',name:'Invasion Server Relay',hp:200,radius:2.8,height:10.4,scale:0.26,range:64,cool:2.4,electric:true,isHub:false},
+ spawnPortal:{model:'spawnPortal',name:'Invasion Server Core',hp:240,radius:3.6,height:11.6,scale:0.24,range:0,cool:0,electric:true,isHub:true}
 }
 export function enemyStructure(w,kind,x,z,{yaw=0,objective='servers'}={}){
  const spec=STRUCT_SPECS[kind]||STRUCT_SPECS.teslaTower
  const u=base(w,'server',{w,hp:spec.hp,maxHp:spec.hp,radius:spec.radius,height:spec.height,
   blocks:true,targetable:true,blastMul:1.15,name:spec.name,kind,rest:rnd(1.0,2.2)})
  place(u,x,z,yaw)
- const glb=plain(spec.model)
- if(glb){
-  glb.scale.setScalar(spec.scale)
-  u.group.add(glb)
- }else{
-  B(palette.steel(),2.4,spec.height,2.4,0,spec.height*.5,0,u.group)
- }
+ const relay=createInvasionRelay(!!spec.isHub)
+ relay.mesh.scale.setScalar(spec.scale)
+ u.group.add(relay.mesh)
  u.update=dt=>{
+  relay.tick(w.time)
   w.applyGroundPhysics?.(u,dt)
   u.group.position.copy(u.pos)
   if(!u.alive){

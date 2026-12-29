@@ -2135,11 +2135,23 @@ export function createBuildings(scene,lots) {
       if(lost) {
         const held=new Set(intact.filter(p=>!p.gone))
         const {loose,count,roof}=checkSupport(t);
+        // Any remaining upper shape (awning, crown, plant, spire) whose supporting bays were destroyed must detach & fall
+        for(const part of intact)if(!part.gone&&part.b[1]>=4){
+          const sf=max(0,floor(part.b[1]/4)-1)
+          const i0=max(0,floor((part.b[0]-base)/stepX)),i1=min(nx-1,floor((part.b[3]-base-.01)/stepX))
+          const k0=max(0,floor((part.b[2]-back)/stepZ)),k1=min(nz-1,floor((part.b[5]-back-.01)/stepZ))
+          let hasSup=false
+          for(let kk=k0;kk<=k1&&!hasSup;kk++)for(let ii=i0;ii<=i1&&!hasSup;ii++){
+            if(grid[(sf*nz+kk)*nx+ii])hasSup=true
+          }
+          if(!hasSup){part.gone=true;held.delete(part)}
+        }
         for(const part of intact)if(part.gone){
           if(held.has(part)&&roof.some(a=>a.kind===part.kind&&a.b[0]===part.b[0]&&a.b[2]===part.b[2]))continue
           detach(t,part)
         }
         lostSupport(t);
+        t.blocks=pack(t,t.grid);
         if(loose){
           detached=true;
           stats.area+=count*stepX*stepZ;

@@ -22,7 +22,7 @@ const SKIP_SOLID=/^(Ground|Water|River|Road|Trench|Walkway|Boardwalk|Steps|Runwa
 
 export function buildCompound(w,key,{
  scale=1,offsetX=0,offsetZ=0,offsetY=null,yaw=0,
- hideGround=false,hidePattern=/^$/,maxSolidSpan=34
+ hideGround=false,hidePattern=/^$/,maxSolidSpan=95
 }={}){
  if(!hasModel(key))return null
  const g=plain(key)

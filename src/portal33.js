@@ -124,3 +124,12 @@ export function portal33(hole){
  }
  return {pylons,tick,towerClock,armor}
 }
+
+let cachedRelayGeo=null,cachedHubGeo=null
+export function createInvasionRelay(isHub=false){
+ const clock={value:new T.Vector3(0,1,0)}
+ const geo=isHub?(cachedHubGeo||=geometry('hub')):(cachedRelayGeo||=geometry('relay',[]))
+ const mesh=new T.Mesh(geo,finish(clock,false))
+ mesh.name=isHub?'InvasionServerCore':'InvasionServerRelay'
+ return {mesh,tick:(t)=>{clock.value.set(t+.25*Math.sin(t),1+.15*Math.sin(t*3.4),0)}}
+}

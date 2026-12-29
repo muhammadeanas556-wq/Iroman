@@ -44,9 +44,9 @@ export const KINDS={
 }
 export const available=kind=>!!(KINDS[kind]&&hasModel(KINDS[kind].model))
 
-// Building-Sized Giant Monster Titan (15.5 - 18.5 m tall, power level 65-100+, seismic shockwave slams!)
+// Building-Sized Giant Monster Titan (18.0 - 22.0 m tall, power level 65-100+, seismic shockwave slams!)
 // Reuses already-loaded mission monster GPU meshes/materials for ZERO extra VRAM or FPS drop!
-export function giantMonster(w,kind,x,z,{name='Colossus Titan',hp=75,targetHeight=16.5,dmg=26}={}){
+export function giantMonster(w,kind,x,z,{name='Colossus Titan',hp=75,targetHeight=19.5,dmg=26}={}){
  const K=KINDS[kind]
  if(!K||!hasModel(K.model))return null
  const u=monster(w,kind,x,z,{hp,boss:true,name})
@@ -117,8 +117,8 @@ function dealToPlayer(u,w,n,dir){
 }
 export function monster(w,kind,x,z,o={}){
  const baseK=KINDS[kind];const inst=baseK&&instance(baseK.model);if(!inst)return null
- // Uniform 1.35x size upgrade for all non-giant monsters (preserving proportions, hitboxes & animations!)
- const szMul=o.sizeMul??1.35
+ // Global scale boost across ALL missions so monsters look towering & imposing while keeping proportions!
+ const szMul=o.sizeMul??1.68
  const K=szMul===1?baseK:{...baseK,scale:baseK.scale*szMul,radius:baseK.radius*szMul,height:baseK.height*szMul,reach:baseK.reach*szMul,slam:baseK.slam?baseK.slam*szMul:baseK.slam}
  const gy=w.groundAt?w.groundAt(x,z):w.floor
  const g=new T.Group();w.root.add(g)
@@ -241,6 +241,33 @@ function locomote(u,speed){
  else{u.play('Run',.16,clamp(realSpd/max(.8,K.run),.65,1.5))}
 }
 const _me=new T.Euler(),_mq=new T.Quaternion(),_mtq=new T.Quaternion(),_monLos=new T.Vector3()
+// Modular Fire-Breath Particle Stream (replaces round projectile balls; easy to swap custom fire assets later)
+function spawnFireBreath(w,origin,aim,dist,dmg,owner){
+ const flameCount=min(14,max(7,Math.round(dist*0.42)))
+ const stepLen=min(dist+2,26)/flameCount
+ const p=origin.clone()
+ for(let i=0;i<flameCount;i++){
+  p.copy(origin).addScaledVector(aim,i*stepLen)
+  p.x+=rnd(-0.45,0.45)*(0.3+i/flameCount)
+  p.y+=rnd(-0.35,0.45)*(0.3+i/flameCount)
+  p.z+=rnd(-0.45,0.45)*(0.3+i/flameCount)
+  const col=i<3?0xfff08a:(i<8?0xff7a18:0xd93812)
+  const sz=(0.55+i*0.14)*(owner?.giant?1.65:1.0)
+  w.hooks.fx?.flash?.(p,col,sz*1.8,0.16)
+  w.dust?.(p.clone().add(new V(0,0.4,0)))
+ }
+ const hitPt=origin.clone().addScaledVector(aim,min(dist,26))
+ w.attackEnvironment?.(hitPt,owner?.giant?6.5:4.0,dmg*0.65,aim)
+ w.scorch?.(new V(hitPt.x,w.groundAt?w.groundAt(hitPt.x,hitPt.z):w.floor,hitPt.z),owner?.giant?4.6:3.0)
+ if(dist<=28){
+  const toP=w.chest().sub(origin)
+  const along=toP.dot(aim)
+  if(along>0&&along<28){
+   const perp=toP.addScaledVector(aim,-along).length()
+   if(perp<2.6+(along*0.12))dealToPlayer(owner,w,dmg,aim)
+  }
+ }
+}
 function setMonBone(u,name,rx,ry,rz,a){
  const b=u.rigBones?.[name],r0=u.rigRest?.[name];if(!b||!r0)return
  _mq.setFromEuler(_me.set(rx,ry,rz,'XYZ'))
@@ -592,23 +619,27 @@ function strike(u,w,dist,face){
   if(K.slam){
    w.hooks.fx?.wave(new V(sx,sy,sz),K.slam*1.35);w.hooks.kick?.(.10,.08)
    w.hooks.boom?.(new V(sx,sy,sz),new V(0,1,0),1.3)
+   w.attackEnvironment?.(new V(sx,sy+1.2,sz),K.slam*1.1,K.dmg,dir)
   }else{
    // Synchronized weapon-hand impact flash & sparks right where the sword/axe/claw strikes!
    const wPt=u.rigBones?.RightHand?u.rigBones.RightHand.getWorldPosition(new V()):new V(sx,sy+1.2,sz)
    w.hooks.fx?.flash(wPt,0xff6a3a,3.4,.13)
    w.hooks.fx?.hit?.(wPt,dir,.45)
+   w.attackEnvironment?.(wPt,u.radius+2.4,K.dmg,dir)
   }
   if(pDist<=effReach&&vertOk&&facingOk)dealToPlayer(u,w,K.dmg,dir)
   return
  }
- const o=new V(u.pos.x+sin(u.yaw)*.9,u.pos.y+K.height*.78,u.pos.z+cos(u.yaw)*.9)
- const aim=new V().subVectors(w.chest(),o)
+ const mouthPos=u.rigBones?.Head
+  ? u.rigBones.Head.getWorldPosition(new V()).add(new V(sin(u.yaw)*0.45,0.1,cos(u.yaw)*0.45))
+  : new V(u.pos.x+sin(u.yaw)*(u.radius*0.7+0.5),u.pos.y+K.height*.82,u.pos.z+cos(u.yaw)*(u.radius*0.7+0.5))
+ const aim=new V().subVectors(w.chest(),mouthPos)
  const d=aim.length();aim.normalize()
  if(K.style==='spitter'){
   const sp=.03+d*.0008;aim.x+=rnd(-sp,sp);aim.y+=rnd(-sp,sp);aim.z+=rnd(-sp,sp);aim.normalize()
-  w.fireBolt(o,aim,{speed:34,dmg:K.dmg,owner:u,color:0xa6ff3a,life:2.6})
+  w.fireBolt(mouthPos,aim,{speed:34,dmg:K.dmg,owner:u,color:0xa6ff3a,life:2.6})
  }else{
-  w.fireBolt(o,aim,{speed:24,dmg:0,owner:u,color:0xff6a1a,shell:true,life:d/24+.8,blast:{r:4.6,dmg:K.dmg+6,player:K.dmg-6}})
+  spawnFireBreath(w,mouthPos,aim,d,K.dmg,u)
  }
- w.hooks.fx?.flash(o,K.style==='spitter'?0xa6ff3a:0xff7a2a,2,.12);w.hooks.sound?.combat('hostile')
+ w.hooks.fx?.flash(mouthPos,K.style==='spitter'?0xa6ff3a:0xff7a2a,2.6,.16);w.hooks.sound?.combat('hostile')
 }

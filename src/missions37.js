@@ -255,9 +255,9 @@ export function makeMissions(scene,hooks){
  }
  w.collide=(pos,r,self,hard=false)=>{
   let pushed=false
-  const y=pos.y
+  const y=pos.y, hSpan=max(1.7,self?.height||2.4)
   for(const s of w.solids){
-   if(!s.walk||s.min.y>y+1.7||s.max.y<y+.3)continue
+   if(!s.walk||s.min.y>y+hSpan||s.max.y<y+.3)continue
    const cx=clamp(pos.x,s.min.x,s.max.x),cz=clamp(pos.z,s.min.z,s.max.z)
    let dx=pos.x-cx,dz=pos.z-cz,d2=dx*dx+dz*dz
    if(d2>=r*r)continue
@@ -276,15 +276,32 @@ export function makeMissions(scene,hooks){
    pushed=true;const k=(rr-d)/d;pos.x+=dx*k;pos.z+=dz*k
   }
   if(def?.inCity&&hooks.cityBlock){
-   // Keep ground monsters cleanly outside real Free-Flight City skyscrapers
-   for(const dir of [new V(1,0,0),new V(-1,0,0),new V(0,0,1),new V(0,0,-1)]){
-    const h=hooks.cityBlock(new V(pos.x,pos.y+1.1,pos.z),dir,r+.15,0)
-    if(h&&h.distance<r+.1){pos.x-=dir.x*(r+.12-h.distance);pos.z-=dir.z*(r+.12-h.distance);pushed=true}
+   // 8-direction + multi-height city building collision so monsters & titans never clip through corners or walls
+   const D8=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]]
+   const hLevels=hSpan>4?[1.1,min(6.5,hSpan*.45)]:[1.1]
+   for(const hy of hLevels){
+    for(const [dx,dz] of D8){
+     const h=hooks.cityBlock(new V(pos.x,pos.y+hy,pos.z),new V(dx,0,dz),r+.2,0)
+     if(h&&h.distance<r+.14){pos.x-=dx*(r+.16-h.distance);pos.z-=dz*(r+.16-h.distance);pushed=true}
+    }
    }
   }
   const b=w.bounds
   pos.x=clamp(pos.x,b.x0,b.x1);pos.z=clamp(pos.z,b.z0,b.z1)
   return pushed
+ }
+ w.attackEnvironment=(pt,radius,dmg,dir)=>{
+  if(def?.inCity&&hooks.cityDamage){
+   hooks.cityDamage(pt,max(3.2,radius),dir||new V(0,-1,0))
+  }
+  for(const u of w.units){
+   if(!u.alive||u.type!=='server')continue
+   if(u.pos.distanceTo(pt)<=radius+u.radius+1.5){
+    u.hp=max(0,u.hp-dmg)
+    u.flash=1
+    if(u.hp<=0&&u.alive){u.alive=false;u.onDeath?.()}
+   }
+  }
  }
  w.noise=(p,radius,src)=>{
   for(const u of w.units){
@@ -682,7 +699,12 @@ export function makeMissions(scene,hooks){
    for(const [skind,fDist,sOff] of structDefs){
     const sx=basePos.x+fwdX*fDist+sideX*sOff
     const sz=basePos.z+fwdZ*fDist+sideZ*sOff
-    enemyStructure(w,skind,sx,sz,{yaw:yaw0+Math.PI,objective:'servers'})
+    const srv=enemyStructure(w,skind,sx,sz,{yaw:yaw0+Math.PI,objective:'servers'})
+    if(srv?.pos){
+     w.collide(srv.pos,(srv.radius||3)+3.5,srv,true)
+     srv.pos.y=w.groundAt(srv.pos.x,srv.pos.z)
+     if(srv.group)srv.group.position.copy(srv.pos)
+    }
    }
    if(!w.obj('servers')){
     w.objectives.push({id:'servers',kind:'side',text:'Destroy enemy server & defense installations',count:0,max:structDefs.length,hidden:false,done:false,failed:false})

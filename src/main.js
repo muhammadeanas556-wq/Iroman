@@ -447,6 +447,7 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
    boom:(p,n,s)=>debris.hit(p,n,s),cue:name=>sound.combat(name)})
  missions=makeMissions(scene,{camera,notify,fx,sound,breakAt,debris,
    cityBlock:(o,d,l,r)=>blocks.ray(o,d,l,r),
+   cityDamage:(p,r,d)=>blocks.damage(p,r,d),
    cityGround:(x,z)=>land.ground(x,z),
    getIronManClone:()=>hero.mark85?.statue?.(27)||null,
    updateMission13Hud:st=>mission13Hud.update({...st,cooldowns:avengerCtrl.cooldowns,rage:avengerCtrl.rage}),
