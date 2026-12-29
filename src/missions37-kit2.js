@@ -202,16 +202,17 @@ export function powerStation(w, x, z, { name = 'City Power Station', hp = 450 } 
 
 // ---- Flying Enemy Battlesuits & Fighter Jets -------------------------------------------
 export function battlesuit(w, x, y, z, { name = 'Enemy Battlesuit', hp = 175, speed = 20, color = 0x3b4e3c } = {}) {
-  const u = base(w, 'battlesuit', { w, hp, radius: 1.5, height: 2.6, blocks: false, targetable: true, name, speed, rest: rnd(.6, 1.5), bob: rnd(0, 6) })
+  const u = base(w, 'battlesuit', { w, hp, radius: 4.8, height: 8.3, blocks: false, targetable: true, name, speed, rest: rnd(.6, 1.5), bob: rnd(0, 6) })
   u.pos.set(x, w.floor + y, z); u.group.position.copy(u.pos)
   const m = new T.MeshStandardMaterial({ color, roughness: .35, metalness: .72, emissive: 0xff6a2a, emissiveIntensity: 0 })
-  K.B(m, 1.1, 1.3, .75, 0, 1.5, 0, u.group)
-  K.S(m, .38, 0, 2.35, 0, u.group)
-  K.B(K.palette.lamp(), .45, .14, .2, 0, 2.38, .35, u.group)
+  const bodyG = new T.Group(); bodyG.scale.setScalar(3.2); u.group.add(bodyG)
+  K.B(m, 1.1, 1.3, .75, 0, 1.5, 0, bodyG)
+  K.S(m, .38, 0, 2.35, 0, bodyG)
+  K.B(K.palette.lamp(), .45, .14, .2, 0, 2.38, .35, bodyG)
   for (const s of [-1, 1]) {
-    K.B(m, .42, 1.1, .42, s * .8, 1.45, .1, u.group)
-    K.B(m, .45, 1.1, .45, s * .32, .55, 0, u.group)
-    K.C(K.palette.hot(), .22, .5, s * .32, -.15, 0, u.group)
+    K.B(m, .42, 1.1, .42, s * .8, 1.45, .1, bodyG)
+    K.B(m, .45, 1.1, .45, s * .32, .55, 0, bodyG)
+    K.C(K.palette.hot(), .22, .5, s * .32, -.15, 0, bodyG)
   }
   u.update = dt => {
     if (!u.alive) return
@@ -227,7 +228,7 @@ export function battlesuit(w, x, y, z, { name = 'Enemy Battlesuit', hp = 175, sp
     u.rest -= dt
     if (u.rest <= 0 && u.pos.distanceTo(tgt) < 110) {
       u.rest = rnd(1.0, 1.8)
-      const o = u.pos.clone().add(new V(sin(u.yaw) * 1.2, 1.5, cos(u.yaw) * 1.2))
+      const o = u.pos.clone().add(new V(sin(u.yaw) * 3.8, 4.8, cos(u.yaw) * 3.8))
       w.fireBolt(o, tgt.clone().sub(o).normalize(), { speed: 68, dmg: 7, owner: u, color: 0xff6230, life: 2.2 })
       w.hooks.sound?.combat('hostile')
     }
@@ -476,7 +477,7 @@ export function giantCannon(w, x, z, { name = 'Colossus Energy Cannon', hp = 900
 export function dragon(w, x, y, z, { kind = 'fire', name = null, hp = 320, center, radius = 78, alt = 32, phase = 0 } = {}) {
   const isIce = kind === 'ice'
   const label = name || (isIce ? 'Frostfire Ice Dragon' : 'Doomfire Dragon')
-  const u = base(w, 'dragon', { w, hp, radius: 7.4, height: 6.2, flying: true, blocks: false, targetable: true, name: label, kind, center: center.clone(), orbitR: radius, alt, angle: phase, rest: rnd(1.2, 2.0) })
+  const u = base(w, 'dragon', { w, hp, radius: 12.0, height: 10.2, flying: true, blocks: false, targetable: true, name: label, kind, center: center.clone(), orbitR: radius, alt, angle: phase, rest: rnd(1.2, 2.0) })
   u.pos.set(x, w.floor + y, z); u.group.position.copy(u.pos)
 
   const modelKey = isIce ? 'iceDragon' : 'fireDragon'
@@ -484,7 +485,7 @@ export function dragon(w, x, y, z, { kind = 'fire', name = null, hp = 320, cente
   let wings = null, tail = null, scaleM = null
   if (inst) {
     const m = inst.scene
-    m.scale.setScalar(2.9)
+    m.scale.setScalar(4.8)
     u.group.add(m); u.model = m; u.mats = inst.mats
     const mixer = new T.AnimationMixer(m), acts = {}
     for (const c of inst.clips || []) {
@@ -533,7 +534,7 @@ export function dragon(w, x, y, z, { kind = 'fire', name = null, hp = 320, cente
     u.rest -= dt
     if (u.rest <= 0 && u.pos.distanceTo(tgt) < 190) {
       u.rest = rnd(1.4, 2.2)
-      const mouth = u.pos.clone().add(new V(sin(u.yaw) * 8.5, 3.2, cos(u.yaw) * 8.5))
+      const mouth = u.pos.clone().add(new V(sin(u.yaw) * 14.0, 5.2, cos(u.yaw) * 14.0))
       const dir = tgt.clone().sub(mouth).normalize()
       w.fireBolt(mouth, dir, { speed: 54, dmg: 0, owner: u, color: breathColor, shell: true, life: 3.4, blast: { r: 6.5, dmg: 38, player: 18 } })
       w.hooks.fx?.flash(mouth, breathColor, 4.4, .16); w.hooks.sound?.impact?.(true)
@@ -550,7 +551,7 @@ export function dragon(w, x, y, z, { kind = 'fire', name = null, hp = 320, cente
 // ---- FINAL BOSS: VICTOR VON DOOM (100 HP, Enlarged 4.2m + Full Procedural Animation!) --
 export function victorVonDoom(w, x, z, { center, roam = 165, hp = 100, onPhase = null, onSummon = null } = {}) {
   const u = base(w, 'doom', {
-    w, hp, maxHp: hp, radius: 2.25, height: 4.35, blocks: false, targetable: true, boss: true,
+    w, hp, maxHp: hp, radius: 4.8, height: 9.6, blocks: false, targetable: true, boss: true,
     name: 'VICTOR VON DOOM', center: center.clone(), roam, phase: 1, act: 'stalk', actT: 2.4,
     shieldOn: false, shieldT: 0, fireT: 0, beamTarget: new V(), stunT: 0, hovered: 0, onPhase, onSummon,
     doomBones: {}, doomRest: {},
@@ -558,14 +559,14 @@ export function victorVonDoom(w, x, z, { center, roam = 165, hp = 100, onPhase =
   })
   u.pos.set(x, w.groundAt ? w.groundAt(x, z) : w.floor, z); u.group.position.copy(u.pos)
 
-  // Mount Victor Von Doom (doom.glb), enlarged to 4.2m tall for clear visibility & targeting!
+  // Mount Victor Von Doom (doom.glb), enlarged to giant 9.5m tall for clear visibility & targeting!
   const inst = hasModel('doom') ? instance('doom') : null
   if (inst) {
     const m = inst.scene
     m.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(m), sz = new V()
     box.getSize(sz)
-    const sc = sz.y > 0.05 ? 4.2 / sz.y : 1.3
+    const sc = sz.y > 0.05 ? 9.5 / sz.y : 2.95
     m.scale.setScalar(sc)
     m.position.y = -box.min.y * sc
     u.group.add(m); u.model = m; u.mats = inst.mats
@@ -584,13 +585,13 @@ export function victorVonDoom(w, x, z, { center, roam = 165, hp = 100, onPhase =
     K.S(armor, .52, 0, 3.7, .15, u.group)
     K.B(glow, .55, .14, .18, 0, 3.75, .65, u.group)
   }
-  u.anim = createCharacterAnimator(u.group, u.model, { role: 'doom', forwardSign: 1, height: 4.2 })
+  u.anim = createCharacterAnimator(u.group, u.model, { role: 'doom', forwardSign: 1, height: 9.5 })
 
   // Mystic Aura of Haazareth (emerald energy dome) + glowing rune halo + Doom Beam laser!
   const auraM = new T.MeshBasicMaterial({ color: 0x2cff7a, transparent: true, opacity: .24, wireframe: true, depthWrite: false, toneMapped: false })
-  const aura = new T.Mesh(unitSphere, auraM); aura.scale.setScalar(4.1); aura.position.y = 2.2; aura.visible = false; u.group.add(aura); u.aura = aura
+  const aura = new T.Mesh(unitSphere, auraM); aura.scale.setScalar(9.0); aura.position.y = 4.8; aura.visible = false; u.group.add(aura); u.aura = aura
   const haloM = new T.MeshBasicMaterial({ color: 0x32ff82, transparent: true, opacity: .7, side: T.DoubleSide, depthWrite: false, toneMapped: false })
-  const halo = new T.Mesh(unitTorus, haloM); halo.rotation.x = PI / 2; halo.scale.setScalar(3.2); halo.position.y = .15; u.group.add(halo); u.halo = halo
+  const halo = new T.Mesh(unitTorus, haloM); halo.rotation.x = PI / 2; halo.scale.setScalar(7.0); halo.position.y = .15; u.group.add(halo); u.halo = halo
   const beamM = new T.MeshBasicMaterial({ color: 0x4cff84, transparent: true, opacity: .88, toneMapped: false, depthWrite: false })
   const beamMesh = new T.Mesh(unitBox, beamM); beamMesh.visible = false; w.root.add(beamMesh); u.beamMesh = beamMesh
 

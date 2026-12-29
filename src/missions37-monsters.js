@@ -46,12 +46,12 @@ export const available=kind=>!!(KINDS[kind]&&hasModel(KINDS[kind].model))
 
 // Building-Sized Giant Monster Titan (18.0 - 22.0 m tall, power level 65-100+, seismic shockwave slams!)
 // Reuses already-loaded mission monster GPU meshes/materials for ZERO extra VRAM or FPS drop!
-export function giantMonster(w,kind,x,z,{name='Colossus Titan',hp=75,targetHeight=19.5,dmg=26}={}){
+export function giantMonster(w,kind,x,z,{name='Colossus Titan',hp=75,targetHeight=24.5,dmg=26}={}){
  const K=KINDS[kind]
  if(!K||!hasModel(K.model))return null
  const u=monster(w,kind,x,z,{hp,boss:true,name})
  if(!u)return null
- const mult=clamp(targetHeight/max(2.2,K.height),2.4,6.2)
+ const mult=clamp(targetHeight/max(2.2,K.height),3.2,8.5)
  u.giant=true;u.boss=true;u.name=name;u.hp=hp;u.maxHp=hp
  u.radius=clamp(K.radius*mult*.72,3.6,5.4)
  u.height=targetHeight
@@ -118,7 +118,7 @@ function dealToPlayer(u,w,n,dir){
 export function monster(w,kind,x,z,o={}){
  const baseK=KINDS[kind];const inst=baseK&&instance(baseK.model);if(!inst)return null
  // Global scale boost across ALL missions so monsters look towering & imposing while keeping proportions!
- const szMul=o.sizeMul??1.68
+ const szMul=o.sizeMul??3.15
  const K=szMul===1?baseK:{...baseK,scale:baseK.scale*szMul,radius:baseK.radius*szMul,height:baseK.height*szMul,reach:baseK.reach*szMul,slam:baseK.slam?baseK.slam*szMul:baseK.slam}
  const gy=w.groundAt?w.groundAt(x,z):w.floor
  const g=new T.Group();w.root.add(g)

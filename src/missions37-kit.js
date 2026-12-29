@@ -376,9 +376,9 @@ function animateCreature(u,w,dt){
  m.upper.scale.y=1+.018*sin(w.time*2.2+u.id)
 }
 export function soldier(w,x,z,o={}){
- const role=o.role||'rifle',R=ROLES[role],sc=(R.scale||1)*1.35
+ const role=o.role||'rifle',R=ROLES[role],sc=(R.scale||1)*3.6
  const u=base(w,'soldier',{w,hp:R.hp,radius:.45*sc,height:1.9*sc,role,R})
- const model=soldierModel(role,u);model.group.scale.setScalar(1.35);u.model=model;u.group.add(model.group)
+ const model=soldierModel(role,u);model.group.scale.setScalar(3.6);u.model=model;u.group.add(model.group)
  place(u,x,z,o.yaw||0)
  Object.assign(u,{state:'idle',route:o.route||null,leg:o.route?1:0,wait:rnd(0,2),seen:0,look:rnd(0,.3),
   burst:0,fireT:0,rest:rnd(.4,1.2),last:new V(),strafe:rnd(0,1)<.5?-1:1,strafeT:rnd(1,2.5),walk:0,stuck:0,fall:0,raise:0,hold:o.hold||false,
@@ -414,7 +414,7 @@ function soldierAI(u,w,dt){
   const cone=u.state==='idle'?1.25:3.2
   const diff=abs(wrap(face-u.yaw))
   let can=dist<R.sight*(u.state==='idle'?1:1.4)&&diff<cone
-  if(can)can=w.los(new V(u.pos.x,u.pos.y+1.6,u.pos.z),w.chest())
+  if(can)can=w.los(new V(u.pos.x,u.pos.y+u.height*.82,u.pos.z),w.chest())
   u.seen=can?1:0
   if(can){
    u.last.copy(w.player)
@@ -457,7 +457,7 @@ function soldierAI(u,w,dt){
    if(u.fireT<=0&&u.raise>.9){
     u.burst--;u.fireT=R.gap/(w.director?.directive?.difficultyScale||1)
     u.recoil=.18
-    const o=new V(u.pos.x+sin(u.yaw)*.6,u.pos.y+1.4,u.pos.z+cos(u.yaw)*.6)
+    const o=new V(u.pos.x+sin(u.yaw)*(u.radius*1.35),u.pos.y+u.height*.74,u.pos.z+cos(u.yaw)*(u.radius*1.35))
     const dir=new V().subVectors(w.chest(),o).normalize()
     const sp=R.spread+dist*.0011
     dir.x+=rnd(-sp,sp);dir.y+=rnd(-sp,sp);dir.z+=rnd(-sp,sp);dir.normalize()
@@ -1101,10 +1101,10 @@ export function turret(w,x,y,z,{name='AA turret',hp=160,range=125,aa=true,fireRa
 
 // ---- Hunter drone (flying unit) ------------------------------------------------------
 export function drone(w,x,y,z,{name='Hunter drone',hp=95,targetFn=null,speed=22}={}){
- const u=base(w,'drone',{w,hp,maxHp:hp,radius:2.1,height:2.1,flying:true,blocks:false,targetable:true,blastMul:1.2,name,
+ const u=base(w,'drone',{w,hp,maxHp:hp,radius:4.4,height:4.4,flying:true,blocks:false,targetable:true,blastMul:1.2,name,
   targetFn,speed,rest:rnd(.5,1.2),bob:rnd(0,6)})
  u.pos.set(x,w.floor+y,z);u.group.position.copy(u.pos)
- u.group.scale.setScalar(1.5)
+ u.group.scale.setScalar(3.2)
  const hull=new T.MeshStandardMaterial({color:0x363c44,roughness:.35,metalness:.75,emissive:0xff7a3a,emissiveIntensity:0})
  B(hull,2.1,.7,2.4,0,.7,0,u.group)
  for(const s of [-1,1]){B(palette.steel(),1.2,.2,.7,s*1.5,.75,-.1,u.group);C(palette.hot(),.22,.35,s*1.9,.55,-.1,u.group)}
@@ -1337,9 +1337,9 @@ export function allyJet(w,x,y,z,{name='Viper-1',center=null,radius=140,alt=48,ph
 // Supports mortarTower (mortar-tower.glb), teslaTower (tesla-tower.glb), spawnPortal (enemy-spawn-portal.glb).
 // Fully integrated with Iron Man combat, Stormbreaker, electrical sparks, fire, smoke, gravity debris & mission objectives!
 const STRUCT_SPECS={
- mortarTower:{model:'mortarTower',name:'Invasion Mortar Relay',hp:190,radius:2.8,height:9.6,scale:0.24,range:92,cool:3.4,electric:false,isHub:false},
- teslaTower:{model:'teslaTower',name:'Invasion Server Relay',hp:200,radius:2.8,height:10.4,scale:0.26,range:64,cool:2.4,electric:true,isHub:false},
- spawnPortal:{model:'spawnPortal',name:'Invasion Server Core',hp:240,radius:3.6,height:11.6,scale:0.24,range:0,cool:0,electric:true,isHub:true}
+ mortarTower:{model:'mortarTower',name:'Invasion Mortar Relay',hp:190,radius:4.8,height:55.5,scale:1.0,range:115,cool:3.4,electric:false,isHub:false},
+ teslaTower:{model:'teslaTower',name:'Invasion Server Relay',hp:200,radius:4.8,height:55.5,scale:1.0,range:90,cool:2.4,electric:true,isHub:false},
+ spawnPortal:{model:'spawnPortal',name:'Invasion Server Core',hp:240,radius:7.5,height:55.5,scale:1.0,range:0,cool:0,electric:true,isHub:true}
 }
 export function enemyStructure(w,kind,x,z,{yaw=0,objective='servers'}={}){
  const spec=STRUCT_SPECS[kind]||STRUCT_SPECS.teslaTower

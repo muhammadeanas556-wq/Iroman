@@ -165,23 +165,23 @@ function spawnLokiBoss(w, x, z, center) {
   const built = cloneAvengerModel('loki')
   let lokiMesh = null
   if (built?.scene) {
-    // Imposing Boss scale (1.65x -> ~3.26m tall, clearly visible & well-proportioned vs Avengers, 18-bone rigged!)
-    built.scene.scale.setScalar(1.65)
+    // Giant Boss scale (4.2x -> ~8.3m tall, imposing giant god vs Iron Man!)
+    built.scene.scale.setScalar(4.2)
     g.add(built.scene)
     lokiMesh = built.scene
   } else {
-    const body = new T.Mesh(new T.CapsuleGeometry(0.55, 1.9, 6, 12), new T.MeshStandardMaterial({ color: 0x125a32, metalness: 0.45, roughness: 0.35 }))
-    body.position.y = 1.65
+    const body = new T.Mesh(new T.CapsuleGeometry(1.4, 4.8, 6, 12), new T.MeshStandardMaterial({ color: 0x125a32, metalness: 0.45, roughness: 0.35 }))
+    body.position.y = 4.1
     g.add(body)
     lokiMesh = body
   }
-  const lokiAnim = createCharacterAnimator(g, lokiMesh, { role: 'loki', forwardSign: 1, height: 3.3 })
+  const lokiAnim = createCharacterAnimator(g, lokiMesh, { role: 'loki', forwardSign: 1, height: 8.3 })
   // Glowing green scepter energy halo + mystic ring
   const aura = new T.Mesh(
-    new T.TorusGeometry(1.9, 0.08, 8, 28).rotateX(PI / 2),
+    new T.TorusGeometry(4.2, 0.16, 8, 28).rotateX(PI / 2),
     new T.MeshBasicMaterial({ color: 0x2cff7a, transparent: true, opacity: 0.72, toneMapped: false })
   )
-  aura.position.y = 0.18
+  aura.position.y = 0.22
   g.add(aura)
 
   const u = {
@@ -192,8 +192,8 @@ function spawnLokiBoss(w, x, z, center) {
     name: 'LOKI — GOD OF MISCHIEF',
     hp: 100,
     maxHp: 100,
-    radius: 1.65,
-    height: 3.3,
+    radius: 4.0,
+    height: 8.3,
     shape: 'cyl',
     pos: new V(x, w.groundAt ? w.groundAt(x, z) : w.floor, z),
     anim: lokiAnim,
@@ -223,7 +223,7 @@ function spawnLokiBoss(w, x, z, center) {
     const dg = new T.Group()
     const clone = cloneAvengerModel('loki')
     if (clone?.scene) {
-      clone.scene.scale.setScalar(1.32)
+      clone.scene.scale.setScalar(3.4)
       clone.scene.traverse(o => {
         if (!o.isMesh) return
         for (const m of [].concat(o.material)) {
@@ -237,7 +237,7 @@ function spawnLokiBoss(w, x, z, center) {
     }
     const dec = {
       type: 'loki_illusion', team: 'enemy', alive: true, hp: 35, maxHp: 35,
-      radius: 1.2, height: 2.6, shape: 'cyl', pos: new V(dx, w.floor, dz),
+      radius: 3.0, height: 6.8, shape: 'cyl', pos: new V(dx, w.floor, dz),
       group: dg, id: w.nextId++, flash: 0, age: 0, blastMul: 1, targetable: true
     }
     dg.position.copy(dec.pos)
