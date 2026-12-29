@@ -15,7 +15,7 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url))
 const GAME_HTML_PATH = join(HERE, '_game.html')
 const GATE_HTML_PATH = join(HERE, '_gate.html')
-const CHUNK_SIZE = 3300 * 1024 // ~3.2 MiB per chunk (safely under Vercel 4.5 MB limit, fewer round-trips)
+const CHUNK_SIZE = 2000 * 1024 // ~1.95 MiB per chunk (fast first chunk, safely under Vercel 4.5 MB limit even after JSON escaping)
 
 let cachedGate = null
 let cachedGame = null
@@ -67,7 +67,8 @@ export default async function handler(req, res) {
       res.statusCode = 200
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
       res.end(gameHtml)
-    } catch {
+    } catch (e) {
+      logSecurityEvent('gate_bundle_error', { message: e?.code || e?.name || 'read_error' })
       res.status(503).json({ error: 'Game bundle unavailable. Run npm run build.' })
     }
     return

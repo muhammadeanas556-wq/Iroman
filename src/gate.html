@@ -196,6 +196,52 @@
         if (err.textContent) err.textContent = ''
       })
 
+      async function fetchWithTimeout(url, options, timeoutMs) {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), timeoutMs)
+        try {
+          return await fetch(url, { ...options, signal: controller.signal })
+        } finally {
+          clearTimeout(timer)
+        }
+      }
+
+      async function fetchGatePart(grant, part, attempts = 2) {
+        let lastErr = null
+        for (let attempt = 0; attempt <= attempts; attempt++) {
+          try {
+            const res = await fetchWithTimeout('/api/gate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ grant, part })
+            }, 25000)
+            if (!res.ok) {
+              const gErr = await res.json().catch(() => ({}))
+              const msg = gErr.error || ('HTTP ' + res.status)
+              if (res.status === 401 || res.status === 403 || res.status === 400) {
+                const fatal = new Error(msg)
+                fatal.fatal = true
+                throw fatal
+              }
+              throw new Error(msg)
+            }
+            const data = await res.json()
+            if (typeof data.chunk !== 'string') {
+              throw new Error('Malformed game chunk (' + part + ')')
+            }
+            return data
+          } catch (e) {
+            lastErr = e && e.name === 'AbortError' ? new Error('Request timed out') : e
+            if (lastErr && lastErr.fatal) throw lastErr
+            if (attempt < attempts) {
+              await new Promise(r => setTimeout(r, 600 * (attempt + 1)))
+            }
+          }
+        }
+        throw lastErr || new Error('Failed to load game chunk')
+      }
+
       form.addEventListener('submit', async (e) => {
         e.preventDefault()
         const code = input.value.replace(/\D/g, '')
@@ -207,61 +253,49 @@
         btn.disabled = true
         btn.textContent = 'VERIFYING...'
         err.textContent = ''
+        let handedOff = false
+        let stage = 'auth'
         try {
-          const res = await fetch('/api/auth', {
+          const res = await fetchWithTimeout('/api/auth', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'same-origin',
             body: JSON.stringify({ code })
-          })
+          }, 15000)
           const data = await res.json().catch(() => ({}))
           if (res.ok && data.ok && data.grant) {
-            let unlocked = false
-            btn.textContent = 'ACCESS GRANTED — LOADING...'
-            const firstRes = await fetch('/api/gate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              credentials: 'same-origin',
-              body: JSON.stringify({ grant: data.grant, part: 0 })
-            })
-            if (!firstRes.ok) {
-              const gErr = await firstRes.json().catch(() => ({}))
-              err.textContent = gErr.error || 'Session authorization failed (' + firstRes.status + '). Please try again.'
-              btn.disabled = false
-              btn.textContent = 'ENTER GAME'
-              return
-            }
-            const firstData = await firstRes.json()
-            const total = firstData.totalParts || 1
+            stage = 'load'
+            btn.textContent = 'ACCESS GRANTED — LOADING 0%...'
+            const firstData = await fetchGatePart(data.grant, 0)
+            const total = Math.max(1, Number(firstData.totalParts) || 1)
             const parts = new Array(total)
             parts[0] = firstData.chunk
+            let loaded = 1
+            btn.textContent = 'LOADING ' + Math.round((loaded / total) * 100) + '%...'
             if (total > 1) {
-              let loaded = 1
-              btn.textContent = 'LOADING ' + Math.round((loaded / total) * 100) + '%...'
-              await Promise.all(
-                Array.from({ length: total - 1 }, (_, idx) => {
-                  const p = idx + 1
-                  return fetch('/api/gate', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    credentials: 'same-origin',
-                    body: JSON.stringify({ grant: data.grant, part: p })
-                  }).then(async partRes => {
-                    if (!partRes.ok) throw new Error('HTTP ' + partRes.status)
-                    const partData = await partRes.json()
+              const queue = Array.from({ length: total - 1 }, (_, idx) => idx + 1)
+              const concurrency = Math.min(3, queue.length)
+              let loadFailed = null
+              async function worker() {
+                while (queue.length && !loadFailed) {
+                  const p = queue.shift()
+                  try {
+                    const partData = await fetchGatePart(data.grant, p)
                     parts[p] = partData.chunk
                     loaded++
                     btn.textContent = 'LOADING ' + Math.round((loaded / total) * 100) + '%...'
-                  })
-                })
-              ).catch(loadErr => {
-                err.textContent = 'Failed to load game data (' + (loadErr?.message || 'error') + '). Please try again.'
-                btn.disabled = false
-                btn.textContent = 'ENTER GAME'
-                throw loadErr
-              })
+                  } catch (partErr) {
+                    loadFailed = partErr
+                  }
+                }
+              }
+              await Promise.all(Array.from({ length: concurrency }, worker))
+              if (loadFailed) throw loadFailed
             }
+            btn.textContent = 'LAUNCHING GAME...'
+            await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)))
             const gameHtml = parts.join('')
+            handedOff = true
             document.open()
             document.write(gameHtml)
             document.close()
@@ -270,10 +304,16 @@
           err.textContent = data.error || 'Invalid authorization code. Access denied.'
           input.value = ''
           input.focus()
-        } catch {
-          err.textContent = 'Security verification server unreachable.'
+        } catch (ex) {
+          if (stage === 'load') {
+            err.textContent = 'Failed to load game data (' + (ex?.message || 'network error') + '). Please try again.'
+          } else {
+            err.textContent = ex && ex.name === 'AbortError'
+              ? 'Verification timed out. Please try again.'
+              : 'Security verification server unreachable.'
+          }
         } finally {
-          if (btn.textContent.startsWith('VERIFYING')) {
+          if (!handedOff) {
             btn.disabled = false
             btn.textContent = 'ENTER GAME'
           }
