@@ -15,7 +15,7 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url))
 const GAME_HTML_PATH = join(HERE, '_game.html')
 const GATE_HTML_PATH = join(HERE, '_gate.html')
-const CHUNK_SIZE = 2 * 1024 * 1024 // 2 MiB per chunk (safely below Vercel's 4.5 MB response limit)
+const CHUNK_SIZE = 3300 * 1024 // ~3.2 MiB per chunk (safely under Vercel 4.5 MB limit, fewer round-trips)
 
 let cachedGate = null
 let cachedGame = null

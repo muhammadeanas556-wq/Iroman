@@ -190,6 +190,7 @@ function polishScene(scene, key) {
         applyArmorPBR(m, { envIntensity: 1.54, maxRoughness: 0.34, normalStrength: 0.24 })
         if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.80)
         if (typeof m.roughness === 'number') m.roughness = Math.max(0.22, m.roughness)
+        m.side = T.DoubleSide
         // Prevent micro-z-fighting / flickering on overlapping mechanical forearm & chest armor plates
         m.polygonOffset = true
         m.polygonOffsetFactor = 1
@@ -339,7 +340,7 @@ const RIGID_SUIT_SPECS = {
     hipX: 0.42, kneeY: 0.58, ankleY: 0.20,
     armCutX: 0.52, armMinY: 0.92, headCutY: 1.88, headCutX: 0.26,
     soleOff: [0, -0.18, -0.06], palmOff: [0, -0.08, -0.08],
-    legDamp: 0.48, armDamp: 0.58
+    legDamp: 0.86, armDamp: 0.88
   }
 }
 

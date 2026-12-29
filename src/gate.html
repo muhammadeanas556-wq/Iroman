@@ -232,26 +232,35 @@
               return
             }
             const firstData = await firstRes.json()
-            const parts = new Array(firstData.totalParts)
+            const total = firstData.totalParts || 1
+            const parts = new Array(total)
             parts[0] = firstData.chunk
-            for (let p = 1; p < firstData.totalParts; p++) {
-              btn.textContent = 'LOADING ' + Math.round((p / firstData.totalParts) * 100) + '%...'
-              const partRes = await fetch('/api/gate', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'same-origin',
-                body: JSON.stringify({ grant: data.grant, part: p })
-              })
-              if (!partRes.ok) {
-                err.textContent = 'Failed to load game data (' + partRes.status + '). Please try again.'
+            if (total > 1) {
+              let loaded = 1
+              btn.textContent = 'LOADING ' + Math.round((loaded / total) * 100) + '%...'
+              await Promise.all(
+                Array.from({ length: total - 1 }, (_, idx) => {
+                  const p = idx + 1
+                  return fetch('/api/gate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ grant: data.grant, part: p })
+                  }).then(async partRes => {
+                    if (!partRes.ok) throw new Error('HTTP ' + partRes.status)
+                    const partData = await partRes.json()
+                    parts[p] = partData.chunk
+                    loaded++
+                    btn.textContent = 'LOADING ' + Math.round((loaded / total) * 100) + '%...'
+                  })
+                })
+              ).catch(loadErr => {
+                err.textContent = 'Failed to load game data (' + (loadErr?.message || 'error') + '). Please try again.'
                 btn.disabled = false
                 btn.textContent = 'ENTER GAME'
-                return
-              }
-              const partData = await partRes.json()
-              parts[p] = partData.chunk
+                throw loadErr
+              })
             }
-            unlocked = true
             const gameHtml = parts.join('')
             document.open()
             document.write(gameHtml)

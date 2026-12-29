@@ -63,10 +63,12 @@ function classifyByBoneName(name) {
   return null
 }
 
-function classifyByNormalizedPos(nx, ny, nz, boneHint = null) {
+function classifyByNormalizedPos(nx, ny, nz, boneHint = null, isWideHeavy = false) {
   // Normalized coordinates relative to suit bounding box:
   // ny in [0..1] (0 = soles, 1 = crown), nx = x / H, nz = z / H (-Z is front, +Z is back)
-  if (boneHint === 'helmet' || (ny >= 0.84 && Math.abs(nx) < 0.14)) {
+  const headCut = isWideHeavy ? 0.16 : 0.14
+  const armCut = isWideHeavy ? 0.25 : 0.145
+  if (boneHint === 'helmet' || (ny >= 0.84 && Math.abs(nx) < headCut)) {
     return nz < -0.025 && ny < 0.955 ? 'faceplate' : 'helmet'
   }
   if (boneHint === 'fingersL' || boneHint === 'fingersR') return boneHint
@@ -81,9 +83,9 @@ function classifyByNormalizedPos(nx, ny, nz, boneHint = null) {
   if (ny < 0.11) return nx < 0 ? 'bootL' : 'bootR'
   if (ny < 0.29) return nx < 0 ? 'calfL' : 'calfR'
   if (ny < 0.48) return nx < 0 ? 'thighL' : 'thighR'
-  if (ny >= 0.50 && Math.abs(nx) >= 0.145) {
+  if (ny >= 0.50 && Math.abs(nx) >= armCut) {
     const side = nx < 0 ? 'L' : 'R'
-    if (ny >= 0.74 && Math.abs(nx) < 0.24) return 'shoulder' + side
+    if (ny >= 0.74 && Math.abs(nx) < (isWideHeavy ? 0.34 : 0.24)) return 'shoulder' + side
     if (ny >= 0.60) return 'upperArm' + side
     if (ny >= 0.49) return 'forearm' + side
     if (ny >= 0.43) return 'hand' + side
@@ -131,6 +133,7 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
 
   const size = box.getSize(new T.Vector3())
   const H = Math.max(0.5, size.y)
+  const isWideHeavy = (size.x / H) > 0.62
   const cx = (box.min.x + box.max.x) * 0.5
   const cz = (box.min.z + box.max.z) * 0.5
   const minY = box.min.y
@@ -165,7 +168,7 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
       const nx = (vMid.x - cx) / H
       const ny = (vMid.y - minY) / H
       const nz = (vMid.z - cz) / H
-      const key = classifyByNormalizedPos(nx, ny, nz, boneHint)
+      const key = classifyByNormalizedPos(nx, ny, nz, boneHint, isWideHeavy)
 
       const cloneMesh = new T.Mesh(src.geometry, src.material)
       cloneMesh.matrixAutoUpdate = false
@@ -219,7 +222,7 @@ export function buildSuitAssemblyRig(sourceModel, opts = {}) {
         const nx = (vMid.x - cx) / H
         const ny = (vMid.y - minY) / H
         const nz = (vMid.z - cz) / H
-        const key = classifyByNormalizedPos(nx, ny, nz, boneHint)
+        const key = classifyByNormalizedPos(nx, ny, nz, boneHint, isWideHeavy)
         buckets[key].push(i0, i1, i2)
       }
 
