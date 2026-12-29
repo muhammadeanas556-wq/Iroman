@@ -15,6 +15,7 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url))
 const GAME_HTML_PATH = join(HERE, '_game.html')
 const GATE_HTML_PATH = join(HERE, '_gate.html')
+const CHUNK_SIZE = 2 * 1024 * 1024 // 2 MiB per chunk (safely below Vercel's 4.5 MB response limit)
 
 let cachedGate = null
 let cachedGame = null
@@ -33,7 +34,7 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private, max-age=0')
   res.setHeader('Pragma', 'no-cache')
 
-  // POST /api/gate: deliver the game HTML ONLY when BOTH the HttpOnly session cookie
+  // POST /api/gate: deliver game HTML chunks ONLY when BOTH the HttpOnly session cookie
   // AND a fresh short-lived (30s) per-verification grant token are valid.
   if (req.method === 'POST') {
     if (!validateOrigin(req, res)) return
@@ -54,11 +55,20 @@ export default async function handler(req, res) {
     }
     try {
       const gameHtml = await loadHtml(GAME_HTML_PATH, true)
+      if (Number.isInteger(body.part) && body.part >= 0) {
+        const totalParts = Math.max(1, Math.ceil(gameHtml.length / CHUNK_SIZE))
+        if (body.part >= totalParts) {
+          return res.status(400).json({ error: 'Invalid part index' })
+        }
+        const start = body.part * CHUNK_SIZE
+        const chunk = gameHtml.slice(start, start + CHUNK_SIZE)
+        return res.status(200).json({ ok: true, part: body.part, totalParts, chunk })
+      }
       res.statusCode = 200
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
       res.end(gameHtml)
     } catch {
-      res.status(503).end('Game bundle unavailable. Run npm run build.')
+      res.status(503).json({ error: 'Game bundle unavailable. Run npm run build.' })
     }
     return
   }

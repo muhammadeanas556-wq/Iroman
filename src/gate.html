@@ -216,18 +216,43 @@
           })
           const data = await res.json().catch(() => ({}))
           if (res.ok && data.ok && data.grant) {
+            let unlocked = false
             btn.textContent = 'ACCESS GRANTED — LOADING...'
-            const gameRes = await fetch('/api/gate', {
+            const firstRes = await fetch('/api/gate', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               credentials: 'same-origin',
-              body: JSON.stringify({ grant: data.grant })
+              body: JSON.stringify({ grant: data.grant, part: 0 })
             })
-            if (!gameRes.ok) {
-              err.textContent = 'Session authorization failed. Please try again.'
+            if (!firstRes.ok) {
+              const gErr = await firstRes.json().catch(() => ({}))
+              err.textContent = gErr.error || 'Session authorization failed (' + firstRes.status + '). Please try again.'
+              btn.disabled = false
+              btn.textContent = 'ENTER GAME'
               return
             }
-            const gameHtml = await gameRes.text()
+            const firstData = await firstRes.json()
+            const parts = new Array(firstData.totalParts)
+            parts[0] = firstData.chunk
+            for (let p = 1; p < firstData.totalParts; p++) {
+              btn.textContent = 'LOADING ' + Math.round((p / firstData.totalParts) * 100) + '%...'
+              const partRes = await fetch('/api/gate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ grant: data.grant, part: p })
+              })
+              if (!partRes.ok) {
+                err.textContent = 'Failed to load game data (' + partRes.status + '). Please try again.'
+                btn.disabled = false
+                btn.textContent = 'ENTER GAME'
+                return
+              }
+              const partData = await partRes.json()
+              parts[p] = partData.chunk
+            }
+            unlocked = true
+            const gameHtml = parts.join('')
             document.open()
             document.write(gameHtml)
             document.close()
@@ -239,7 +264,7 @@
         } catch {
           err.textContent = 'Security verification server unreachable.'
         } finally {
-          if (!btn.textContent.startsWith('ACCESS GRANTED')) {
+          if (btn.textContent.startsWith('VERIFYING')) {
             btn.disabled = false
             btn.textContent = 'ENTER GAME'
           }
