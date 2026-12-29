@@ -425,16 +425,75 @@ function articulateRigidSuit(srcScene, key) {
     const triTotal = Math.floor((idxArr ? idxArr.length : pos.count) / 3)
     if (triTotal <= 0) continue
 
-    const buckets = {}
+    // Group connected triangle islands (by spatial vertex position) so armor plates
+    // NEVER tear across bone boundaries into floating shards!
+    const vCount = pos.count
+    const parent = new Int32Array(vCount)
+    for (let i = 0; i < vCount; i++) parent[i] = i
+    const find = x => {
+      while (parent[x] !== x) {
+        parent[x] = parent[parent[x]]
+        x = parent[x]
+      }
+      return x
+    }
+    const union = (a, b) => {
+      a = find(a); b = find(b)
+      if (a !== b) parent[b] = a
+    }
+    const posMap = new Map()
+    for (let i = 0; i < vCount; i++) {
+      const i3 = i * 3
+      const qk = `${Math.round(posArr[i3] * 140)}_${Math.round(posArr[i3 + 1] * 140)}_${Math.round(posArr[i3 + 2] * 140)}`
+      const prev = posMap.get(qk)
+      if (prev !== undefined) union(prev, i)
+      else posMap.set(qk, i)
+    }
     for (let t = 0; t < triTotal; t++) {
       const t3 = t * 3
       const i0 = idxArr ? idxArr[t3] : t3
       const i1 = idxArr ? idxArr[t3 + 1] : t3 + 1
       const i2 = idxArr ? idxArr[t3 + 2] : t3 + 2
+      union(i0, i1)
+      union(i1, i2)
+    }
+    const islandStats = new Map()
+    for (let t = 0; t < triTotal; t++) {
+      const t3 = t * 3
+      const i0 = idxArr ? idxArr[t3] : t3
+      const i1 = idxArr ? idxArr[t3 + 1] : t3 + 1
+      const i2 = idxArr ? idxArr[t3 + 2] : t3 + 2
+      const rootId = find(i0)
       const a3 = i0 * 3, b3 = i1 * 3, c3 = i2 * 3
       const mx = (posArr[a3] + posArr[b3] + posArr[c3]) * 0.3333333
       const my = (posArr[a3 + 1] + posArr[b3 + 1] + posArr[c3 + 1]) * 0.3333333
-      const bKey = classifyTri(mx, my)
+      let st = islandStats.get(rootId)
+      if (!st) {
+        st = { count: 0, sumX: 0, sumY: 0 }
+        islandStats.set(rootId, st)
+      }
+      st.count++
+      st.sumX += mx
+      st.sumY += my
+    }
+
+    const buckets = {}
+    const megaLimit = Math.max(200, Math.floor(triTotal * 0.40))
+    for (let t = 0; t < triTotal; t++) {
+      const t3 = t * 3
+      const i0 = idxArr ? idxArr[t3] : t3
+      const i1 = idxArr ? idxArr[t3 + 1] : t3 + 1
+      const i2 = idxArr ? idxArr[t3 + 2] : t3 + 2
+      const st = islandStats.get(find(i0))
+      let bKey
+      if (st && st.count <= megaLimit) {
+        bKey = classifyTri(st.sumX / st.count, st.sumY / st.count)
+      } else {
+        const a3 = i0 * 3, b3 = i1 * 3, c3 = i2 * 3
+        const mx = (posArr[a3] + posArr[b3] + posArr[c3]) * 0.3333333
+        const my = (posArr[a3 + 1] + posArr[b3 + 1] + posArr[c3 + 1]) * 0.3333333
+        bKey = classifyTri(mx, my)
+      }
       ;(buckets[bKey] ||= []).push(i0, i1, i2)
     }
 

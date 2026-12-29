@@ -312,3 +312,74 @@ body.overview #menu #inspect:active{cursor:grabbing}
 #milestones div{padding:9px 5px 11px;background:linear-gradient(90deg,#77e9ff var(--score),#294050 0) bottom/100% 2px no-repeat;font-size:14px;font-weight:600}
 #milestones .earned{color:#ffcb6b}
 #milestones small{font-size:12px;font-weight:400;color:#beccda;display:block;margin-top:3px}
+
+/* === Stark Lab Customization Panel & Main Menu Polish === */
+.customize-btn {
+  margin-top: 8px;
+  border: 1px solid rgba(255, 82, 72, 0.42);
+  background: linear-gradient(135deg, rgba(20, 28, 44, 0.88), rgba(45, 16, 22, 0.82));
+  border-radius: 10px;
+  color: #f8fafc;
+}
+.customize-btn:hover { border-color: rgba(255, 110, 96, 0.85); }
+.actions button:hover {
+  border-color: rgba(255, 102, 86, 0.55);
+  box-shadow: 0 8px 24px rgba(255, 59, 48, 0.14);
+}
+.custom-lab-panel {
+  position: fixed;
+  top: 68px;
+  right: 18px;
+  z-index: 45;
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  background: rgba(8, 13, 24, 0.94);
+  border: 1px solid rgba(255, 72, 62, 0.42);
+  border-radius: 14px;
+  padding: 16px;
+  color: #e2e8f0;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72), 0 0 28px rgba(255, 59, 48, 0.12);
+  backdrop-filter: blur(12px);
+}
+.custom-lab-panel[hidden] { display: none; }
+.clab-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+.clab-kicker { font-size: 10px; letter-spacing: 0.18em; color: #f5b942; font-weight: 700; }
+.clab-title { font-size: 18px; font-weight: 800; letter-spacing: 0.08em; margin: 2px 0 0; color: #fff; }
+.clab-close {
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #fff; border-radius: 8px; width: 30px; height: 30px; cursor: pointer;
+}
+.clab-section { border-top: 1px solid rgba(148, 163, 184, 0.16); padding-top: 10px; margin-top: 10px; }
+.clab-label { font-size: 10px; letter-spacing: 0.15em; color: #94a3b8; font-weight: 700; margin-bottom: 8px; }
+.clab-suits { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.clab-chip {
+  font-size: 11px; padding: 5px 8px; border-radius: 6px; cursor: pointer;
+  background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.24); color: #cbd5e1;
+}
+.clab-chip.active { background: rgba(220, 38, 38, 0.35); border-color: #ff4d42; color: #fff; font-weight: 700; }
+.clab-view-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.clab-mini {
+  font-size: 11px; padding: 5px 4px; border-radius: 6px; cursor: pointer;
+  background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.25); color: #e2e8f0;
+}
+.clab-wrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 12px; }
+.clab-select {
+  background: #0f172a; color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 6px; padding: 4px 8px; font-size: 12px; max-width: 185px;
+}
+.clab-urow { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.clab-uname { font-size: 12px; font-weight: 600; color: #f1f5f9; }
+.clab-uname strong { color: #f5b942; font-size: 11px; margin-left: 4px; }
+.clab-udesc { font-size: 10px; color: #94a3b8; }
+.clab-ubtns { display: flex; gap: 4px; }
+.clab-step {
+  width: 26px; height: 26px; border-radius: 6px; cursor: pointer; font-weight: 700;
+  background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(255, 77, 66, 0.4); color: #fff;
+}
+.clab-step:disabled { opacity: 0.35; cursor: not-allowed; }
+.clab-stats {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 8px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(148, 163, 184, 0.2);
+  font-size: 11px; color: #7ef4ff; font-weight: 600;
+}

@@ -51,6 +51,7 @@ import {createMinimap} from './minimap.js'
 import {createUnderwaterWorld} from './underwater.js'
 import {createLaunchBay} from './launch-bay.js'
 import {createFallingGrab} from './falling-grab.js'
+import {createCustomizationSystem} from './customization.js'
 import {hangar} from './hangar.js'
 import {createCrowd} from './pedestrians.js'
 const V=T.Vector3,clamp=T.MathUtils.clamp,by=id=>document.getElementById(id)
@@ -153,7 +154,16 @@ async function launch(){
  const heading=new V(),lateral=new V()
  const gear=equipment({scene,hero,pos,vel,eye,camera,trace,heading,notify,fx,sound,
    recharge:inc=>{power=Math.min(1,power+inc)}})
- const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()=>carrier,city,notify,sound,fx,ensureFly:()=>{if(!flying){flying=true;landed=launchAssist=false;preload=0;pos.y+=.15}}})
+ const customization=createCustomizationSystem({
+  roster,
+  getSuitSlot:()=>suit,
+  onSelectSuit:s=>{const idx=PLAYABLE.indexOf(s);if(idx>=0)setSuit(idx,true)},
+  onInspectTransform:(yawOff,zMul)=>{turn+=yawOff*0.25;if(hero?.root)hero.root.rotation.y=yawOff;camDist=5.3/Math.max(0.7,zMul)},
+  sound,
+  notify
+})
+if(by('customizeBtn'))by('customizeBtn').onclick=()=>{customization.toggle();sound.click()}
+const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()=>carrier,city,notify,sound,fx,ensureFly:()=>{if(!flying){flying=true;landed=launchAssist=false;preload=0;pos.y+=.15}}})
  const externalFight=()=>!!(deckFight?.active||invasion?.active&&!invasion.won||missions?.fighting)
  const actions=pilotActions({externalFight,externalRay:(...args)=>deckFight?.ray(...args)??missions?.ray(...args),
   externalTarget:(...args)=>invasion?.target(...args)??missions?.target(...args),scene,camera,fx,land,trace,sound,notify,alarm:scene.userData.alarm,interceptHit:gear.intercept,
@@ -690,7 +700,7 @@ async function launch(){
    sound.init();sound.click()
    clearKeys()
    if(mode==='home'){
-     lockSuit();overview(false);bay.restoreEquippedPod?.();scene.add(hero.root);camera.clearViewOffset();camera.fov=61
+     customization.close();lockSuit();overview(false);bay.restoreEquippedPod?.();scene.add(hero.root);camera.clearViewOffset();camera.fov=61
      hero.setSuit(suit)
      document.body.classList.remove('inspecting')
      scene.userData.speedLines=0;by('flash').style.opacity=0
@@ -1123,7 +1133,10 @@ async function launch(){
      }
      return
    }
-   if(k==='KeyK'&&!e.repeat&&!avengerCtrl.isCustomHero&&!document.activeElement?.matches('input,textarea,[contenteditable]')){
+   if(mode==='home'&&k==='KeyC'&&!e.repeat&&!document.activeElement?.matches('input,textarea,[contenteditable]')){
+    e.preventDefault();customization.toggle();sound.click();return
+  }
+  if(k==='KeyK'&&!e.repeat&&!avengerCtrl.isCustomHero&&!document.activeElement?.matches('input,textarea,[contenteditable]')){
      e.preventDefault()
      if(!isTonyHuman()&&!actions.holding&&!actions.busy)fallingGrab.toggle()
      return
@@ -1329,6 +1342,8 @@ async function launch(){
    wasBoost=burning
    power=clamp(power+(burning?-kit.charge:.245)*dt,0,1)
    if(suit===1&&flying&&!burning&&vel.length()>32)power=Math.min(1,power+.44*dt)
+   const cMult=customization.getMultipliers()
+   if(cMult.energyRegen>1)power=Math.min(1,power+(cMult.energyRegen-1)*.14*dt)
    if(power===0)lockedOut=true
    if(power>.28)lockedOut=false
    boost=damp(boost,+burning,burning?9:5,dt)
@@ -1351,6 +1366,7 @@ async function launch(){
        wingCarry=extra>3
      }
    }
+   if(flying&&cMult.flightSpeed!==1)dest.multiplyScalar(cMult.flightSpeed)
    actions.move(dest,dt)
    if(gear.latched&&(!flying||diving||acro.name||actions.holding||actions.busy&&!actions.rangedFire))gear.release()
    if(ironmanCharge?.active||stormbreaker?.charging||mark50Nano?.hammerActive){
@@ -1892,7 +1908,7 @@ async function launch(){
      sound.impact()
      shake=Math.max(shake,isHulkbuster?.075:laser?.009:.037)
    }
-   shotDelay=isMark1?.085:isWarMachine?(rotary?.068:.075):isHulkbuster?(laser?.085:.34):(rotary?.073:laser?.092:.151)
+   shotDelay=(isMark1?.085:isWarMachine?(rotary?.068:.075):isHulkbuster?(laser?.085:.34):(rotary?.073:laser?.092:.151))*customization.getMultipliers().fireDelayScale
  }
  function setText(el,text){
    const next=String(text)

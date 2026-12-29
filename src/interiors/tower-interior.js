@@ -15,11 +15,12 @@ const V = T.Vector3
 //     Floor 5 (Y = 96m): Tony Stark's Main Executive Office, Holographic Displays & Panoramic City View (Tony Stark)
 
 export const TOWER_FLOORS = [
-  { index: 0, y: 0,  short: 'F1', name: 'Reception Lobby & Atrium' },
-  { index: 1, y: 24, short: 'F2', name: 'Training, Med & Armory' },
-  { index: 2, y: 48, short: 'F3', name: 'Tech & Banner Labs' },
-  { index: 3, y: 72, short: 'F4', name: 'Lounge & Fury Command' },
-  { index: 4, y: 96, short: 'F5', name: "Tony Stark's Office" }
+  { index: 0, y: -14, short: 'B1', name: 'Underground Hangar & Launch' },
+  { index: 1, y: 0,   short: 'F1', name: 'Reception Lobby & Atrium' },
+  { index: 2, y: 24,  short: 'F2', name: 'Training, Med & Armory' },
+  { index: 3, y: 48,  short: 'F3', name: 'Tech & Banner Labs' },
+  { index: 4, y: 72,  short: 'F4', name: 'Lounge & Fury Command' },
+  { index: 5, y: 96,  short: 'F5', name: "Tony Stark's Office" }
 ]
 
 const CX = runway.x // -156
@@ -128,8 +129,8 @@ export function createAvengersTower(scene, { getIronManClone }) {
     box(fg, glassMat, CX - HALF_W, fy + 3.1, CZ, 0.4, 6.2, HALF_D * 2)
     box(fg, glassMat, CX + HALF_W, fy + 3.1, CZ, 0.4, 6.2, HALF_D * 2)
     box(fg, wallMat, CX, fy + 3.1, CZ - HALF_D, HALF_W * 2, 6.2, 0.4)
-    if (fl.index === 0) {
-      // Floor 1 south wall with wide 8.4m central doorway to street!
+    // Floor 1 (y === 0) south wall with wide 8.4m central doorway to street!
+    if (fl.y === 0) {
       box(fg, glassMat, CX - 13.0, fy + 3.1, CZ + HALF_D, 17.0, 6.2, 0.4)
       box(fg, glassMat, CX + 13.0, fy + 3.1, CZ + HALF_D, 17.0, 6.2, 0.4)
     } else {
@@ -140,7 +141,7 @@ export function createAvengersTower(scene, { getIronManClone }) {
     addSolid(CX - HALF_W - 0.5, fy, CZ - HALF_D, CX - HALF_W + 0.3, fy + 6.4, CZ + HALF_D, fl.index)
     addSolid(CX + HALF_W - 0.3, fy, CZ - HALF_D, CX + HALF_W + 0.5, fy + 6.4, CZ + HALF_D, fl.index)
     addSolid(CX - HALF_W, fy, CZ - HALF_D - 0.5, CX + HALF_W, fy + 6.4, CZ - HALF_D + 0.3, fl.index)
-    if (fl.index === 0) {
+    if (fl.y === 0) {
       addSolid(CX - HALF_W, fy, CZ + HALF_D - 0.3, CX - 4.3, fy + 6.4, CZ + HALF_D + 0.5, fl.index)
       addSolid(CX + 4.3, fy, CZ + HALF_D - 0.3, CX + HALF_W, fy + 6.4, CZ + HALF_D + 0.5, fl.index)
     } else {
@@ -154,7 +155,18 @@ export function createAvengersTower(scene, { getIronManClone }) {
     box(fg, screenMat, CX, fy + 4.8, CZ - 13.9, 2.2, 0.32, 0.12)
 
     // Floor-specific interior furnishings & landmarks:
-    if (fl.index === 0) {
+    if (fl.y === -14) {
+      // B1 UNDERGROUND HANGAR & LAUNCH ACCESS BAY
+      box(fg, screenMat, CX, fy + 0.08, CZ + 2, 10, 0.06, 0.25)
+      box(fg, screenMat, CX, fy + 0.08, CZ - 4, 10, 0.06, 0.25)
+      for (const sx of [-11, 11]) {
+        box(fg, darkDeskMat, CX + sx, fy + 0.55, CZ + 2, 4.2, 1.1, 2.2)
+        box(fg, screenMat, CX + sx, fy + 2.2, CZ - 2, 3.8, 1.8, 0.12)
+      }
+      const bayHolo = new T.Mesh(new T.TorusGeometry(1.4, 0.14, 10, 28), holoMat)
+      bayHolo.position.set(CX, fy + 2.1, CZ + 2)
+      fg.add(bayHolo); holoSpinners.push(bayHolo)
+    } else if (fl.y === 0) {
       // FLOOR 1: Main Reception Lobby, Security Scanners, Giant Avengers Logo Wall & Central Atrium
       const wallLogo = makeAvengersLogo(1.55, 0x5be8ff)
       wallLogo.position.set(CX, fy + 3.6, CZ - 12.2)
@@ -173,7 +185,7 @@ export function createAvengersTower(scene, { getIronManClone }) {
         box(fg, warmCouchMat, CX + side, fy + 0.45, CZ + 2, 2.4, 0.9, 6.5)
         box(fg, darkDeskMat, CX + side * 0.72, fy + 0.35, CZ + 2, 1.6, 0.7, 3.6)
       }
-    } else if (fl.index === 1) {
+    } else if (fl.y === 24) {
       // FLOOR 2: Training Arena, Medical & Recovery Bay, Armory (Cap, Black Widow, Hawkeye)
       // Sparring mat
       box(fg, new T.MeshStandardMaterial({ color: 0x1c3554, roughness: 0.75 }), CX - 8, fy + 0.08, CZ + 4, 12, 0.16, 12)
@@ -190,7 +202,7 @@ export function createAvengersTower(scene, { getIronManClone }) {
         { id: 'widow', modelKey: 'widow', dialogue: 'widow', pos: new V(CX + 10, fy, CZ - 6), yaw: -0.9 },
         { id: 'hawkeye', modelKey: 'hawkeye', dialogue: 'hawkeye', pos: new V(CX + 11, fy, CZ + 9), yaw: -2.1 }
       )
-    } else if (fl.index === 2) {
+    } else if (fl.y === 48) {
       // FLOOR 3: Technology Laboratory, Bruce Banner Bio-Lab & Computer Control Room (Hulk / Bruce Banner)
       // Central holographic lab table
       box(fg, darkDeskMat, CX, fy + 0.55, CZ + 2, 6.4, 1.1, 3.4)
@@ -203,7 +215,7 @@ export function createAvengersTower(scene, { getIronManClone }) {
         box(fg, screenMat, CX + sx - Math.sign(sx) * 1.35, fy + 1.7, CZ - 2, 0.1, 1.5, 9.5)
       }
       npcDefs.push({ id: 'hulk', modelKey: 'hulk', dialogue: 'hulk', pos: new V(CX - 5.5, fy, CZ + 4.5), yaw: 0.7 })
-    } else if (fl.index === 3) {
+    } else if (fl.y === 72) {
       // FLOOR 4: Avengers Penthouse Lounge, Meeting Room, Observation Deck & Nick Fury's Command Office (Thor, Nick Fury)
       // Penthouse Lounge (left)
       box(fg, warmCouchMat, CX - 11, fy + 0.45, CZ + 8, 7.5, 0.9, 2.2)
@@ -225,7 +237,7 @@ export function createAvengersTower(scene, { getIronManClone }) {
         { id: 'thor', modelKey: 'thor', dialogue: 'thor', pos: new V(CX - 10, fy, CZ + 11), yaw: 0.2 },
         { id: 'fury_tower', modelKey: 'fury', dialogue: 'fury_tower', pos: new V(CX + 14.5, fy, CZ - 1.2), yaw: 0 }
       )
-    } else if (fl.index === 4) {
+    } else if (fl.y === 96) {
       // FLOOR 5: Tony Stark's Main Executive Office & Panoramic City View!
       box(fg, darkDeskMat, CX, fy + 0.55, CZ + 6, 6.8, 1.1, 2.6)
       box(fg, screenMat, CX, fy + 1.65, CZ + 6.4, 4.4, 0.85, 0.08)
@@ -256,8 +268,8 @@ export function createAvengersTower(scene, { getIronManClone }) {
   elevCabin.position.set(CX, 0, CZ - 16.5)
   interiorRoot.add(elevCabin)
 
-  // Elevator state machine
-  let elevFloor = 0
+  // Elevator state machine (starts at F1 = index 1, y = 0)
+  let elevFloor = 1
   let elevTarget = -1
   let elevY = 0
   let elevDoorOpen = 1 // 1 = open, 0 = closed
@@ -300,7 +312,7 @@ export function createAvengersTower(scene, { getIronManClone }) {
     return (
       p.x >= CX - HALF_W - 1 && p.x <= CX + HALF_W + 1 &&
       p.z >= CZ - HALF_D - 1 && p.z <= CZ + HALF_D + 3.5 &&
-      p.y >= -1 && p.y <= 106
+      p.y >= -16 && p.y <= 106
     )
   }
 

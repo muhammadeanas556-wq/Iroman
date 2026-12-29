@@ -227,6 +227,8 @@ export function createLaunchBay(scene, hero = null) {
 
     const suitMount = new T.Group()
     suitMount.position.set(0, 0.2, 0)
+    // statue() GLBs natively face -Z; rotate 180° so every lab display suit faces outward into the workshop
+    suitMount.rotation.y = Math.PI
     bay.add(suitMount)
     displayHolders.push({ mount: suitMount, slot: d.slot, mounted: false })
   }
@@ -267,6 +269,24 @@ export function createLaunchBay(scene, hero = null) {
     toolbox.position.set(0.55, 1.03, 0.05)
     desk.add(toolbox)
   }
+
+  // 5b. Wall-Mounted Digital Blueprint & Diagnostics Screens + Holographic Core
+  const wallScreenTex = createScreenTex('SUIT SCHEMATICS // MK-85', '#53bbff')
+  const wallScreenMat = new T.MeshBasicMaterial({ map: wallScreenTex })
+  for (const sx of [-1, 1]) {
+    const frame = new T.Mesh(new T.BoxGeometry(0.12, 2.25, 3.85), steelMat)
+    frame.position.set(sx * 5.52, 3.45, -1.0)
+    root.add(frame)
+    const display = new T.Mesh(new T.BoxGeometry(0.06, 2.02, 3.6), wallScreenMat)
+    display.position.set(sx * 5.44, 3.45, -1.0)
+    root.add(display)
+  }
+  const labHolo = new T.Mesh(
+    new T.IcosahedronGeometry(0.42, 1),
+    new T.MeshBasicMaterial({ color: 0x5be8ff, wireframe: true, transparent: true, opacity: 0.55, toneMapped: false })
+  )
+  labHolo.position.set(-4.15, 1.68, 5.5)
+  root.add(labHolo)
 
   // 6. Twin Mechanical Blast Doors at z = -10.5 (completely hides launch corridor until Enter!)
   const doorHeader = new T.Mesh(new T.BoxGeometry(11.6, 1.1, 0.9), wallMat)
@@ -398,6 +418,7 @@ export function createLaunchBay(scene, hero = null) {
       animState.warningPulse += dt
     } else {
       mountSideDisplaySuits()
+      labHolo.rotation.y += dt * 0.9
       cyanStripMat.emissiveIntensity = 1.45 + Math.sin(performance.now() * 0.002) * 0.2
     }
   }
@@ -407,6 +428,7 @@ export function createLaunchBay(scene, hero = null) {
     scene.remove(root)
     screenTexA.dispose()
     screenTexB.dispose()
+    wallScreenTex.dispose()
     root.traverse((o) => {
       if (o.isMesh) {
         o.geometry?.dispose()
