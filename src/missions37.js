@@ -229,6 +229,24 @@ export function makeMissions(scene,hooks){
  w.at=(x,y,z)=>new V(x,y,z).add(w.origin)
  w.chest=()=>chestV.set(player.x,player.y+1.1,player.z)
  w.later=(sec,fn)=>timers.push({t:sec,fn})
+ const _jarvisSpoken=new Set()
+ let _jarvisNextT=0
+ w.jarvis=(msg,key=null,sec=4.6,force=false)=>{
+  if(!msg)return
+  if(key&&_jarvisSpoken.has(key))return
+  if(!force&&w.time<_jarvisNextT)return
+  if(key)_jarvisSpoken.add(key)
+  _jarvisNextT=w.time+3.8
+  hud?.sayJarvis?.(msg,sec)
+  if(typeof window!=='undefined'&&window.speechSynthesis&&!hooks.muted?.()){
+   try{
+    window.speechSynthesis.cancel()
+    const ut=new SpeechSynthesisUtterance(msg)
+    ut.rate=1.02;ut.pitch=0.92;ut.volume=0.85
+    window.speechSynthesis.speak(ut)
+   }catch{}
+  }
+ }
  w.say=(text,sec=2.4)=>hooks.notify?.(text,sec)
  w.mark=(pos,label,kind)=>{if(w.marks.length<3)w.marks.push({pos,label,kind})}
  w.obj=id=>w.objectives.find(o=>o.id===id)
@@ -236,11 +254,70 @@ export function makeMissions(scene,hooks){
  w.alive=type=>w.units.filter(u=>u.alive&&(!type||u.type===type))
  w.progress=(id,n)=>{const o=w.obj(id);if(!o||o.done)return;o.count=clamp(n,0,o.max);if(o.count>=o.max)w.complete(id)}
  w.reveal=id=>{const o=w.obj(id);if(o&&o.hidden){o.hidden=false;if(o.announce!==false)w.say('New objective  /  '+o.text,2.4)}}
+ // Helper: ensure any enemy, giant, factory, or server spawns OUTSIDE buildings (or on a real rooftop).
+ const _extO=new V(),_extD=new V(0,-1,0),_extH=new V()
+ function isSpotClear(x,z,r){
+  const gy=w.groundAt(x,z)
+  if(def?.inCity&&hooks.cityBlock){
+   // Check from sky downward: if roof height is > gy+4, point is inside a building footprint!
+   _extO.set(x,240,z)
+   const topHit=hooks.cityBlock(_extO,_extD,240-gy-2,0)
+   if(topHit&&topHit.point&&topHit.point.y>gy+4)return false
+   // Check horizontal clearance in 4 directions around the spawn point
+   _extO.set(x,gy+2.2,z)
+   for(const [dx,dz] of _D4){
+    _extH.set(dx,0,dz)
+    const h=hooks.cityBlock(_extO,_extH,r+2.2,0)
+    if(h&&h.distance<r+1.6)return false
+   }
+  }
+  return true
+ }
+ function findExteriorSpot(x,z,r=4){
+  if(isSpotClear(x,z,r))return {x,z,y:w.groundAt(x,z)}
+  for(let ring=1;ring<=8;ring++){
+   const rad=ring*14
+   const steps=8+ring*4
+   for(let s=0;s<steps;s++){
+    const a=s*Math.PI*2/steps
+    const tx=clamp(x+cos(a)*rad,w.bounds.x0+20,w.bounds.x1-20)
+    const tz=clamp(z+sin(a)*rad,w.bounds.z0+20,w.bounds.z1-20)
+    if(isSpotClear(tx,tz,r))return {x:tx,z:tz,y:w.groundAt(tx,tz)}
+   }
+  }
+  return {x,z,y:w.groundAt(x,z)}
+ }
+ function findRooftopSpot(x,z,r=4){
+  if(!def?.inCity||!hooks.cityBlock)return null
+  for(let ring=0;ring<=4;ring++){
+   const rad=ring*22
+   const steps=ring===0?1:8
+   for(let s=0;s<steps;s++){
+    const a=s*Math.PI*2/steps
+    const tx=x+cos(a)*rad,tz=z+sin(a)*rad
+    _extO.set(tx,240,tz)
+    const hit=hooks.cityBlock(_extO,_extD,230,0)
+    if(hit&&hit.point&&hit.normal?.y>.85&&hit.point.y>w.floor+10&&hit.point.y<140){
+     return {x:tx,z:tz,y:hit.point.y}
+    }
+   }
+  }
+  return null
+ }
+ w.findExteriorSpot=findExteriorSpot
+ w.findRooftopSpot=findRooftopSpot
  w.complete=id=>{
   const o=w.obj(id);if(!o||o.done)return
   o.done=true;o.count=o.max
-  if(o.kind==='main'){hooks.sound?.click?.();w.say('Objective complete  /  '+o.text,2.2)}
-  else{w.say('Bonus complete  /  '+o.text,2.6)}
+  if(o.kind==='main'){
+   hooks.sound?.click?.()
+   w.say('Objective complete  /  '+o.text,2.2)
+   const mainRem=w.objectives.filter(x=>x.kind==='main'&&!x.done&&!x.hidden).length
+   if(mainRem===0)w.jarvis('Sir, all primary objectives have been completed.','all_main_done',4.5,true)
+   else w.jarvis(`Sir, objective complete. ${mainRem} primary ${mainRem===1?'target remains':'targets remain'}.`,'obj_'+id,4.0)
+  }else{
+   w.say('Bonus complete  /  '+o.text,2.6)
+  }
  }
  w.fail=(reason)=>finish(false,reason)
 
@@ -506,9 +583,20 @@ export function makeMissions(scene,hooks){
     else h=rayCyl(_bA,_bDir,t,u.pos.x,u.pos.z,u.radius+.08,u.pos.y,u.pos.y+u.height)
     if(h&&h.t<t){t=h.t;hit=h;hitUnit=u}
    }
-   // The pilot is a vertical capsule (allied bolts never harm the pilot).
+   // REALISTIC BUILDING COVER: enemy projectiles collide with solid city buildings and CANNOT shoot through walls!
+   let hitCity=null
+   if(def?.inCity&&hooks.cityBlock){
+    const ch=hooks.cityBlock(_bA,_bDir,t,0)
+    if(ch&&ch.distance<t){
+     t=ch.distance
+     hit={t:ch.distance,n:ch.normal||UP}
+     hitCity=ch
+     hitUnit=null
+    }
+   }
+   // The pilot is a vertical capsule (allied bolts never harm the pilot, and solid walls block damage!).
    const near=b.team==='ally'?Infinity:segDist(_bA,_bE,chestV.set(player.x,player.y+1,player.z))
-   const hitPlayer=near<(b.shell?1.5:.62)&&!(hit&&hit.t<.01)
+   const hitPlayer=near<(b.shell?1.5:.62)&&!(hit&&hit.t<=step)
    if(hitPlayer){
     b.live=false;b.mesh.visible=false
     const sh=w.s?.shieldT>0?.28:1
@@ -522,8 +610,13 @@ export function makeMissions(scene,hooks){
    if(hit){
     _bP.copy(_bA).addScaledVector(_bDir,t)
     b.live=false;b.mesh.visible=false
+    if(hitCity&&hooks.cityDamage){
+     // Repeated enemy fire damages the building wall, carving an actual visible opening over time!
+     hooks.cityDamage(_bP,b.shell?Math.max(3.8,b.blast.r*0.7):2.1,_bDir)
+     hooks.fx?.hit?.(_bP,hit.n,.35)
+    }
     if(b.shell)w.explode(_bP.clone(),b.blast.r,b.blast.dmg,{source:b.source||(b.team==='ally'?'ally':'shell'),player:b.team==='ally'?0:b.blast.player})
-    else{
+    else if(!hitCity){
      if(hitUnit&&hitUnit.alive&&hitUnit.team!==b.team)w.hurtUnit(hitUnit,b.dmg,{point:_bP.clone(),dir:_bDir.clone(),source:b.team})
      hooks.fx?.hit?.(_bP,hit.n,.25)
     }
@@ -605,6 +698,8 @@ export function makeMissions(scene,hooks){
   if(w._blazes)w._blazes.length=0
   bolts.length=puffs.length=decals.length=timers.length=0
   blasts.clear();blastsThisFrame=0
+  _jarvisSpoken.clear();_jarvisNextT=0
+  if(typeof window!=='undefined'&&window.speechSynthesis){try{window.speechSynthesis.cancel()}catch{}}
   w.boss=null;w.prompt=null;w.phase='';w.dormant=false;w.onBossPhase=null;w.destruction=null;w._autoDestruction=null
  }
  function start(id,opts={}){
@@ -671,10 +766,10 @@ export function makeMissions(scene,hooks){
      const sl=slots[g]
      const gx=basePos.x+fwdX*sl.f+sideX*sl.s
      const gz=basePos.z+fwdZ*sl.f+sideZ*sl.s
-     const placed=giantMonster(w,gk,gx,gz,{name:gname,hp:baseHp,targetHeight:sl.h,dmg:baseDmg+Math.min(6,g*2)})
+     const spot=findExteriorSpot(gx,gz,4.5)
+     const placed=giantMonster(w,gk,spot.x,spot.z,{name:gname,hp:baseHp,targetHeight:sl.h,dmg:baseDmg+Math.min(6,g*2)})
      if(placed?.pos){
-      w.collide(placed.pos,placed.radius||3.5,placed,true)
-      placed.pos.y=w.groundAt(placed.pos.x,placed.pos.z)
+      placed.pos.y=spot.y
       if(placed.group)placed.group.position.copy(placed.pos)
      }
     }
@@ -707,13 +802,23 @@ export function makeMissions(scene,hooks){
     ['spawnPortal',82,-12]
    ]
    for(const [skind,fDist,sOff] of structDefs){
-    const sx=basePos.x+fwdX*fDist+sideX*sOff
-    const sz=basePos.z+fwdZ*fDist+sideZ*sOff
-    const srv=enemyStructure(w,skind,sx,sz,{yaw:yaw0+Math.PI,objective:'servers'})
+    const rawX=basePos.x+fwdX*fDist+sideX*sOff
+    const rawZ=basePos.z+fwdZ*fDist+sideZ*sOff
+    // Place mortarTower on an actual rooftop when available; keep servers outside buildings!
+    const roof=skind==='mortarTower'?findRooftopSpot(rawX,rawZ,5.5):null
+    const spot=roof||findExteriorSpot(rawX,rawZ,6.5)
+    const srv=enemyStructure(w,skind,spot.x,spot.z,{yaw:yaw0+Math.PI,objective:'servers'})
     if(srv?.pos){
-     w.collide(srv.pos,(srv.radius||3)+3.5,srv,true)
-     srv.pos.y=w.groundAt(srv.pos.x,srv.pos.z)
+     srv.pos.set(spot.x,spot.y,spot.z)
+     if(roof)srv.onRooftop=true
      if(srv.group)srv.group.position.copy(srv.pos)
+     const prevDeath=srv.onDeath
+     srv.onDeath=()=>{
+      prevDeath?.()
+      const rem=w.units.filter(u=>u.alive&&u.type==='server').length
+      if(rem>0)w.jarvis(`Sir, server installation destroyed. ${rem} ${rem===1?'target remains':'targets remain'}.`,null,3.8,true)
+      else w.jarvis('Sir, all enemy server installations are offline.', 'servers_clear',4.2,true)
+     }
     }
    }
    if(!w.obj('servers')){
@@ -728,14 +833,14 @@ export function makeMissions(scene,hooks){
    ]
    for(let e=0;e<extraCount;e++){
     const [fDist,sOff]=zones[e%zones.length]
-    const ex=basePos.x+fwdX*fDist+sideX*sOff
-    const ez=basePos.z+fwdZ*fDist+sideZ*sOff
+    const exRaw=basePos.x+fwdX*fDist+sideX*sOff
+    const ezRaw=basePos.z+fwdZ*fDist+sideZ*sOff
+    const spot=findExteriorSpot(exRaw,ezRaw,4.5)
     const placed=monKinds.length&&(e%2===0)
-     ?monster(w,monKinds[(i+e)%monKinds.length],ex,ez,{yaw:yaw0+Math.PI})
-     :soldier(w,ex,ez,{role:e%3===0?'heavy':'rifle',yaw:yaw0+Math.PI})
+     ?monster(w,monKinds[(i+e)%monKinds.length],spot.x,spot.z,{yaw:yaw0+Math.PI})
+     :soldier(w,spot.x,spot.z,{role:e%3===0?'heavy':'rifle',yaw:yaw0+Math.PI})
     if(placed?.pos){
-     w.collide(placed.pos,placed.radius||1,placed,true)
-     placed.pos.y=w.groundAt(placed.pos.x,placed.pos.z)
+     placed.pos.y=spot.y
      if(placed.group)placed.group.position.copy(placed.pos)
     }
    }
@@ -809,7 +914,15 @@ export function makeMissions(scene,hooks){
   const over=state==='complete'||state==='failed'
   if(state==='intro'){
    intro-=dt
-   if(intro<=0){state='active';w.dormant=false;def.onStart?.(w)}
+   if(intro<=0){
+    state='active';w.dormant=false;def.onStart?.(w)
+    const mainTxt=w.objectives.find(o=>o.kind==='main'&&!o.hidden)?.text||def.title
+    const hasRoof=w.units.some(u=>u.alive&&u.onRooftop)
+    const lead=hasRoof
+     ?`Sir, multiple enemy server installations have been detected, including one on the rooftop ahead. Primary objective: ${mainTxt}.`
+     :`Sir, ${def.title} is live. Primary objective: ${mainTxt}.`
+    w.jarvis(lead,'mission_start',5.4,true)
+   }
   }
   if(!over){
    aiTick++
@@ -880,10 +993,22 @@ export function makeMissions(scene,hooks){
    q.mesh.position.y+=q.rise*dt;q.mesh.scale.setScalar(q.size*(.5+k*1.1));q.mesh.material.opacity=(1-k)*(q.rise>3?.8:.55)
   }
   for(let i=timers.length-1;i>=0;i--){timers[i].t-=dt;if(timers[i].t<=0){const f=timers.splice(i,1)[0].fn;try{f()}catch(err){console.warn('[Mission] Timer recovered:',err)}}}
-  // Alert level for the HUD: 0 hidden, 1 suspicious, 2 engaged.
-  let lvl=0
-  for(const u of w.units)if(u.alive&&u.type==='soldier')lvl=max(lvl,u.state==='engage'?2:u.state==='alert'?1:0)
-  w.alertLevel=lvl
+   // Alert level for the HUD: 0 hidden, 1 suspicious, 2 engaged.
+   let lvl=0,nearGiant=false,nearFlyer=false
+   for(const u of w.units){
+    if(!u.alive||u.team==='ally')continue
+    if(u.type==='soldier')lvl=max(lvl,u.state==='engage'?2:u.state==='alert'?1:0)
+    if(state==='active'&&u.pos){
+     const d2=(u.pos.x-player.x)**2+(u.pos.z-player.z)**2
+     if((u.giant||u.boss)&&d2<110*110)nearGiant=true
+     if(u.flying&&d2<120*120)nearFlyer=true
+    }
+   }
+   if(state==='active'){
+    if(nearGiant)w.jarvis('Sir, a hostile giant is approaching your position.','warn_giant',4.0)
+    else if(nearFlyer)w.jarvis('Sir, incoming aerial enemies detected. Stay airborne and evade.','warn_flyer',4.0)
+   }
+   w.alertLevel=lvl
   if(hud&&!over){
    const b=w.boss&&w.boss.alive?w.boss:null
    hud.paint({

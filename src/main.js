@@ -328,17 +328,33 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
    ground:(x,z)=>land.ground(x,z),
    getEnemies:()=>{
      mmEnemies.length=0
-     if(missions?.active&&missions.world?.units){
-       for(const u of missions.world.units){
-         if(!u||!u.alive||u.team==='ally'||!u.pos)continue
-         const isGiant=!!(u.giant||u.boss||u.spec?.boss||(u.height&&u.height>=10))
-         const isFlying=!!(u.flying||u.spec?.flying||u.type==='dragon'||u.type==='drone'||u.type==='jet'||u.type==='gunship')
-         mmEnemies.push({pos:u.pos,giant:isGiant,flying:isFlying})
+     if(missions?.active&&missions.world){
+       const mw=missions.world
+       if(mw.marks){
+         for(const mk of mw.marks){
+           if(mk?.pos)mmEnemies.push({pos:mk.pos,icon:mk.kind==='side'?'side':'main',name:mk.label||'OBJECTIVE'})
+         }
+       }
+       if(mw.units){
+         for(const u of mw.units){
+           if(!u||u.team==='ally'||!u.pos)continue
+           const isServer=u.type==='server'||u.type==='jammer'||u.type==='silo'||u.type==='reactor'
+           const isFactory=u.type==='factory'||u.type==='depot'
+           const isRobot=!!(u.robotKind||u.type==='turret'||u.type==='apc'||u.type==='tank'||(u.type==='soldier'&&u.model?.realGlb&&!u.K))
+           const isGiant=!!(u.giant||u.boss||u.spec?.boss)
+           const isFlying=!!(u.flying||u.spec?.flying||u.type==='dragon'||u.type==='drone'||u.type==='jet'||u.type==='gunship')
+           const icon=isServer?'server':isFactory?'factory':isGiant?'boss':isFlying?'flying':isRobot?'robot':'monster'
+           if(!u.alive){
+             if(isServer||isFactory)mmEnemies.push({pos:u.pos,icon,done:true,name:u.name||icon})
+             continue
+           }
+           mmEnemies.push({pos:u.pos,giant:isGiant,flying:isFlying,icon,name:u.name||icon.toUpperCase()})
+         }
        }
      }
      if(actions?.incidents?.active&&actions.incidents.living){
        for(const e of actions.incidents.living()){
-         if(e?.pos)mmEnemies.push({pos:e.pos,giant:false,flying:!!e.flying})
+         if(e?.pos)mmEnemies.push({pos:e.pos,giant:false,flying:!!e.flying,icon:e.flying?'flying':'robot',name:'HOSTILE'})
        }
      }
      return mmEnemies
@@ -550,11 +566,20 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
      syncMissionHelicarrier(spawn?.pos)
      missions.loading.update(95,'Preparing Graphics')
      await nextFrame()
-     if(spawn)placeAt(spawn.pos,spawn.yaw)
+     if(defInCity()){
+       // Always launch city missions from Stark Tower (exact same interior/deck as Free Roam!)
+       const towerPos=new V(deck.x,deck.top+.17,deck.spawnZ)
+       placeAt(towerPos,0)
+       flying=false;landed=true;launchAssist=true;vel.setScalar(0)
+       launchBay.resetOpen()
+     }else if(spawn){
+       placeAt(spawn.pos,spawn.yaw)
+     }
      if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
      missions.loading.update(100,'Starting Mission')
      missions.loading.hide()
      missionLoading=false
+     function defInCity(){return !!missions?.inCity&&!!padOpen}
    }catch(err){
      console.error('Mission load failed:',id,err)
      missionLoading=false

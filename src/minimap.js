@@ -67,6 +67,27 @@ export function createMinimap({ ground, getEnemies } = {}) {
       #aegisMinimap .mm-info[data-kind="giant"] b { color: #ffbd52; }
       #aegisMinimap .mm-info[data-kind="clear"] b { color: #6ef2a8; }
       #aegisMinimap .mm-cnt { color: rgba(210, 236, 255, .72); font-weight: 600; font-size: 9.5px; }
+      #aegisMinimap .mm-legend {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 3px 6px;
+        max-width: 176px;
+        padding: 3px 6px;
+        border-radius: 6px;
+        background: rgba(6, 13, 24, .74);
+        border: 1px solid rgba(137, 232, 255, .18);
+        font: 600 8.5px/1.2 system-ui, -apple-system, sans-serif;
+        color: #cfe4f2;
+      }
+      #aegisMinimap .mm-legend i { font-style: normal; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+      #aegisMinimap .mm-legend b { display: inline-block; width: 6px; height: 6px; }
+      #aegisMinimap .mm-legend .lg-srv { background: #38e2ff; clip-path: polygon(50% 0%, 100% 100%, 0% 100%); }
+      #aegisMinimap .mm-legend .lg-fac { background: #ff9f2e; }
+      #aegisMinimap .mm-legend .lg-boss { background: #ff3828; border: 1px solid #ffdf78; transform: rotate(45deg); }
+      #aegisMinimap .mm-legend .lg-mon { background: #ff3b5c; border-radius: 50%; }
+      #aegisMinimap .mm-legend .lg-bot { background: #b580ff; border-radius: 1px; }
+      #aegisMinimap .mm-legend .lg-obj { background: #5ee08a; border-radius: 50%; }
 
       /* Mobile & narrow/touch landscape adaptation: compact & safely clear of virtual joystick + fire buttons */
       @media (max-width: 960px), (pointer: coarse) {
@@ -86,6 +107,7 @@ export function createMinimap({ ground, getEnemies } = {}) {
           font-size: 9px;
         }
         #aegisMinimap .mm-cnt { display: none; }
+        #aegisMinimap .mm-legend { display: none; }
       }
       @media (max-height: 440px) and (pointer: coarse) {
         #aegisMinimap .mm-ring { width: 88px; height: 88px; }
@@ -97,7 +119,7 @@ export function createMinimap({ ground, getEnemies } = {}) {
   const wrap = document.createElement('div')
   wrap.id = 'aegisMinimap'
   wrap.hidden = true
-  wrap.innerHTML = `<div class="mm-ring"><canvas width="180" height="180"></canvas></div><div class="mm-info" data-kind="clear"><b>CLEAR</b><span class="mm-cnt">0 HOSTILES</span></div>`
+  wrap.innerHTML = `<div class="mm-ring"><canvas width="180" height="180"></canvas></div><div class="mm-info" data-kind="clear"><b>CLEAR</b><span class="mm-cnt">0 HOSTILES</span></div><div class="mm-legend"><i><b class="lg-srv"></b>Server</i><i><b class="lg-fac"></b>Factory</i><i><b class="lg-boss"></b>Boss</i><i><b class="lg-mon"></b>Monster</i><i><b class="lg-bot"></b>Robot</i><i><b class="lg-obj"></b>Target</i></div>`
   document.body.appendChild(wrap)
 
   const cv = wrap.querySelector('canvas')
@@ -210,18 +232,22 @@ export function createMinimap({ ground, getEnemies } = {}) {
     const enemies = getEnemies ? getEnemies() : []
     let nearestDist = Infinity
     let nearestKind = 'enemy'
+    let nearestLabel = ''
     let count = 0
 
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i]
       if (!e || !e.pos) continue
-      count++
+      const done = !!e.done
+      if (!done) count++
       const dx = e.pos.x - px
       const dz = e.pos.z - pz
       const worldDist = hypot(dx, dz)
-      if (worldDist < nearestDist) {
+      const kind = e.icon || (e.giant ? 'boss' : e.flying ? 'flying' : 'monster')
+      if (!done && worldDist < nearestDist) {
         nearestDist = worldDist
-        nearestKind = e.giant ? 'giant' : e.flying ? 'flying' : 'enemy'
+        nearestKind = kind
+        nearestLabel = e.name || (kind === 'server' ? 'SERVER' : kind === 'factory' ? 'FACTORY' : kind === 'boss' ? 'BOSS' : kind === 'robot' ? 'ROBOT' : kind === 'flying' ? 'FLYER' : kind === 'main' ? 'OBJECTIVE' : 'MONSTER')
       }
 
       let rx = (dx * cy - dz * sy) * SCALE
@@ -237,22 +263,59 @@ export function createMinimap({ ground, getEnemies } = {}) {
       const sx = HALF + rx
       const sy2 = HALF + ry
 
+      if (done) {
+        ctx.fillStyle = 'rgba(110, 242, 168, 0.45)'
+        ctx.beginPath()
+        ctx.arc(sx, sy2, 2.5, 0, PI * 2)
+        ctx.fill()
+        continue
+      }
+
       if (clamped) {
-        // Directional boundary indicator wedge pointing toward distant enemy!
+        // Directional boundary indicator wedge color-coded by target type
         const ang = atan2(ry, rx)
         ctx.save()
         ctx.translate(sx, sy2)
         ctx.rotate(ang)
-        ctx.fillStyle = e.giant ? '#ffbd52' : e.flying ? '#ff8a38' : '#ff3a3a'
+        ctx.fillStyle = kind === 'server' ? '#38e2ff' : kind === 'factory' ? '#ff9f2e' : kind === 'main' ? '#5ee08a' : kind === 'boss' ? '#ffdf78' : kind === 'robot' ? '#b580ff' : kind === 'flying' ? '#ff8a38' : '#ff3a5c'
         ctx.beginPath()
-        ctx.moveTo(5, 0)
+        ctx.moveTo(5.5, 0)
         ctx.lineTo(-4, -3.5)
         ctx.lineTo(-4, 3.5)
         ctx.closePath()
         ctx.fill()
         ctx.restore()
-      } else if (e.giant) {
-        // Giant / Boss Enemy: bright gold-red pulsing diamond
+      } else if (kind === 'server') {
+        // Server / Antenna tower: cyan signal triangle + mast
+        ctx.fillStyle = '#38e2ff'
+        ctx.strokeStyle = '#062030'
+        ctx.lineWidth = 1.2
+        ctx.beginPath()
+        ctx.moveTo(sx, sy2 - 5.5)
+        ctx.lineTo(sx + 4.8, sy2 + 4)
+        ctx.lineTo(sx - 4.8, sy2 + 4)
+        ctx.closePath()
+        ctx.fill(); ctx.stroke()
+      } else if (kind === 'factory') {
+        // Industrial Factory: amber square block
+        ctx.fillStyle = '#ff9f2e'
+        ctx.strokeStyle = '#241404'
+        ctx.lineWidth = 1.2
+        ctx.fillRect(sx - 4.5, sy2 - 4, 9, 8)
+        ctx.strokeRect(sx - 4.5, sy2 - 4, 9, 8)
+      } else if (kind === 'main' || kind === 'side') {
+        // Main / Secondary Objective marker: glowing green/cyan crosshair ring
+        ctx.strokeStyle = kind === 'main' ? '#5ee08a' : '#7ae8ff'
+        ctx.lineWidth = 1.8
+        ctx.beginPath()
+        ctx.arc(sx, sy2, 5.2, 0, PI * 2)
+        ctx.stroke()
+        ctx.fillStyle = kind === 'main' ? '#5ee08a' : '#7ae8ff'
+        ctx.beginPath()
+        ctx.arc(sx, sy2, 2, 0, PI * 2)
+        ctx.fill()
+      } else if (kind === 'boss') {
+        // Boss / Giant Titan: bright gold-red diamond
         ctx.save()
         ctx.translate(sx, sy2)
         ctx.fillStyle = 'rgba(255, 70, 42, 0.35)'
@@ -266,8 +329,15 @@ export function createMinimap({ ground, getEnemies } = {}) {
         ctx.fillRect(-4.5, -4.5, 9, 9)
         ctx.strokeRect(-4.5, -4.5, 9, 9)
         ctx.restore()
-      } else if (e.flying) {
-        // Flying Enemy: bright orange-red upward chevron/triangle
+      } else if (kind === 'robot') {
+        // Enemy Robot: violet hexagon/square
+        ctx.fillStyle = '#b580ff'
+        ctx.strokeStyle = '#ffffff'
+        ctx.lineWidth = 1.1
+        ctx.fillRect(sx - 3.6, sy2 - 3.6, 7.2, 7.2)
+        ctx.strokeRect(sx - 3.6, sy2 - 3.6, 7.2, 7.2)
+      } else if (kind === 'flying') {
+        // Flying Enemy: bright orange upward chevron
         ctx.fillStyle = '#ff7e28'
         ctx.strokeStyle = '#fff3d6'
         ctx.lineWidth = 1.2
@@ -276,17 +346,15 @@ export function createMinimap({ ground, getEnemies } = {}) {
         ctx.lineTo(sx + 4.5, sy2 + 4)
         ctx.lineTo(sx - 4.5, sy2 + 4)
         ctx.closePath()
-        ctx.fill()
-        ctx.stroke()
+        ctx.fill(); ctx.stroke()
       } else {
-        // Standard Enemy: classic Vice City crimson blip
-        ctx.fillStyle = '#ff2e2e'
+        // Giant Monster: crimson circle
+        ctx.fillStyle = '#ff2e52'
         ctx.strokeStyle = '#ffffff'
         ctx.lineWidth = 1.1
         ctx.beginPath()
-        ctx.arc(sx, sy2, 3.6, 0, PI * 2)
-        ctx.fill()
-        ctx.stroke()
+        ctx.arc(sx, sy2, 4.0, 0, PI * 2)
+        ctx.fill(); ctx.stroke()
       }
     }
 
@@ -327,8 +395,8 @@ export function createMinimap({ ground, getEnemies } = {}) {
     const nextKind = count === 0 ? 'clear' : nearestKind
     const nextInfo = count === 0
       ? 'CLEAR'
-      : `${nearestKind === 'giant' ? 'GIANT' : nearestKind === 'flying' ? 'FLYING' : 'ENEMY'} · ${round(nearestDist)} M`
-    const nextCnt = `${count} ${count === 1 ? 'HOSTILE' : 'HOSTILES'}`
+      : `${(nearestLabel || nearestKind).slice(0, 14).toUpperCase()} · ${round(nearestDist)} M`
+    const nextCnt = `${count} ${count === 1 ? 'TARGET' : 'TARGETS'}`
     if (nextKind !== lastKind) { infoEl.dataset.kind = nextKind; lastKind = nextKind }
     if (nextInfo !== lastInfo) { infoText.textContent = nextInfo; lastInfo = nextInfo }
     if (nextCnt !== lastCnt) { cntText.textContent = nextCnt; lastCnt = nextCnt }

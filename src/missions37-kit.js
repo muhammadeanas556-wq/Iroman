@@ -380,9 +380,9 @@ function buildRealBotModel(role,id){
   :avail[id%avail.length]
  const sc=plain(key)
  if(!sc)return null
- const targetH=role==='heavy'?7.2:5.2
+ const targetH=role==='heavy'?14.5:10.5
  _botBox.setFromObject(sc);_botBox.getSize(_botSz)
- const kScale=clamp(targetH/max(0.25,_botSz.y),0.3,12)
+ const kScale=clamp(targetH/max(0.25,_botSz.y),0.5,24)
  sc.scale.setScalar(kScale)
  sc.updateMatrixWorld(true)
  _botBox.setFromObject(sc);_botBox.getSize(_botSz);_botBox.getCenter(_botC)
@@ -1161,7 +1161,7 @@ export function drone(w,x,y,z,{name='Hunter drone',hp=95,targetFn=null,speed=22}
   const g=plain(dKey)
   if(g){
    _botBox.setFromObject(g);_botBox.getSize(_botSz)
-   const kScale=clamp(3.6/max(0.15,_botSz.y),0.4,18)
+   const kScale=clamp(5.4/max(0.15,_botSz.y),0.6,26)
    g.scale.setScalar(kScale)
    g.updateMatrixWorld(true)
    _botBox.setFromObject(g);_botBox.getCenter(_botC)
@@ -1433,7 +1433,7 @@ export function enemyStructure(w,kind,x,z,{yaw=0,objective='servers'}={}){
  u.group.add(relay.mesh)
  u.update=dt=>{
   relay.tick(w.time)
-  w.applyGroundPhysics?.(u,dt)
+  if(!u.onRooftop)w.applyGroundPhysics?.(u,dt)
   u.group.position.copy(u.pos)
   if(!u.alive){
    if(u.fallTilt<1.18){

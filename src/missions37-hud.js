@@ -7,8 +7,16 @@ export function missionHud(camera){
  const root=document.createElement('div')
  root.id='ms37';root.hidden=true
  root.innerHTML=`
-  <section class="ms-card ms-intro" hidden><span></span><h2></h2><p></p><small></small></section>
-  <aside class="ms-panel" hidden><div class="ms-head"><span></span><b></b></div><ul class="ms-main"></ul><ul class="ms-side"></ul></aside>
+  <section class="ms-card ms-intro" hidden>
+   <span class="ms-intro-kicker"></span>
+   <h2 class="ms-intro-title"></h2>
+   <div class="ms-intro-main"><strong>MAIN OBJECTIVE</strong><b class="ms-intro-headline"></b></div>
+   <p class="ms-intro-desc"></p>
+   <ul class="ms-intro-sec"></ul>
+   <small class="ms-intro-loc"></small>
+  </section>
+  <aside class="ms-panel" hidden><div class="ms-head"><span></span><b></b></div><div class="ms-primary-lbl">MAIN TARGET</div><ul class="ms-main"></ul><div class="ms-side-lbl" hidden>SECONDARY</div><ul class="ms-side"></ul></aside>
+  <div class="ms-jarvis" hidden><i>JARVIS</i><span></span></div>
   <div class="ms-prompt" hidden></div>
   <div class="ms-alert" hidden></div>
   <div class="ms-boss" hidden><span></span><i><u></u></i><small></small></div>
@@ -26,7 +34,8 @@ export function missionHud(camera){
   <section class="ms-select" hidden><div><div class="ms-select-head"><div><h2>Missions</h2><p class="ms-select-sub">Choose an operation.</p></div></div><ol></ol><div class="ms-brief" hidden><span class="ms-brief-kicker"></span><h3 class="ms-brief-title"></h3><small class="ms-brief-loc"></small><p class="ms-brief-desc"></p><ul class="ms-brief-objs"></ul><div class="ms-brief-actions"><button type="button" class="ms-brief-back">All Missions</button><button type="button" class="primary ms-brief-deploy">Deploy Mission</button></div></div><div class="ms-select-foot"><button type="button" class="ms-close">Back</button><button type="button" class="ms-cheat-toggle" aria-expanded="false">Cheat Code</button></div><form class="ms-cheat-form" hidden><input type="text" class="ms-cheat-input" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="text" enterkeyhint="go" placeholder="Enter cheat code" aria-label="Cheat code"><button type="submit" class="primary ms-cheat-submit">Apply</button><small class="ms-cheat-msg" role="status" aria-live="polite"></small></form></div></section>`
  document.body.appendChild(root)
  const q=s=>root.querySelector(s)
- const intro=q('.ms-intro'),panel=q('.ms-panel'),prompt=q('.ms-prompt'),alertEl=q('.ms-alert'),boss=q('.ms-boss')
+ const intro=q('.ms-intro'),panel=q('.ms-panel'),prompt=q('.ms-prompt'),alertEl=q('.ms-alert'),boss=q('.ms-boss'),jarvisEl=q('.ms-jarvis'),sideLbl=q('.ms-side-lbl')
+ const introKicker=q('.ms-intro-kicker'),introTitle=q('.ms-intro-title'),introHeadline=q('.ms-intro-headline'),introDesc=q('.ms-intro-desc'),introSec=q('.ms-intro-sec'),introLoc=q('.ms-intro-loc')
  const result=q('.ms-result'),unlockBanner=q('.ms-unlock-banner'),select=q('.ms-select'),selectSub=q('.ms-select-sub'),mainList=q('.ms-main'),sideList=q('.ms-side')
  const briefBox=q('.ms-brief'),briefKicker=q('.ms-brief-kicker'),briefTitle=q('.ms-brief-title'),briefLoc=q('.ms-brief-loc'),briefDesc=q('.ms-brief-desc'),briefObjs=q('.ms-brief-objs'),briefBack=q('.ms-brief-back'),briefDeploy=q('.ms-brief-deploy')
  const cheatToggle=q('.ms-cheat-toggle'),cheatForm=q('.ms-cheat-form'),cheatInput=q('.ms-cheat-input'),cheatMsg=q('.ms-cheat-msg')
@@ -55,11 +64,27 @@ export function missionHud(camera){
  function begin(def,index){
   root.hidden=false;rows=new Map();mainList.textContent=sideList.textContent=''
   result.hidden=true;select.hidden=true;boss.hidden=true;bossLast=''
-  text(intro.children[0],'MISSION '+String(index+1).padStart(2,'0'))
-  text(intro.children[1],def.title);text(intro.children[2],def.briefing)
-  text(intro.children[3],def.location)
+  const mainObjs=(def.objectives||[]).filter(o=>(o.kind||'main')==='main'&&!o.hidden)
+  const sideObjs=(def.objectives||[]).filter(o=>o.kind==='side'&&!o.hidden)
+  text(introKicker,'MISSION '+String(index+1).padStart(2,'0')+'  ·  BRIEFING')
+  text(introTitle,def.title)
+  text(introHeadline,mainObjs[0]?.text||def.title)
+  text(introDesc,def.briefing||def.location||'')
+  introSec.textContent=''
+  for(const o of sideObjs.slice(0,3)){
+   const li=document.createElement('li');li.textContent='• '+o.text;introSec.appendChild(li)
+  }
+  introSec.hidden=!sideObjs.length
+  text(introLoc,def.location||'')
   intro.hidden=false;introTimer=0
   document.body.classList.add('ms37-on')
+ }
+ let jarvisTimer=0
+ function sayJarvis(msg,sec=4.2){
+  if(!jarvisEl||!msg)return
+  text(jarvisEl.lastElementChild,msg)
+  jarvisEl.hidden=false
+  jarvisTimer=sec
  }
  function paint(state){
   // state: {phaseLabel,time,objectives,prompt,alert,boss,marks,eye}
@@ -67,7 +92,13 @@ export function missionHud(camera){
   text(panel.firstElementChild.children[0],state.phaseLabel||'OBJECTIVES')
   const t=Math.floor(state.time);text(panel.firstElementChild.children[1],Math.floor(t/60)+':'+String(t%60).padStart(2,'0'))
   for(const o of state.objectives)row(o.kind==='main'?mainList:sideList,o)
-  sideList.hidden=!state.objectives.some(o=>o.kind!=='main'&&!o.hidden)
+  const hasSide=state.objectives.some(o=>o.kind!=='main'&&!o.hidden)
+  sideList.hidden=!hasSide
+  if(sideLbl)sideLbl.hidden=!hasSide
+  if(jarvisEl&&!jarvisEl.hidden){
+   jarvisTimer-=state.dt||0.016
+   if(jarvisTimer<=0)jarvisEl.hidden=true
+  }
   if(state.prompt){prompt.hidden=false;text(prompt,state.prompt)}else prompt.hidden=true
   if(state.alert){alertEl.hidden=false;text(alertEl,state.alert.text);alertEl.dataset.level=state.alert.level}else alertEl.hidden=true
   if(state.boss){
@@ -79,7 +110,7 @@ export function missionHud(camera){
   }else boss.hidden=true
   if(!intro.hidden){
    introTimer+=state.dt
-   if(introTimer>Math.min(2.6,state.introSeconds)){intro.hidden=true}
+   if(introTimer>Math.max(5.0,Math.min(7.5,(state.introSeconds||3)+3.0))){intro.hidden=true}
   }
   // Project waypoints. Off-screen ones clamp to the edge.
   for(let i=0;i<marks.length;i++){
@@ -239,10 +270,11 @@ export function missionHud(camera){
  }
  function clear(){
   root.hidden=true;intro.hidden=panel.hidden=prompt.hidden=alertEl.hidden=boss.hidden=result.hidden=select.hidden=loading.hidden=true
+  if(jarvisEl)jarvisEl.hidden=true
   for(const m of marks)m.hidden=true
   document.body.classList.remove('ms37-on')
  }
- return {begin,paint,finish,list,clear,showLoading,updateLoading,showLoadingError,hideLoading,
+ return {begin,paint,finish,list,clear,sayJarvis,showLoading,updateLoading,showLoadingError,hideLoading,
   get open(){return !select.hidden},get loadingOpen(){return !loading.hidden},root,
   dispose(){root.remove()}}
 }

@@ -5,12 +5,26 @@
 #ms37[hidden]{display:none}
 #ms37 [hidden]{display:none!important}
 
-/* Compact top-center mission intro toast (never blocks the middle of the screen) */
-#ms37 .ms-intro{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:min(360px,78vw);padding:8px 14px;background:rgba(7,11,15,.76);border:1px solid rgba(255,118,37,.45);border-left:3px solid #ff7625;text-align:left;animation:ms-in .35s ease-out}
-#ms37 .ms-intro>span{display:block;font-size:10px;letter-spacing:.26em;color:#ff8a3d;font-weight:700}
-#ms37 .ms-intro h2{margin:2px 0;font-size:18px;letter-spacing:.1em;text-transform:uppercase;font-weight:800;line-height:1.1}
-#ms37 .ms-intro p{display:none}
-#ms37 .ms-intro small{display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#9ab0bc}
+/* Clear Mission Briefing card (prominent headline, full description, main & secondary targets) */
+#ms37 .ms-intro{position:absolute;left:50%;top:18px;transform:translateX(-50%);width:min(540px,88vw);padding:12px 18px;background:rgba(5,10,16,.86);backdrop-filter:blur(8px);border:1px solid rgba(110,224,255,.45);border-left:4px solid #ff7625;border-radius:6px;box-shadow:0 12px 34px rgba(0,0,0,.55);text-align:left;animation:ms-in .35s ease-out}
+#ms37 .ms-intro-kicker{display:block;font-size:10px;letter-spacing:.26em;color:#7de8ff;font-weight:800}
+#ms37 .ms-intro h2{margin:2px 0 6px;font-size:22px;letter-spacing:.1em;text-transform:uppercase;font-weight:800;line-height:1.12;color:#fff}
+#ms37 .ms-intro-main{display:flex;flex-direction:column;gap:1px;padding:6px 10px;margin:4px 0 6px;background:rgba(255,118,37,.14);border-left:3px solid #ff7625;border-radius:3px}
+#ms37 .ms-intro-main strong{font-size:9px;letter-spacing:.22em;color:#ff9a5a;font-weight:800}
+#ms37 .ms-intro-main b{font-size:14px;color:#fff;font-weight:700;line-height:1.25}
+#ms37 .ms-intro p{display:block;margin:0 0 6px;font-size:12px;line-height:1.4;color:#cfe2ee}
+#ms37 .ms-intro-sec{list-style:none;margin:0 0 5px;padding:0;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:10.5px;color:#8ee8ff}
+#ms37 .ms-intro-sec li{display:inline;padding:0;font-size:10.5px;color:#8ee8ff}
+#ms37 .ms-intro small{display:block;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#9ab0bc}
+
+/* JARVIS live subtitle strip */
+#ms37 .ms-jarvis{position:absolute;left:50%;bottom:max(24px,env(safe-area-inset-bottom,16px));transform:translateX(-50%);width:min(620px,90vw);display:flex;align-items:center;gap:10px;padding:8px 14px;background:rgba(6,15,26,.86);backdrop-filter:blur(6px);border:1px solid rgba(92,240,255,.45);border-left:3px solid #5cf0ff;border-radius:5px;box-shadow:0 8px 26px rgba(0,0,0,.55);z-index:4;animation:ms-in .25s ease-out}
+#ms37 .ms-jarvis i{font-style:normal;font-size:10px;font-weight:800;letter-spacing:.2em;color:#5cf0ff;padding:2px 6px;background:rgba(92,240,255,.14);border-radius:3px;flex-shrink:0}
+#ms37 .ms-jarvis span{font-size:12.5px;line-height:1.35;color:#ecf8ff;font-weight:600}
+
+/* Persistent corner Objectives card labels */
+#ms37 .ms-primary-lbl,#ms37 .ms-side-lbl{font-size:9px;letter-spacing:.2em;font-weight:800;color:#ff9a5a;margin:2px 0 3px;text-transform:uppercase}
+#ms37 .ms-side-lbl{color:#5cf0ff;margin-top:6px;padding-top:5px;border-top:1px dashed rgba(255,255,255,.14)}
 
 /* Compact corner Objectives card (top-right, collapsible, mobile & laptop friendly) */
 #ms37 .ms-panel{z-index:3;position:absolute;right:12px;top:12px;width:min(238px,44vw);background:rgba(7,11,15,.72);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.12);border-left:2px solid #ff7625;border-radius:4px;padding:7px 10px 8px;pointer-events:auto}
