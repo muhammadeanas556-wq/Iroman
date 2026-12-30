@@ -19,6 +19,7 @@ import {createGeminiDirector} from './age-of-ultron/gemini-director.js'
 import {loadMissionAssets,hasModel,isSettled} from './missions37-assets.js'
 import {giantMonster,monster,available as monsterReady} from './missions37-monsters.js'
 import {apc,enemyStructure,soldier} from './missions37-kit.js'
+import {MISSION_STORY} from './missions37-story.js'
 import {
  ALLOWED_CHEAT_CODES,
  sanitizeAndVerifySavedProgress,
@@ -700,7 +701,7 @@ export function makeMissions(scene,hooks){
   blasts.clear();blastsThisFrame=0
   _jarvisSpoken.clear();_jarvisNextT=0
   if(typeof window!=='undefined'&&window.speechSynthesis){try{window.speechSynthesis.cancel()}catch{}}
-  w.boss=null;w.prompt=null;w.phase='';w.dormant=false;w.onBossPhase=null;w.destruction=null;w._autoDestruction=null
+  w.boss=null;w.prompt=null;w.phase='';w.dormant=false;w.onBossPhase=null;w.destruction=null;w._autoDestruction=null;w._mainBeacon=null
  }
  function start(id,opts={}){
   const i=registry.findIndex(m=>m.id===id);if(i<0)return null
@@ -845,6 +846,45 @@ export function makeMissions(scene,hooks){
     }
    }
   }
+  // Global Exterior & Structure Separation Sanitizer: guarantees NO enemy/server/defense starts inside buildings or overlaps!
+  if(def.inCity&&hooks.cityBlock){
+   const placedMajors=[]
+   for(const u of w.units){
+    if(!u||!u.pos||u.flying||u.onRooftop||u.team==='ally')continue
+    const isMajor=u.type==='server'||u.type==='factory'||u.type==='silo'||u.type==='reactor'||u.type==='jammer'
+    const isTurret=u.type==='turret'
+    let spot=null
+    if(isTurret){
+     if(!isSpotClear(u.pos.x,u.pos.z,3.5)){
+      const roof=findRooftopSpot(u.pos.x,u.pos.z,3.5)
+      if(roof){spot=roof;u.onRooftop=true}
+      else spot=findExteriorSpot(u.pos.x,u.pos.z,4)
+     }
+    }else if(isMajor){
+     let tooClose=false
+     for(const p of placedMajors){
+      if(hypot(u.pos.x-p.x,u.pos.z-p.z)<28){tooClose=true;break}
+     }
+     if(tooClose||!isSpotClear(u.pos.x,u.pos.z,max(4.5,u.radius||4.5))){
+      for(let tries=0;tries<10;tries++){
+       const ang=tries*0.95+(u.id||0)*0.7
+       const d=34+tries*16
+       const cand=findExteriorSpot(u.pos.x+cos(ang)*d,u.pos.z+sin(ang)*d,max(4.5,u.radius||4.5))
+       if(placedMajors.every(p=>hypot(cand.x-p.x,cand.z-p.z)>=28)){spot=cand;break}
+      }
+     }
+     placedMajors.push(spot||{x:u.pos.x,z:u.pos.z})
+    }else if(u.type==='soldier'||u.type==='apc'||u.type==='tank'){
+     if(!isSpotClear(u.pos.x,u.pos.z,max(2.5,u.radius||2.5))){
+      spot=findExteriorSpot(u.pos.x,u.pos.z,max(3.0,u.radius||3.0))
+     }
+    }
+    if(spot){
+     u.pos.set(spot.x,spot.y??w.groundAt(spot.x,spot.z),spot.z)
+     if(u.group)u.group.position.copy(u.pos)
+    }
+   }
+  }
   w.checkpoint=spawn
   intro=opts.quick?2.6:def.introSeconds
   w.dormant=true
@@ -889,7 +929,13 @@ export function makeMissions(scene,hooks){
   buttons.push({label:success?'Replay mission':'Retry mission',primary:!success||!nextDef,run:()=>hooks.launch?.(def.id)})
   buttons.push({label:'Return to Hangar',run:()=>hooks.hangar?.()})
   buttons.push({label:'Main menu',run:()=>hooks.exit?.()})
-  end={success,title:def.title,stats:rows,note:success?(def.outro||''):(reason||''),unlockedNext,buttons}
+  const story=MISSION_STORY[def.id]
+  const failWhy=!success
+   ?(reason||'Mission objective failed.')+'  Incomplete primary targets: '+(w.objectives.filter(o=>o.kind==='main'&&!o.done&&!o.hidden).map(o=>`${o.text} (${o.count}/${o.max})`).join(', ')||'Check mission timer or protected asset.')
+   :''
+  if(success&&story?.outro)w.jarvis(story.outro,'outro_'+def.id,5.2,true)
+  else if(!success)w.jarvis('Sir, mission failed. '+(reason||'A critical objective was lost.'),'fail_'+def.id,5.0,true)
+  end={success,title:def.title,stats:rows,note:success?(story?.outro||def.outro||''):failWhy,unlockedNext,buttons}
   hud?.finish(end,buttons)
   if(success){
    const banner=unlockedNext
@@ -912,18 +958,16 @@ export function makeMissions(scene,hooks){
   w.time+=dt
   w.marks.length=0
   const over=state==='complete'||state==='failed'
-  if(state==='intro'){
-   intro-=dt
-   if(intro<=0){
-    state='active';w.dormant=false;def.onStart?.(w)
-    const mainTxt=w.objectives.find(o=>o.kind==='main'&&!o.hidden)?.text||def.title
-    const hasRoof=w.units.some(u=>u.alive&&u.onRooftop)
-    const lead=hasRoof
-     ?`Sir, multiple enemy server installations have been detected, including one on the rooftop ahead. Primary objective: ${mainTxt}.`
-     :`Sir, ${def.title} is live. Primary objective: ${mainTxt}.`
-    w.jarvis(lead,'mission_start',5.4,true)
+   const story=MISSION_STORY[def.id]
+   if(state==='intro'){
+    intro-=dt
+    if(intro<=0){
+     state='active';w.dormant=false;def.onStart?.(w)
+     const mainTxt=w.objectives.find(o=>o.kind==='main'&&!o.hidden)?.text||def.title
+     const lead=story?.intro||`Sir, ${def.title} is live. Primary objective: ${mainTxt}. Follow the red pulsing target icon.`
+     w.jarvis(lead,'mission_start',6.5,true)
+    }
    }
-  }
   if(!over){
    aiTick++
    for(const u of w.units){
@@ -1009,6 +1053,43 @@ export function makeMissions(scene,hooks){
     else if(nearFlyer)w.jarvis('Sir, incoming aerial enemies detected. Stay airborne and evade.','warn_flyer',4.0)
    }
    w.alertLevel=lvl
+  // Dedicated 3D Red Pulsing MAIN OBJECTIVE Beacon (unmistakably identifies the primary target!)
+  let mainBeacon=w._mainBeacon
+  if(state==='active'&&!over){
+   let pTarget=w.marks.find(m=>m.kind==='main'||m.kind==='primary')
+   if(!pTarget){
+    const fallbackU=w.units.find(u=>u.alive&&u.boss)||w.units.find(u=>u.alive&&(u.type==='silo'||u.type==='reactor'||u.type==='factory'||u.type==='jammer'))||w.units.find(u=>u.alive&&u.type==='server')
+    if(fallbackU?.pos){
+     pTarget={pos:new V(fallbackU.pos.x,fallbackU.pos.y+(fallbackU.height||10)+6,fallbackU.pos.z),label:'MAIN TARGET: '+(fallbackU.name||fallbackU.type.toUpperCase()),kind:'primary'}
+     w.marks.unshift(pTarget)
+    }
+   }else{
+    pTarget.kind='primary'
+   }
+   if(pTarget?.pos){
+    if(!mainBeacon){
+     const bg=new T.Group()
+     const beamM=new T.MeshBasicMaterial({color:0xff1f3a,transparent:true,opacity:0.28,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false})
+     const beam=new T.Mesh(new T.CylinderGeometry(1.1,2.2,110,12,1,true),beamM)
+     beam.position.y=55
+     const ringM=new T.MeshBasicMaterial({color:0xff2842,transparent:true,opacity:0.9,depthWrite:false,side:T.DoubleSide,toneMapped:false})
+     const ring=new T.Mesh(new T.RingGeometry(3.2,4.6,24).rotateX(-Math.PI/2),ringM)
+     ring.position.y=1.2
+     bg.add(beam,ring);bg.userData.ring=ring;bg.userData.beamM=beamM
+     root.add(bg)
+     mainBeacon=w._mainBeacon=bg
+    }
+    mainBeacon.visible=true
+    const pulse=1+0.18*sin(w.time*5.2)
+    mainBeacon.position.set(pTarget.pos.x,w.groundAt(pTarget.pos.x,pTarget.pos.z),pTarget.pos.z)
+    mainBeacon.userData.ring.scale.setScalar(pulse)
+    mainBeacon.userData.beamM.opacity=0.2+0.12*sin(w.time*4.0)
+   }else if(mainBeacon){
+    mainBeacon.visible=false
+   }
+  }else if(mainBeacon){
+   mainBeacon.visible=false
+  }
   if(hud&&!over){
    const b=w.boss&&w.boss.alive?w.boss:null
    hud.paint({

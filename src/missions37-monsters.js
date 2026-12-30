@@ -92,10 +92,12 @@ export function bossMonster(w,kind,x,z,{name='Overlord',hp=100,scale=null,onPhas
  }
  const bossHp=hp??100
  u.boss=true;u.name=name;u.hp=bossHp;u.maxHp=bossHp;u.phase=1
- // Ensure boss monsters are towering giants (~22-28m tall) without runaway double-scaling
- const extraScale=scale!=null?scale:(K.boss?1.0:1.35)
+ // Ensure boss monsters are towering giants (~26-38m tall) without runaway double-scaling
+ const extraScale=scale!=null?scale:(K.boss?1.0:1.28)
  if(extraScale!==1.0){
-  u.radius=min(6.0,u.radius*extraScale*.8);u.height*=extraScale;u.model.scale.setScalar(u.K.scale*extraScale)
+  u.radius=min(6.4,u.radius*extraScale*.75);u.height*=extraScale
+  u.baseScale=u.K.scale*extraScale
+  u.model.scale.setScalar(u.baseScale)
   u.K={...u.K,reach:u.K.reach*extraScale,slam:u.K.slam?u.K.slam*extraScale:u.K.slam}
  }
  u.bossLabel=()=>name+'  —  '+Math.max(0,Math.ceil(u.hp))+' / '+u.maxHp+' HP'
@@ -119,20 +121,20 @@ function dealToPlayer(u,w,n,dir){
 export function monster(w,kind,x,z,o={}){
  const baseK=KINDS[kind];const inst=baseK&&instance(baseK.model);if(!inst)return null
  // Global GIANT cinematic scale (Ben 10 / Kaiju presence) across ALL missions: zero small monsters!
- const szMul=o.sizeMul??5.4
- const scaledR=min(6.0,baseK.radius*szMul*0.64)
- const K=szMul===1?baseK:{...baseK,scale:baseK.scale*szMul,radius:scaledR,height:baseK.height*szMul,reach:baseK.reach*szMul,slam:baseK.slam?baseK.slam*szMul:baseK.slam}
  const isFlyer=kind==='gargoyle'||kind==='aetherion'||kind==='protector'||!!baseK.flying
+ const szMul=o.sizeMul??(isFlyer?5.5:6.5)
+ const scaledR=min(6.4,baseK.radius*szMul*0.60)
+ const K=szMul===1?baseK:{...baseK,scale:baseK.scale*szMul,radius:scaledR,height:baseK.height*szMul,reach:baseK.reach*szMul,slam:baseK.slam?baseK.slam*szMul:baseK.slam}
  const gy=w.groundAt?w.groundAt(x,z):w.floor
  const g=new T.Group();w.root.add(g)
  const hp=o.hp??K.hp
  const u={type:'soldier',team:'enemy',alive:true,flying:isFlyer,boss:!!(o.boss??K.boss),name:o.name||K.hint||kind,hp,maxHp:hp,
-  pos:new V(x,isFlyer?gy+16+rnd(0,12):gy,z),vx:0,vy:0,vz:0,grounded:!isFlyer,yaw:o.yaw||0,group:g,id:w.nextId++,flash:0,age:0,
-  flyAlt:isFlyer?16+rnd(0,16):0,flyPhase:rnd(0,6.28),
+  pos:new V(x,isFlyer?gy+18+rnd(0,14):gy,z),vx:0,vy:0,vz:0,grounded:!isFlyer,yaw:o.yaw||0,group:g,id:w.nextId++,flash:0,age:0,
+  flyAlt:isFlyer?18+rnd(0,18):0,flyPhase:rnd(0,6.28),flyAngle:rnd(0,6.28),flyDir:random()<.5?-1:1,flyRad:rnd(22,42),flyAltOff:rnd(-4,16),diveCD:rnd(2.5,5),diveT:0,
   armor:null,blastMul:1,radius:K.radius,height:K.height,shape:'cyl',w,kind,K,role:kind,state:'idle',act:'move',actT:0,
   route:o.route||null,leg:0,wait:rnd(0,2),last:new V(),aggro:0,alertT:0,seen:0,look:rnd(0,.22),
-  strafe:random()<.5?-1:1,strafeT:rnd(1,2.5),cool:rnd(.2,.8),stagger:0,hitPitch:0,hitRoll:0,deadAge:0,mats:inst.mats,hold:!!o.hold,
-  walkPhase:rnd(0,6.28),moveSpeed:0,curSpeed:0,dieFall:0,atkCombo:0,hasClips:inst.clips.length>0}
+  strafe:random()<.5?-1:1,strafeT:rnd(1,2.5),cool:rnd(.3,1.1),stagger:0,hitPitch:0,hitRoll:0,deadAge:0,mats:inst.mats,hold:!!o.hold,
+  walkPhase:rnd(0,6.28),moveSpeed:0,curSpeed:0,dieFall:0,atkCombo:0,hasClips:inst.clips.length>0,baseScale:K.scale}
  w.units.push(u)
  const model=inst.scene;model.scale.setScalar(K.scale);g.add(model);u.model=model
  // Collect Mixamo bones for our 13 rigged 18-bone humanoid monster GLBs and bind real mocap Idle/Walk/Sprint!
@@ -465,6 +467,54 @@ function monsterAI(u,w,dt){
    u.last.copy(P);u.seen=1
   }else u.aggro=max(0,u.aggro-.1)
  }
+ // Dedicated TRUE AERIAL CHASE & ATTACK AI for flying monsters (never hovers stationary!)
+ if(u.flying&&u.alive){
+  u.state='engage'
+  u.cool-=dt;u.diveCD-=dt
+  const gy=w.groundAt?w.groundAt(u.pos.x,u.pos.z):w.floor
+  const P=w.player
+  const dist3=hypot(P.x-u.pos.x,P.y-u.pos.y,P.z-u.pos.z)
+  // Advance each flyer's unique flanking orbit angle so multiple flyers attack from different sides!
+  u.flyAngle+=u.flyDir*dt*(dist3>75?0.25:0.78)
+  const diving=u.diveT>0
+  if(diving)u.diveT-=dt
+  else if(u.diveCD<=0&&dist3<85&&dist3>16){u.diveT=1.25;u.diveCD=rnd(4.0,6.5);u.play('Attack',.12,1.25,true)}
+  const chaseR=diving?6:u.flyRad
+  const goalX=P.x+cos(u.flyAngle)*chaseR
+  const goalZ=P.z+sin(u.flyAngle)*chaseR
+  const goalY=max(gy+10,min(145,P.y+(diving?1.5:u.flyAltOff+sin(w.time*1.5+u.flyPhase)*6)))
+  const tx=goalX-u.pos.x,ty=goalY-u.pos.y,tz=goalZ-u.pos.z
+  const tLen=hypot(tx,ty,tz)||1
+  const flySpd=diving?34:(dist3>90?28:20)
+  const step=min(tLen,flySpd*dt)
+  u.pos.x+=(tx/tLen)*step
+  u.pos.y+=(ty/tLen)*step
+  u.pos.z+=(tz/tLen)*step
+  u.pos.y=max(gy+9,u.pos.y)
+  w.collide(u.pos,u.radius,u)
+  u.yaw=turn(u.yaw,aimFlat(u.pos,P),dt*5.5)
+  u.model.rotation.z=sin(w.time*3.1+u.flyPhase)*.22*(diving?1.6:1.0)
+  u.model.rotation.x=diving?.38:.14
+  if(!diving)u.play('Run',.18,1.15)
+  if(diving&&dist3<max(9,u.radius+3.5)){
+   u.diveT=0
+   dealToPlayer(u,w,max(10,u.K.dmg),new V(P.x-u.pos.x,0,P.z-u.pos.z).normalize())
+   w.hooks.fx?.flash(w.chest(),0xff6a28,3.2,.12)
+  }
+  if(u.cool<=0&&dist3<170){
+   u.cool=rnd(1.15,1.95)
+   const o=new V(u.pos.x,u.pos.y+u.height*.48,u.pos.z)
+   const aim=new V().subVectors(w.chest(),o).normalize()
+   if(w.los(o,w.chest())){
+    w.fireBolt(o,aim,{speed:58,dmg:max(9,u.K.dmg),owner:u,color:0xff6a28,life:3.0})
+    w.hooks.fx?.flash(o,0xff7a2a,3.0,.12)
+    w.hooks.sound?.combat?.('hostile')
+   }
+  }
+  if(u.mixer&&u.hasClips)u.mixer.update(dt)
+  u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
+  return
+ }
  let speed=0,heading=u.yaw
  if(u.state==='idle'){
   if(u.route){
@@ -486,31 +536,7 @@ function monsterAI(u,w,dt){
   speed=engage(u,w,dt,dist,face)
  }
  if(speed&&u.act!=='attack'&&u.act!=='leap'&&u.act!=='roar'&&u.state!=='engage'){drive(u,w,u.yaw,speed,dt)}
- if(u.flying&&u.alive){
-  // TRUE AERIAL AI: soar around the city, chase Iron Man across altitudes, avoid buildings, and fire from the air!
-  const gy=w.groundAt?w.groundAt(u.pos.x,u.pos.z):w.floor
-  const targetY=max(gy+10,min(115,w.player.y+4+sin(w.time*1.3+u.flyPhase)*8))
-  const orbR=24
-  const orbitX=w.player.x+cos(w.time*0.55+u.flyPhase)*orbR
-  const orbitZ=w.player.z+sin(w.time*0.55+u.flyPhase)*orbR
-  const ax=orbitX-u.pos.x,az=orbitZ-u.pos.z,ad=hypot(ax,az)||1
-  const flySpd=u.state==='engage'?max(15,u.K.run*2.2):10
-  u.pos.x+=(ax/ad)*min(ad,flySpd*dt)
-  u.pos.z+=(az/ad)*min(ad,flySpd*dt)
-  u.pos.y+=(targetY-u.pos.y)*min(1,dt*2.4)
-  u.pos.y=max(gy+8,u.pos.y)
-  w.collide(u.pos,u.radius,u)
-  u.yaw=turn(u.yaw,aimFlat(u.pos,w.player),dt*4.5)
-  u.model.rotation.z=sin(w.time*2.8+u.flyPhase)*.18
-  u.model.rotation.x=.14
-  if(u.state==='engage'&&u.cool<=0&&dist<115){
-   u.cool=rnd(1.5,2.4)
-   const o=new V(u.pos.x,u.pos.y+u.height*.5,u.pos.z)
-   const aim=new V().subVectors(w.chest(),o).normalize()
-   w.fireBolt(o,aim,{speed:54,dmg:max(8,u.K.dmg),owner:u,color:0xff6a28,life:2.6})
-   w.hooks.fx?.flash(o,0xff7a2a,2.6,.12)
-  }
- }else if(u.act!=='leap'){
+ if(u.act!=='leap'){
   // Real crater-aware gravity, falling & slope-climbing physics!
   w.applyGroundPhysics?.(u,dt)
  }

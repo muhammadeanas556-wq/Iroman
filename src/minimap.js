@@ -303,6 +303,24 @@ export function createMinimap({ ground, getEnemies } = {}) {
         ctx.lineWidth = 1.2
         ctx.fillRect(sx - 4.5, sy2 - 4, 9, 8)
         ctx.strokeRect(sx - 4.5, sy2 - 4, 9, 8)
+      } else if (kind === 'primary') {
+        // Dedicated Pulsing Red MAIN OBJECTIVE Crosshair Symbol (unmistakably different!)
+        const pr = 6.2 + Math.sin(performance.now() * 0.008) * 1.6
+        ctx.strokeStyle = '#ff1f3a'
+        ctx.lineWidth = 2.0
+        ctx.beginPath()
+        ctx.arc(sx, sy2, pr, 0, PI * 2)
+        ctx.stroke()
+        ctx.fillStyle = '#ff1f3a'
+        ctx.beginPath()
+        ctx.arc(sx, sy2, 2.8, 0, PI * 2)
+        ctx.fill()
+        ctx.beginPath()
+        ctx.moveTo(sx - pr - 2.5, sy2); ctx.lineTo(sx - pr + 2.5, sy2)
+        ctx.moveTo(sx + pr - 2.5, sy2); ctx.lineTo(sx + pr + 2.5, sy2)
+        ctx.moveTo(sx, sy2 - pr - 2.5); ctx.lineTo(sx, sy2 - pr + 2.5)
+        ctx.moveTo(sx, sy2 + pr - 2.5); ctx.lineTo(sx, sy2 + pr + 2.5)
+        ctx.stroke()
       } else if (kind === 'main' || kind === 'side') {
         // Main / Secondary Objective marker: glowing green/cyan crosshair ring
         ctx.strokeStyle = kind === 'main' ? '#5ee08a' : '#7ae8ff'

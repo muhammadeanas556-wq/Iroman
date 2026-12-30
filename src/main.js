@@ -332,7 +332,7 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
        const mw=missions.world
        if(mw.marks){
          for(const mk of mw.marks){
-           if(mk?.pos)mmEnemies.push({pos:mk.pos,icon:mk.kind==='side'?'side':'main',name:mk.label||'OBJECTIVE'})
+           if(mk?.pos)mmEnemies.push({pos:mk.pos,icon:mk.kind==='primary'?'primary':(mk.kind==='side'?'side':'main'),name:mk.label||'OBJECTIVE'})
          }
        }
        if(mw.units){
