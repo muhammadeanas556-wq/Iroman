@@ -92,10 +92,11 @@ export function bossMonster(w,kind,x,z,{name='Overlord',hp=100,scale=null,onPhas
  }
  const bossHp=hp??100
  u.boss=true;u.name=name;u.hp=bossHp;u.maxHp=bossHp;u.phase=1
- // Ensure boss monsters are clearly oversized (~2.1x-2.5x normal height) without double-scaling already-boss KINDS
- const extraScale=scale!=null?scale:(K.boss?1.0:2.15)
+ // Ensure boss monsters are towering giants (~22-28m tall) without runaway double-scaling
+ const extraScale=scale!=null?scale:(K.boss?1.0:1.35)
  if(extraScale!==1.0){
-  u.radius*=extraScale*.85;u.height*=extraScale;u.model.scale.setScalar(u.K.scale*extraScale)
+  u.radius=min(6.0,u.radius*extraScale*.8);u.height*=extraScale;u.model.scale.setScalar(u.K.scale*extraScale)
+  u.K={...u.K,reach:u.K.reach*extraScale,slam:u.K.slam?u.K.slam*extraScale:u.K.slam}
  }
  u.bossLabel=()=>name+'  —  '+Math.max(0,Math.ceil(u.hp))+' / '+u.maxHp+' HP'
  const prevHit=u.onHit
@@ -117,9 +118,10 @@ function dealToPlayer(u,w,n,dir){
 }
 export function monster(w,kind,x,z,o={}){
  const baseK=KINDS[kind];const inst=baseK&&instance(baseK.model);if(!inst)return null
- // Global scale boost across ALL missions so monsters look towering & imposing while keeping proportions!
- const szMul=o.sizeMul??3.15
- const K=szMul===1?baseK:{...baseK,scale:baseK.scale*szMul,radius:baseK.radius*szMul,height:baseK.height*szMul,reach:baseK.reach*szMul,slam:baseK.slam?baseK.slam*szMul:baseK.slam}
+ // Global GIANT scale across ALL missions: zero small monsters anywhere (smallest ~11.5m tall!)
+ const szMul=o.sizeMul??4.2
+ const scaledR=min(5.6,baseK.radius*szMul*0.72)
+ const K=szMul===1?baseK:{...baseK,scale:baseK.scale*szMul,radius:scaledR,height:baseK.height*szMul,reach:baseK.reach*szMul,slam:baseK.slam?baseK.slam*szMul:baseK.slam}
  const gy=w.groundAt?w.groundAt(x,z):w.floor
  const g=new T.Group();w.root.add(g)
  const hp=o.hp??K.hp

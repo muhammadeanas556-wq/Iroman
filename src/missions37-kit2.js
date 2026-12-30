@@ -63,25 +63,80 @@ export function citadelGround(w, sx, sz, cx = 0, cz = 0) {
   return m
 }
 
-// ---- Destructible tactical command node (replaces blocky box factories) ----------------
-export function factory(w, x, z, { name = 'Command Facility', hp = 260, onDeath = null } = {}) {
-  const u = base(w, 'factory', { w, hp, radius: 5.5, height: 8, shape: 'cyl', name, blocks: true, blastMul: .85 })
-  u.pos.set(x, w.floor, z); u.group.position.copy(u.pos)
-  const ctrlM = new T.MeshStandardMaterial({ color: 0xff6a1a, emissive: 0xff4a10, emissiveIntensity: 1.8, roughness: .25, metalness: .6 })
-  K.C(K.palette.steel(), 4.2, 1.4, 0, .7, 0, u.group)
-  K.C(K.palette.dark(), 3.0, 4.5, 0, 3.4, 0, u.group)
-  u.core = K.C(ctrlM, 1.9, 3.8, 0, 5.4, 0, u.group)
-  const ring = new T.Mesh(unitTorus, new T.MeshBasicMaterial({ color: 0xff6a1a, toneMapped: false }))
-  ring.scale.setScalar(3.4); ring.position.y = 5.4; ring.rotation.x = PI / 2; u.group.add(ring)
+// ---- Destructible industrial facility using real supplied 3D GLB models (NO procedural boxes/cylinders!) ----
+const FACTORY_MODELS = ['oilRig', 'secretLab', 'dockyard', 'prisonCompound', 'armyBase']
+const _facBox = new T.Box3(), _facSize = new V(), _facCenter = new V()
+export function factory(w, x, z, { name = 'Command Facility', hp = 260, model = null, yaw = 0, targetSpan = 22, onDeath = null } = {}) {
+  const pickKey = model || FACTORY_MODELS.find(k => hasModel(k))
+    ? (model && hasModel(model) ? model : FACTORY_MODELS.filter(k => hasModel(k))[(w.nextId || 0) % Math.max(1, FACTORY_MODELS.filter(k => hasModel(k)).length)])
+    : null
+  const u = base(w, 'factory', { w, hp, radius: 7.5, height: 12, shape: 'cyl', name, blocks: true, blastMul: .85 })
+  u.pos.set(x, w.floor, z); u.group.position.copy(u.pos); u.group.rotation.y = yaw
+  const mats = []
+  let placed = false
+  if (pickKey && hasModel(pickKey)) {
+    const g = plain(pickKey)
+    if (g) {
+      // Normalize horizontal footprint to targetSpan so industrial GLBs never overlap roads/buildings
+      _facBox.setFromObject(g)
+      _facBox.getSize(_facSize)
+      const maxHoriz = max(_facSize.x, _facSize.z, 0.1)
+      const sc = clamp(targetSpan / maxHoriz, 0.08, 1.8)
+      g.scale.setScalar(sc)
+      g.updateMatrixWorld(true)
+      _facBox.setFromObject(g)
+      _facBox.getSize(_facSize)
+      _facBox.getCenter(_facCenter)
+      // Center on (x, z) and sit base flush on w.floor
+      g.position.set(-_facCenter.x, -_facBox.min.y, -_facCenter.z)
+      g.traverse(o => {
+        if (!o.isMesh) return
+        o.castShadow = true
+        o.receiveShadow = true
+        o.frustumCulled = true
+        o.userData.sharedTemplateGeo = true
+        if (o.material) {
+          o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone()
+          o.userData.clonedMats = true
+          for (const m of [].concat(o.material)) {
+            if (!m) continue
+            if ('emissive' in m) { m.emissive = new T.Color(0xff6a1a); m.emissiveIntensity = 0 }
+            mats.push(m)
+          }
+        }
+      })
+      u.group.add(g)
+      u.model = g
+      u.radius = clamp(max(_facSize.x, _facSize.z) * 0.42, 4.5, 10.5)
+      u.height = clamp(_facSize.y, 6, 26)
+      placed = true
+    }
+  }
+  if (!placed) {
+    // Fallback to the real supplied Invasion Server Relay structure (never ugly primitive cylinders!)
+    const relay = K.createInvasionRelayRef ? K.createInvasionRelayRef(false) : null
+    if (relay) {
+      relay.mesh.scale.setScalar(0.55)
+      u.group.add(relay.mesh)
+      u.relay = relay
+      u.radius = 4.8; u.height = 30
+    } else {
+      u.radius = 5.5; u.height = 10
+    }
+  }
+  u.mats = mats
   u.update = dt => {
     if (!u.alive) return
-    ring.rotation.z += dt * 1.6
-    ctrlM.emissiveIntensity = 1.4 + .6 * sin(w.time * 5 + u.id)
+    u.relay?.tick?.(w.time)
+    if (u.flash > 0) {
+      u.flash = max(0, u.flash - dt * 5)
+      for (const m of mats) if (m.emissive) m.emissiveIntensity = u.flash * 1.15
+    }
   }
   u.onDeath = () => {
     u.group.visible = false
-    w.explode(new V(x, w.floor + 4, z), 16, 110, { source: 'factory', player: 22 })
-    w.scorch(u.pos, 8); K.blaze(w, new V(x, w.floor + 1, z), { size: 1.4 })
+    w.explode(new V(x, w.floor + min(8, u.height * 0.45), z), 16, 110, { source: 'factory', player: 22 })
+    w.scorch(u.pos, max(7, u.radius * 1.1)); K.blaze(w, new V(x, w.floor + 1, z), { size: 1.5 })
     onDeath?.(u)
   }
   return u

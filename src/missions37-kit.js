@@ -2,6 +2,7 @@ import * as T from 'three'
 import {texture,triplanar,rimLight} from './missions37-tex.js'
 import {plain,hasModel} from './missions37-assets.js'
 import {createInvasionRelay} from './portal33.js'
+export {createInvasionRelay as createInvasionRelayRef}
 // Reusable building blocks for mission worlds. Everything is generated from
 // primitives, so missions add no asset files. Units are plain objects that the
 // mission world (missions37.js) updates, damages and ray-tests.
@@ -369,16 +370,60 @@ function soldierModel(role,u){
  const core=orb(upper,m.core,heavy?.07:.05,0,.46,tw*.92)
  return {group:g,body,upper,legs,arms,rifle,eyes,core,head}
 }
+const _botPool=['m14Hunter','m14Wolf','m14Spider','m14Mech','ironvex','protector','demon','cyclops','gargoyle','brute']
+const _botBox=new T.Box3(),_botSz=new V(),_botC=new V()
+function buildRealBotModel(role,id){
+ const avail=_botPool.filter(k=>hasModel(k))
+ if(!avail.length)return null
+ const key=role==='heavy'
+  ?(avail.find(k=>k==='m14Mech'||k==='m14Spider'||k==='cyclops'||k==='brute')||avail[id%avail.length])
+  :avail[id%avail.length]
+ const sc=plain(key)
+ if(!sc)return null
+ const targetH=role==='heavy'?7.2:5.2
+ _botBox.setFromObject(sc);_botBox.getSize(_botSz)
+ const kScale=clamp(targetH/max(0.25,_botSz.y),0.3,12)
+ sc.scale.setScalar(kScale)
+ sc.updateMatrixWorld(true)
+ _botBox.setFromObject(sc);_botBox.getSize(_botSz);_botBox.getCenter(_botC)
+ sc.position.set(-_botC.x,-_botBox.min.y,-_botC.z)
+ const flashMats=[]
+ sc.traverse(o=>{
+  if(!o.isMesh)return
+  o.castShadow=false;o.receiveShadow=true;o.frustumCulled=true
+  o.userData.sharedTemplateGeo=true
+  if(o.material){
+   o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone()
+   o.userData.clonedMats=true
+   for(const m of [].concat(o.material)){
+    if(!m)continue
+    if('emissive' in m){m.emissive=new T.Color(0xff7a3a);m.emissiveIntensity=0;flashMats.push(m)}
+   }
+  }
+ })
+ const g=new T.Group();g.add(sc)
+ return {group:g,body:sc,upper:sc,legs:[],arms:[],rifle:null,eyes:[],core:null,head:sc,realGlb:true,flashMats,height:_botSz.y,radius:clamp(max(_botSz.x,_botSz.z)*.38,1.3,3.2)}
+}
 function animateCreature(u,w,dt){
- const m=u.model,f=u.flash=max(0,u.flash-dt*6)
+ const f=u.flash=max(0,u.flash-dt*6)
+ if(u.model?.realGlb){
+  for(const m of u.model.flashMats)m.emissiveIntensity=f*1.3
+  const bob=u.state==='engage'||u.state==='alert'?Math.abs(sin(w.time*7+u.id))*.18:0
+  u.model.body.position.y=bob
+  return
+ }
+ const m=u.model
  u.mats.flesh.emissiveIntensity=f*1.4;u.mats.plate.emissiveIntensity=f*1.1
  u.mats.core.emissiveIntensity=1.3+.9*sin(w.time*5+u.id)+f*3
  m.upper.scale.y=1+.018*sin(w.time*2.2+u.id)
 }
 export function soldier(w,x,z,o={}){
  const role=o.role||'rifle',R=ROLES[role],sc=(R.scale||1)*3.6
- const u=base(w,'soldier',{w,hp:R.hp,radius:.45*sc,height:1.9*sc,role,R})
- const model=soldierModel(role,u);model.group.scale.setScalar(3.6);u.model=model;u.group.add(model.group)
+ const realModel=buildRealBotModel(role,w.nextId||0)
+ const u=base(w,'soldier',{w,hp:R.hp,radius:realModel?realModel.radius:.45*sc,height:realModel?realModel.height:1.9*sc,role,R})
+ const model=realModel||soldierModel(role,u)
+ if(!realModel)model.group.scale.setScalar(3.6)
+ u.model=model;u.group.add(model.group)
  place(u,x,z,o.yaw||0)
  Object.assign(u,{state:'idle',route:o.route||null,leg:o.route?1:0,wait:rnd(0,2),seen:0,look:rnd(0,.3),
   burst:0,fireT:0,rest:rnd(.4,1.2),last:new V(),strafe:rnd(0,1)<.5?-1:1,strafeT:rnd(1,2.5),walk:0,stuck:0,fall:0,raise:0,hold:o.hold||false,
@@ -398,7 +443,12 @@ function soldierAI(u,w,dt){
   u.fall=min(1,u.fall+dt*2.2)
   m.group.rotation.x=-1.45*u.fall;m.group.position.y=.18*u.fall
   u.deadAge+=dt
-  if(!u.eyesOff){u.eyesOff=true;for(const e of m.eyes)e.visible=false;u.mats.core.emissiveIntensity=0;u.mats.flesh.emissiveIntensity=0;u.mats.plate.emissiveIntensity=0}
+  if(!u.eyesOff){
+   u.eyesOff=true
+   if(u.mats){u.mats.core.emissiveIntensity=0;u.mats.flesh.emissiveIntensity=0;u.mats.plate.emissiveIntensity=0}
+   if(m.flashMats)for(const fm of m.flashMats)fm.emissiveIntensity=0
+   for(const e of m.eyes)e.visible=false
+  }
   if(u.deadAge>11)u.group.visible=false
   return
  }
@@ -1099,20 +1149,51 @@ export function turret(w,x,y,z,{name='AA turret',hp=160,range=125,aa=true,fireRa
  return u
 }
 
-// ---- Hunter drone (flying unit) ------------------------------------------------------
+// ---- Hunter drone (flying unit using real supplied m14Drone GLB!) --------------------
 export function drone(w,x,y,z,{name='Hunter drone',hp=95,targetFn=null,speed=22}={}){
- const u=base(w,'drone',{w,hp,maxHp:hp,radius:4.4,height:4.4,flying:true,blocks:false,targetable:true,blastMul:1.2,name,
+ const u=base(w,'drone',{w,hp,maxHp:hp,radius:3.6,height:3.6,flying:true,blocks:false,targetable:true,blastMul:1.2,name,
   targetFn,speed,rest:rnd(.5,1.2),bob:rnd(0,6)})
  u.pos.set(x,w.floor+y,z);u.group.position.copy(u.pos)
- u.group.scale.setScalar(3.2)
- const hull=new T.MeshStandardMaterial({color:0x363c44,roughness:.35,metalness:.75,emissive:0xff7a3a,emissiveIntensity:0})
- B(hull,2.1,.7,2.4,0,.7,0,u.group)
- for(const s of [-1,1]){B(palette.steel(),1.2,.2,.7,s*1.5,.75,-.1,u.group);C(palette.hot(),.22,.35,s*1.9,.55,-.1,u.group)}
- S(palette.lamp(),.35,0,.72,1.22,u.group)
- u.hullMat=hull
+ const flashMats=[]
+ let hull=null
+ const dKey=hasModel('m14Drone')?'m14Drone':(hasModel('gargoyle')?'gargoyle':null)
+ if(dKey){
+  const g=plain(dKey)
+  if(g){
+   _botBox.setFromObject(g);_botBox.getSize(_botSz)
+   const kScale=clamp(3.6/max(0.15,_botSz.y),0.4,18)
+   g.scale.setScalar(kScale)
+   g.updateMatrixWorld(true)
+   _botBox.setFromObject(g);_botBox.getCenter(_botC)
+   g.position.set(-_botC.x,-_botC.y,-_botC.z)
+   g.traverse(o=>{
+    if(!o.isMesh)return
+    o.castShadow=false;o.receiveShadow=false;o.frustumCulled=true
+    o.userData.sharedTemplateGeo=true
+    if(o.material){
+     o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone()
+     o.userData.clonedMats=true
+     for(const m of [].concat(o.material)){
+      if(m&&'emissive' in m){m.emissive=new T.Color(0xff7a3a);m.emissiveIntensity=0;flashMats.push(m)}
+     }
+    }
+   })
+   u.group.add(g)
+  }
+ }
+ if(!u.group.children.length){
+  u.group.scale.setScalar(3.2)
+  hull=new T.MeshStandardMaterial({color:0x363c44,roughness:.35,metalness:.75,emissive:0xff7a3a,emissiveIntensity:0})
+  B(hull,2.1,.7,2.4,0,.7,0,u.group)
+  for(const s of [-1,1]){B(palette.steel(),1.2,.2,.7,s*1.5,.75,-.1,u.group);C(palette.hot(),.22,.35,s*1.9,.55,-.1,u.group)}
+  S(palette.lamp(),.35,0,.72,1.22,u.group)
+  u.hullMat=hull
+ }
  u.update=dt=>{
   if(!u.alive)return
-  u.age+=dt;u.flash=max(0,u.flash-dt*6);hull.emissiveIntensity=u.flash*1.5
+  u.age+=dt;u.flash=max(0,u.flash-dt*6)
+  if(hull)hull.emissiveIntensity=u.flash*1.5
+  for(const m of flashMats)m.emissiveIntensity=u.flash*1.4
   if(w.dormant)return
   const ally=u.targetFn?.(w,u)
   const tgt=ally&&ally.alive?new V(ally.pos.x,ally.pos.y+1.5,ally.pos.z):w.chest()
@@ -1123,6 +1204,7 @@ export function drone(w,x,y,z,{name='Hunter drone',hp=95,targetFn=null,speed=22}
   u.pos.y=max(floorY+4,u.pos.y)
   u.yaw=turn(u.yaw,aimFlat(u.pos,tgt),dt*5.5)
   u.group.position.copy(u.pos);u.group.rotation.y=u.yaw
+  u.group.rotation.z=sin(w.time*2.2+u.bob)*.14
   u.rest-=dt
   const dist=u.pos.distanceTo(tgt)
   if(u.rest<=0&&dist<95){

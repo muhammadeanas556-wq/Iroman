@@ -253,6 +253,9 @@ export function makeMissions(scene,hooks){
   if(def?.inCity&&hooks.cityBlock&&hooks.cityBlock(a,_losD,l-.1,0))return false
   return true
  }
+ const _colO=new V(),_colD=new V()
+ const _D4=[[1,0],[-1,0],[0,1],[0,-1]]
+ const _D8=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]]
  w.collide=(pos,r,self,hard=false)=>{
   let pushed=false
   const y=pos.y, hSpan=max(1.7,self?.height||2.4)
@@ -271,18 +274,25 @@ export function makeMissions(scene,hooks){
   for(const u of w.units){
    if(u===self||!u.blocks||u.solid||(!u.alive&&!u.wreck))continue
    if(u.type==='barrel'&&self&&(self.type==='tank'||self.type==='apc'))continue
-   const dx=pos.x-u.pos.x,dz=pos.z-u.pos.z,d=hypot(dx,dz),rr=r+u.radius
-   if(d>=rr||d<1e-6)continue
+   const dx=pos.x-u.pos.x,dz=pos.z-u.pos.z,d2=dx*dx+dz*dz,rr=r+u.radius
+   if(d2>=rr*rr||d2<1e-12)continue
+   const d=sqrt(d2)
    pushed=true;const k=(rr-d)/d;pos.x+=dx*k;pos.z+=dz*k
   }
   if(def?.inCity&&hooks.cityBlock){
-   // 8-direction + multi-height city building collision so monsters & titans never clip through corners or walls
-   const D8=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]]
-   const hLevels=hSpan>4?[1.1,min(6.5,hSpan*.45)]:[1.1]
-   for(const hy of hLevels){
-    for(const [dx,dz] of D8){
-     const h=hooks.cityBlock(new V(pos.x,pos.y+hy,pos.z),new V(dx,0,dz),r+.2,0)
-     if(h&&h.distance<r+.14){pos.x-=dx*(r+.16-h.distance);pos.z-=dz*(r+.16-h.distance);pushed=true}
+   // Zero-allocation city building collision: 8-dir for giant/boss units or hard spawns, 4-dir for regular units
+   const dirs=(hard||self?.giant||self?.boss)?_D8:_D4
+   const hLevels=(hard&&hSpan>4)?[1.1,min(6.5,hSpan*.45)]:[min(2.2,max(1.1,hSpan*.35))]
+   for(let li=0;li<hLevels.length;li++){
+    _colO.set(pos.x,pos.y+hLevels[li],pos.z)
+    for(let di=0;di<dirs.length;di++){
+     const dx=dirs[di][0],dz=dirs[di][1]
+     _colD.set(dx,0,dz)
+     const h=hooks.cityBlock(_colO,_colD,r+.2,0)
+     if(h&&h.distance<r+.14){
+      const push=r+.16-h.distance
+      pos.x-=dx*push;pos.z-=dz*push;_colO.x=pos.x;_colO.z=pos.z;pushed=true
+     }
     }
    }
   }
@@ -808,10 +818,10 @@ export function makeMissions(scene,hooks){
     if(u.alive&&u.pos&&u.grounded!==false&&!u.vy){
      const d2=(u.pos.x-player.x)**2+(u.pos.z-player.z)**2
      if(!u.boss){
-      if(d2>150*150){if(((aiTick+u.id)&3)!==0)continue;u.update(dt*4);continue}
-      if(d2>75*75){if(((aiTick+u.id)&1)!==0)continue;u.update(dt*2);continue}
+      if(d2>150*150){if(((aiTick+u.id)&3)!==0)continue;try{u.update(dt*4)}catch(err){console.warn('[Mission] Unit update recovered:',err)}continue}
+      if(d2>75*75){if(((aiTick+u.id)&1)!==0)continue;try{u.update(dt*2)}catch(err){console.warn('[Mission] Unit update recovered:',err)}continue}
      }else if(d2>140*140&&u.act!=='attack'){
-      if(((aiTick+u.id)&1)!==0)continue;u.update(dt*2);continue
+      if(((aiTick+u.id)&1)!==0)continue;try{u.update(dt*2)}catch(err){console.warn('[Mission] Unit update recovered:',err)}continue
      }
     }
     try{u.update(dt)}catch(err){console.warn('[Mission] Unit update recovered:',err)}
@@ -826,14 +836,14 @@ export function makeMissions(scene,hooks){
     }
    }
    // Ground-settle any mission solid/prop left floating over a newly blasted crater!
-   if((aiTick&1)===0&&w.solids.length){
+   if((aiTick&3)===0&&w.solids.length){
     for(const s of w.solids){
      if(s.ground||!s.mesh||s.mesh.visible===false||s.min.y>w.floor+1.2)continue
      const cx=(s.min.x+s.max.x)*.5,cz=(s.min.z+s.max.z)*.5
      const gy=w.groundAt(cx,cz)
      if(s.min.y>gy+.12||(s._vy||0)<0){
-      s._vy=max(-42,(s._vy||0)-26*(dt*2))
-      const dy=max(gy-s.min.y,s._vy*(dt*2))
+      s._vy=max(-42,(s._vy||0)-26*(dt*4))
+      const dy=max(gy-s.min.y,s._vy*(dt*4))
       s.min.y+=dy;s.max.y+=dy;s.mesh.position.y+=dy
       if(s.min.y<=gy+.02)s._vy=0
      }

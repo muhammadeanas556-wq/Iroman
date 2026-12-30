@@ -1243,6 +1243,8 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
    fx.flash(eye(),kit.color,2.1,.12)
    shake=Math.max(shake,.083)
  }
+ const _mDelta=new V(),_mDir=new V(),_mSlide=new V(),_mRayO=new V(),_mBase=new V(),_mVert=new V(),_mClose=new V(),_mCamTgt=new V(),_mSavedQ=new T.Quaternion(),_mFoot=new V(),_mObsDir=new V(),_mTmpD=new V()
+ let _lastCamFov=-1
  function motion(dt){
    if(actions.dead){
      const y=(missions?.active&&!missions.inCity?missions.world.floor:land.ground(pos.x,pos.z))+.021
@@ -1407,20 +1409,24 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
    }
    boostLift=Math.max(0,boostLift-dt)
    landed=false
-   const delta=vel.clone().multiplyScalar(dt)
-   if(delta.lengthSq()>1e-10){
-     let v=delta.clone().normalize(),len=delta.length(),impact
-     // Three vertical samples keep the boots and torso out of intact floors.
+   _mDelta.copy(vel).multiplyScalar(dt)
+   const deltaLenSq=_mDelta.lengthSq()
+   if(deltaLenSq>1e-10){
+     const len=Math.sqrt(deltaLenSq)
+     _mDir.copy(_mDelta).multiplyScalar(1/len)
+     let impact
+     // Three vertical samples keep the boots and torso out of intact floors (zero allocation).
      for(const y of [.39,.975,1.56]){
-       const check=trace(pos.clone().addScaledVector(up,y),v,len+.004,.38,false,true)
+       _mRayO.set(pos.x,pos.y+y,pos.z)
+       const check=trace(_mRayO,_mDir,len+.004,.38,false,true)
        if(check&&(!impact||impact.distance>check.distance))impact=check
      }
      // Passive contact must never call breakAt or erase a load-bearing cell.
      // The capsule still slides along the tangent even with boost held.
-     if(!impact)pos.add(delta)
+     if(!impact)pos.add(_mDelta)
      else{
        const moved=Math.max(0,impact.distance-.009)
-       pos.addScaledVector(v,moved)
+       pos.addScaledVector(_mDir,moved)
        if(impact.normal.y>.7&&vel.y<0){
          landed=true
          if(climb<0||!flying){flying=false;if(vel.y< -17){shake=.11;sound.impact()}}
@@ -1440,7 +1446,7 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
            aero.collide()
            if(-into>8&&ramDelay<=0){
              if(impact.building)blocks.scuff?.(impact,-into,.38)
-             fx.scuff(impact.point,v)
+             fx.scuff(impact.point,_mDir)
              sound.impact(false,'scrape')
              shake=Math.max(shake,Math.min(.11,-into*.0014))
              ramDelay=.37;braceTimer=.191
@@ -1449,15 +1455,18 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
            wallKick(side)
          }
        }
-       const slide=vel.clone().multiplyScalar(dt*(1-Math.min(1,moved/len)))
-       if(slide.lengthSq()>.000001){
-         const travel=slide.length(),d=slide.normalize()
+       _mSlide.copy(vel).multiplyScalar(dt*(1-Math.min(1,moved/len)))
+       const slideSq=_mSlide.lengthSq()
+       if(slideSq>.000001){
+         const travel=Math.sqrt(slideSq)
+         _mSlide.multiplyScalar(1/travel)
          let edge=null
          for(const y of [.39,.975,1.56]){
-           const hit=trace(pos.clone().addScaledVector(up,y),d,travel,.38,false,true)
+           _mRayO.set(pos.x,pos.y+y,pos.z)
+           const hit=trace(_mRayO,_mSlide,travel,.38,false,true)
            if(hit&&(!edge||hit.distance<edge.distance))edge=hit
          }
-         pos.addScaledVector(d,edge?Math.max(0,edge.distance-.008):travel)
+         pos.addScaledVector(_mSlide,edge?Math.max(0,edge.distance-.008):travel)
        }
      }
    }
@@ -1465,17 +1474,21 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
    // margin while gravity moves it less than a millimetre per tick. Test
    // support directly, including the first frame of a backward step.
    if(!landed&&!flying&&!priorAir&&vel.y<=0&&vel.y> -1.05){
-     const under=trace(pos.clone().addScaledVector(up,.39),down,.042,.38,false,true)
+     _mRayO.set(pos.x,pos.y+.39,pos.z)
+     const under=trace(_mRayO,down,.042,.38,false,true)
      if(under&&under.normal.y>.7){
        pos.y+=.029-under.distance
        vel.y=0;landed=true
      }
    }
-   // Ground & zero-slide enforcement for civilian Tony Stark: feet NEVER sink under ground or slide when stopped!
+   // Ground & zero-slide enforcement: feet NEVER sink under ground or drift/slide when stopped!
+   if(landed&&!flying&&!forward&&!side){
+     const vHorizSq=vel.x*vel.x+vel.z*vel.z
+     if(vHorizSq<(isTonyHuman()?.16:.045)){vel.x=0;vel.z=0}
+   }
    if(isTonyHuman()){
      const gFloor=missions?.active&&!missions.inCity?missions.world.floor:land.ground(pos.x,pos.z)
      if(pos.y<gFloor+.018){pos.y=gFloor+.018;if(vel.y<0)vel.y=0;landed=true}
-     if(landed&&!forward&&!side&&(vel.x*vel.x+vel.z*vel.z)<.16){vel.x=0;vel.z=0}
    }
    if(carrier.hover(pos,vel)||invasion.reject(pos,vel)){
      flying=true;landed=diving=false;preload=deckLoad=0
@@ -1624,8 +1637,9 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
    scene.userData.sunAdapt=damp(scene.userData.sunAdapt||0,aperture,aperture>.05?17:6,dt)
    let contactSoon=braceTimer>0&&flying
    if(!contactSoon&&wasBoost&&vel.lengthSq()>32*32){
-     const dir=vel.clone().normalize(),obstacle=blocks.ray(eye(),dir,vel.length()*.15+.48,.24)
-     contactSoon=!!obstacle&&obstacle.normal.dot(dir)<-.28
+     _mObsDir.copy(vel).normalize()
+     const obstacle=blocks.ray(eye(),_mObsDir,vel.length()*.15+.48,.24)
+     contactSoon=!!obstacle&&obstacle.normal.dot(_mObsDir)<-.28
    }
    brace=damp(brace,+contactSoon,contactSoon?25:10,dt)
    const run=clamp(Math.hypot(vel.x,vel.z)/7,0,1)
@@ -1661,7 +1675,7 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
      strafe,brake:braking,land:Math.max(landing,preload*.36*8),drift:aero.drift,roll:aero.roll,flip:aero.flip,spring:aero.rebound,dive:+diving,vertical:clamp(vel.y/20,-1,1)})
    if(preload>0){
      for(const foot of hero.feet){
-       const sole=foot.getWorldPosition(new V());sole.y+=.076
+       const sole=foot.getWorldPosition(_mFoot);sole.y+=.076
        fx.flash(sole,kit.color,.52+5.1*preload,.061)
      }
    }
@@ -1715,86 +1729,90 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
      camDist=damp(camDist,wantDist,humanCam?5.2:6,dt)
      const wantOff=humanCam?.42:(.79*(1-sweepView)*(1-tracking)+.35*hbCam+.168*hoverView-.73*glide-.24*aero.slip*(1-aim)+aim*.13-.74*boost-.34*fight+.68*core)
      offset=damp(offset,wantOff,humanCam?5.5:6,dt)
-     const base=pos.clone().addScaledVector(up,1.34+.82*hbCam+.174*opening*opening)
-     const vertical=new V().crossVectors(lateral,heading)
-     base.y-=.526*rollView+.388*glidePose+.393*hoverView+.186*glide+.223*chase+.436*tracking+.04*opening-.17*pushIn+.37*plantView
-     base.y+=.331*tunnel
-     base.y+=.32*sweepView+.39*fight+(actions.holding?.39:0)+Math.min(.018,vel.length()*.0015)*-Math.cos(4*Math.PI*(hero.stridePhase-.094))*(landed&&!actions.busy?1:0)
+     _mBase.copy(pos).addScaledVector(up,1.34+.82*hbCam+.174*opening*opening)
+     _mVert.crossVectors(lateral,heading)
+     _mBase.y-=.526*rollView+.388*glidePose+.393*hoverView+.186*glide+.223*chase+.436*tracking+.04*opening-.17*pushIn+.37*plantView
+     _mBase.y+=.331*tunnel
+     _mBase.y+=.32*sweepView+.39*fight+(actions.holding?.39:0)+Math.min(.018,vel.length()*.0015)*-Math.cos(4*Math.PI*(hero.stridePhase-.094))*(landed&&!actions.busy?1:0)
      const rise=.113*tracking*(1-Math.max(aim,fire))*(1-T.MathUtils.smoothstep(deck.spawnZ-pos.z,1,14))
-     const delta=heading.clone().multiplyScalar(-camDist-.46*tunnel+.45*opening*(1-tracking)).addScaledVector(lateral,offset).addScaledVector(vertical,.48+boost*.16+rise*camDist)
+     _mDelta.copy(heading).multiplyScalar(-camDist-.46*tunnel+.45*opening*(1-tracking)).addScaledVector(lateral,offset).addScaledVector(_mVert,.48+boost*.16+rise*camDist)
      // Track a vertical landing over the leading shoulder. This uses
      // the same wall sweep as flight and returns to aim on any action.
      if(plantView>.001){
-       const close=direction(yaw,-.035).multiplyScalar(-2.11).addScaledVector(lateral,1.98)
-       delta.lerp(close,plantView)
+       _mClose.copy(direction(yaw,-.035)).multiplyScalar(-2.11).addScaledVector(lateral,1.98)
+       _mDelta.lerp(_mClose,plantView)
      }
      // Track both silhouettes for melee, moving the camera to the flank.
      // Re-use the regular wall sweep and return to the reticle when aiming.
      if(orbit>.001){
        const angle=orbit*1.04
-       const sideView=direction(yaw,-.084).multiplyScalar(-4.05*Math.cos(angle))
-       sideView.addScaledVector(lateral,3.54*Math.sin(angle)+.44);sideView.y+=.39
-       delta.lerp(sideView,Math.min(1,orbit*2.15))
+       _mClose.copy(direction(yaw,-.084)).multiplyScalar(-4.05*Math.cos(angle))
+       _mClose.addScaledVector(lateral,3.54*Math.sin(angle)+.44);_mClose.y+=.39
+       _mDelta.lerp(_mClose,Math.min(1,orbit*2.15))
      }
      if(arch>0){
-       const high=direction(yaw,0).multiplyScalar(-3.04+follow*1.6).addScaledVector(lateral,4.14)
-       high.y=6.05*arch+follow*1.41
-       delta.lerp(high,arch)
+       _mClose.copy(direction(yaw,0)).multiplyScalar(-3.04+follow*1.6).addScaledVector(lateral,4.14)
+       _mClose.y=6.05*arch+follow*1.41
+       _mDelta.lerp(_mClose,arch)
      }
      // Side dolly follows a full loop without flipping the horizon.
      const pass=acro.name==='Vertical loop'?Math.sin(acro.phase*Math.PI)**2:0
      if(pass){
-       const cut=direction(yaw,0).multiplyScalar(-3).addScaledVector(lateral,11.8)
-       cut.y=1.48
-       delta.lerp(cut,pass)
+       _mClose.copy(direction(yaw,0)).multiplyScalar(-3).addScaledVector(lateral,11.8)
+       _mClose.y=1.48
+       _mDelta.lerp(_mClose,pass)
      }
      // Smooth cinematic front-left wrist activation camera showing Tony's face & supplied wristband
      const wCam=tonyArmor?.wristCameraWeight||0
      if(wCam>.001){
-       const wristView=direction(yaw,0).multiplyScalar(2.15).addScaledVector(lateral,-1.32)
-       wristView.y=0.22
-       delta.lerp(wristView,wCam)
+       _mClose.copy(direction(yaw,0)).multiplyScalar(2.15).addScaledVector(lateral,-1.32)
+       _mClose.y=0.22
+       _mDelta.lerp(_mClose,wCam)
      }
-     let len=delta.length();delta.normalize()
-     const wall=trace(base,delta,len,.18,true)
+     const len=_mDelta.length();_mDelta.multiplyScalar(1/(len||1))
+     const wall=trace(_mBase,_mDelta,len,.18,true)
      const wantD=(wall&&!wall.moving)?Math.max(.18,wall.distance-.08):len
      camWallDist=wantD<camWallDist?damp(camWallDist,wantD,26,dt):damp(camWallDist,wantD,10,dt)
      const d=Math.min(len,camWallDist)
-     camera.position.copy(base).addScaledVector(delta,d)
+     camera.position.copy(_mBase).addScaledVector(_mDelta,d)
      const camInWater=(!missions?.active||missions.inCity)&&land.ground.isWater(camera.position.x,camera.position.z)&&!districts.isLand(camera.position.x,camera.position.z)
      const camFloor=missions?.active&&!missions.inCity?missions.world.floor:(land.ground(camera.position.x,camera.position.z)+(camInWater?underwaterWorld.seaFloorOffset:0))
      camera.position.y=Math.max(camera.position.y,camFloor+.21)
      hero.root.visible=d>.78
      camera.rotation.set(pitch-rise-0.0405*runwayLens+shake*Math.sin(shakeTime*83)*.047,yaw,bank*(.13+aero.drift*.27)-.26*aero.slip*(1-aim)+.062*Math.sin(aero.roll)+shake*Math.cos(shakeTime*95)*.045,'YXZ')
      if(wCam>.001){
-       const saved=camera.quaternion.clone()
-       camera.lookAt(pos.clone().addScaledVector(up,1.46))
-       camera.quaternion.slerp(saved,1-wCam)
+       _mSavedQ.copy(camera.quaternion)
+       _mCamTgt.set(pos.x,pos.y+1.46,pos.z)
+       camera.lookAt(_mCamTgt)
+       camera.quaternion.slerp(_mSavedQ,1-wCam)
      }
      if(pass>.001){
-       const saved=camera.quaternion.clone()
+       _mSavedQ.copy(camera.quaternion)
        camera.lookAt(eye())
-       camera.quaternion.slerp(saved,1-Math.min(1,pass*3.4))
+       camera.quaternion.slerp(_mSavedQ,1-Math.min(1,pass*3.4))
      }
      if(plantView>.001){
-       const saved=camera.quaternion.clone()
-       camera.lookAt(pos.clone().addScaledVector(up,.646).addScaledVector(heading,.286))
-       camera.quaternion.slerp(saved,1-plantView)
+       _mSavedQ.copy(camera.quaternion)
+       _mCamTgt.copy(pos).addScaledVector(up,.646).addScaledVector(heading,.286)
+       camera.lookAt(_mCamTgt)
+       camera.quaternion.slerp(_mSavedQ,1-plantView)
      }
      if(arch>0){
-       const saved=camera.quaternion.clone()
-       const center=eye().addScaledVector(direction(yaw,0),1.81+1.23*follow)
-       center.y-=1.95*T.MathUtils.smoothstep(dropView,.336,.598)+2.26*follow
-       camera.lookAt(center)
-       camera.quaternion.slerp(saved,1-arch)
+       _mSavedQ.copy(camera.quaternion)
+       _mCamTgt.copy(eye()).addScaledVector(_mTmpD.copy(direction(yaw,0)),1.81+1.23*follow)
+       _mCamTgt.y-=1.95*T.MathUtils.smoothstep(dropView,.336,.598)+2.26*follow
+       camera.lookAt(_mCamTgt)
+       camera.quaternion.slerp(_mSavedQ,1-arch)
      }
      if(orbit>.001){
-       const saved=camera.quaternion.clone()
-       camera.lookAt(eye().addScaledVector(direction(yaw,0),.91))
-       camera.quaternion.slerp(saved,1-orbit)
+       _mSavedQ.copy(camera.quaternion)
+       _mCamTgt.copy(eye()).addScaledVector(_mTmpD.copy(direction(yaw,0)),.91)
+       camera.lookAt(_mCamTgt)
+       camera.quaternion.slerp(_mSavedQ,1-orbit)
      }
    }
-   camera.updateProjectionMatrix();camera.updateMatrixWorld()
+   if(Math.abs(camera.fov-_lastCamFov)>.01){_lastCamFov=camera.fov;camera.updateProjectionMatrix()}
+   camera.updateMatrixWorld()
  }
  function activateRift(dt){
    ruptureCD-=dt
@@ -2093,9 +2111,12 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
          pitch=pitch+(np-pitch)*alpha
        })
        actions.update(dt,stepState);yaw=stepState.yaw;pitch=stepState.pitch
-       let left=dt
-       while(left>1e-6){
-         const step=Math.min(left,nearRides?1/100:1/60)
+       let left=dt,subCount=0
+       const maxSubs=nearRides?3:(lightCpu?2:3)
+       const maxStep=nearRides?1/100:(lightCpu?1/40:1/60)
+       while(left>1e-6&&subCount<maxSubs){
+         const step=(subCount===maxSubs-1||left-maxStep<.002)?left:Math.min(left,maxStep)
+         subCount++
          if(nearRides){
            pier.update(step,pos,+view.dusk)
            pier.separate(pos,vel)

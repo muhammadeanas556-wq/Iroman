@@ -325,8 +325,12 @@ export async function makeView(canvas,video) {
     shadowInterval=(hw.tier==='low'||isMobileDev)?0.75:[1,.25,.16,.09][v.shadows]
     // Disable expensive 2nd full-scene planar water reflection pass on low-end iGPUs & mobile!
     reflections=(hw.tier==='low'||isMobileDev)?0:v.reflections;stamp=-Infinity
-    const refScale=hw.tier==='low'&&reflections>1?1:reflections
-    reflected.setSize(384*(refScale||1),216*(refScale||1))
+    if(!reflections){
+      reflected.setSize(1,1)
+    }else{
+      const refScale=hw.tier==='low'&&reflections>1?1:reflections
+      reflected.setSize(384*refScale,216*refScale)
+    }
     fx.configure(v)
     const next=v.resolution/100
     if(renderScale!==next||ratio!==1){
