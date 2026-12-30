@@ -1,7 +1,7 @@
 import {Vector3} from 'three'
 
 export const CEILING=560, DECK_Y=400, PORTAL_Y=CEILING-25
-export const TILT=Math.PI*.475, RELAY_HP=780, CAPITAL_HP=2650
+export const TILT=Math.PI*.475, RELAY_HP=180, CAPITAL_HP=1450
 const sin=Math.sin(TILT),cos=Math.cos(TILT)
 const normal=new Vector3()
 

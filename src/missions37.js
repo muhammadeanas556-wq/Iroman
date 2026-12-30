@@ -798,9 +798,9 @@ export function makeMissions(scene,hooks){
     apc(w,tx,tz,{yaw:yaw0+Math.PI,name:'Armored Battle Tank'})
    }
    const structDefs=[
-    ['teslaTower',42,-28],
-    ['mortarTower',62,30],
-    ['spawnPortal',82,-12]
+    ['teslaTower',135,-120],
+    ['mortarTower',-145,110],
+    ['spawnPortal',165,145]
    ]
    for(const [skind,fDist,sOff] of structDefs){
     const rawX=basePos.x+fwdX*fDist+sideX*sOff

@@ -1222,26 +1222,48 @@ export function drone(w,x,y,z,{name='Hunter drone',hp=95,targetFn=null,speed=22}
  return u
 }
 
-// ---- Armored Gunship (aerial enemy / multi-phase boss) -------------------------------
-export function gunship(w,x,y,z,{name='Valkyrie Gunship',hp=1100,boss=true,center=null,radius=65,alt=28,targetFn=null,onPhase=null}={}){
- const u=base(w,'gunship',{w,hp,maxHp:hp,radius:5.4,height:4.4,blocks:false,targetable:true,blastMul:.85,name,boss,
+// ---- Armored Gunship / Alien Fighter (uses real supplied GLBs — NO box placeholders!) ----
+const _craftPool=['multiroleFighter','crescentShip','scoutSaucer','vtolJet','stealthJet']
+export function gunship(w,x,y,z,{name='Valkyrie Gunship',hp=850,boss=true,center=null,radius=65,alt=28,targetFn=null,onPhase=null}={}){
+ const u=base(w,'gunship',{w,hp,maxHp:hp,radius:6.4,height:5.2,blocks:false,targetable:true,blastMul:.95,name,boss,
   center:(center?center.clone():new V(x,w.floor,z)),orbitR:radius,orbitAlt:alt,angle:atan2(z-(center?.z??z),x-(center?.x??x)),
   phase:1,act:'orbit',actT:2.2,burst:0,fireT:0,salvos:0,targetFn,onPhase,rotors:[]})
  u.pos.set(x,w.floor+y,z);u.group.position.copy(u.pos)
  const armorM=new T.MeshStandardMaterial({color:0x323b42,roughness:.38,metalness:.72,emissive:0xff7a3a,emissiveIntensity:0})
  const podM=new T.MeshStandardMaterial({color:0xff6a1a,emissive:0xff4a10,emissiveIntensity:1.5,roughness:.3})
  const hull=new T.Group();u.group.add(hull);u.hull=hull;u.armorMat=armorM;u.podMat=podM
- B(armorM,4.2,2.4,11.5,0,2.2,0,hull)
- B(palette.glass(),3.1,1.3,3.2,0,2.7,4.2,hull)
- B(armorM,1.6,1.5,5.5,0,2.6,-6.8,hull)
- B(palette.steel(),13.5,.5,2.8,0,2.4,.2,hull)
- for(const s of [-1,1]){
-  B(armorM,1.6,1.4,3.4,s*6.4,2.4,.2,hull)
-  B(podM,1.3,1.0,2.2,s*4.2,1.45,1.2,hull)
-  const rot=new T.Group();rot.position.set(s*6.4,3.4,.2);hull.add(rot);u.rotors.push(rot)
-  B(palette.dark(),5.4,.12,.45,0,0,0,rot);B(palette.dark(),.45,.12,5.4,0,0,0,rot)
+ const craftFlash=[]
+ const availCraft=_craftPool.filter(k=>hasModel(k))
+ if(availCraft.length){
+  const ck=availCraft[(u.id||0)%availCraft.length]
+  const sc=plain(ck)
+  if(sc){
+   _botBox.setFromObject(sc);_botBox.getSize(_botSz)
+   sc.scale.setScalar(16.5/max(_botSz.x,_botSz.z,0.1))
+   sc.updateMatrixWorld(true)
+   _botBox.setFromObject(sc);_botBox.getCenter(_botC)
+   sc.position.set(-_botC.x,-_botBox.min.y,-_botC.z)
+   sc.traverse(o=>{
+    if(!o.isMesh)return
+    o.castShadow=false;o.receiveShadow=false;o.userData.sharedTemplateGeo=true
+    if(o.material){
+     o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone()
+     o.userData.clonedMats=true
+     for(const m of [].concat(o.material)){
+      if(m&&'emissive' in m){m.emissive=new T.Color(0xff7a3a);m.emissiveIntensity=0;craftFlash.push(m)}
+     }
+    }
+   })
+   hull.add(sc)
+  }
  }
- u.core=S(podM,1.05,0,1.0,-.4,hull)
+ if(!hull.children.length){
+  B(armorM,4.2,2.4,11.5,0,2.2,0,hull)
+  B(palette.glass(),3.1,1.3,3.2,0,2.7,4.2,hull)
+  B(palette.steel(),13.5,.5,2.8,0,2.4,.2,hull)
+ }
+ u.core=S(podM,.85,0,1.0,-.4,hull)
+ u.craftFlash=craftFlash
  u.armor=(info,u)=>{
   const p=info?.point;if(!p)return 1
   const dx=p.x-u.pos.x,dz=p.z-u.pos.z,dy=p.y-u.pos.y
@@ -1419,9 +1441,9 @@ export function allyJet(w,x,y,z,{name='Viper-1',center=null,radius=140,alt=48,ph
 // Supports mortarTower (mortar-tower.glb), teslaTower (tesla-tower.glb), spawnPortal (enemy-spawn-portal.glb).
 // Fully integrated with Iron Man combat, Stormbreaker, electrical sparks, fire, smoke, gravity debris & mission objectives!
 const STRUCT_SPECS={
- mortarTower:{model:'mortarTower',name:'Invasion Mortar Relay',hp:190,radius:4.8,height:55.5,scale:1.0,range:115,cool:3.4,electric:false,isHub:false},
- teslaTower:{model:'teslaTower',name:'Invasion Server Relay',hp:200,radius:4.8,height:55.5,scale:1.0,range:90,cool:2.4,electric:true,isHub:false},
- spawnPortal:{model:'spawnPortal',name:'Invasion Server Core',hp:240,radius:7.5,height:55.5,scale:1.0,range:0,cool:0,electric:true,isHub:true}
+ mortarTower:{model:'mortarTower',name:'Invasion Mortar Relay',hp:75,radius:4.8,height:55.5,scale:1.0,range:115,cool:3.4,electric:false,isHub:false},
+ teslaTower:{model:'teslaTower',name:'Invasion Server Relay',hp:80,radius:4.8,height:55.5,scale:1.0,range:90,cool:2.4,electric:true,isHub:false},
+ spawnPortal:{model:'spawnPortal',name:'Invasion Server Core',hp:95,radius:7.5,height:55.5,scale:1.0,range:0,cool:0,electric:true,isHub:true}
 }
 export function enemyStructure(w,kind,x,z,{yaw=0,objective='servers'}={}){
  const spec=STRUCT_SPECS[kind]||STRUCT_SPECS.teslaTower

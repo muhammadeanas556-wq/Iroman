@@ -142,14 +142,27 @@ export function factory(w, x, z, { name = 'Command Facility', hp = 260, model = 
   return u
 }
 
-export function missileSilo(w, x, z, { name = 'Launch Silo', hp = 260, launchTime = 140, onLaunch = null } = {}) {
-  const u = base(w, 'silo', { w, hp, radius: 5, height: 18, blocks: true, blastMul: .9, name, timer: launchTime, launched: false })
+export function missileSilo(w, x, z, { name = 'Launch Silo', hp = 160, launchTime = 300, onLaunch = null } = {}) {
+  const u = base(w, 'silo', { w, hp, radius: 5, height: 18, blocks: true, blastMul: 1.1, name, timer: launchTime, launched: false })
   u.pos.set(x, w.floor, z); u.group.position.copy(u.pos)
-  K.C(K.palette.conc(), 4.6, 3.4, 0, 1.7, 0, u.group)
   const rocket = new T.Group(); u.group.add(rocket); u.rocket = rocket
-  K.C(K.palette.steel(), 1.35, 14, 0, 7, 0, rocket)
-  const nose = K.part(unitCone, K.palette.red(), 1.4, 3.6, 1.4, 0, 15.8, 0, rocket)
-  const glow = K.S(K.palette.hot(), 1.1, 0, .8, 0, rocket)
+  if (hasModel('landingBooster')) {
+    const sc = plain('landingBooster')
+    if (sc) {
+      const box = new T.Box3().setFromObject(sc), sz = box.getSize(new V())
+      sc.scale.setScalar(18 / max(sz.y, 0.1))
+      sc.updateMatrixWorld(true)
+      const b2 = new T.Box3().setFromObject(sc), c2 = b2.getCenter(new V())
+      sc.position.set(-c2.x, -b2.min.y, -c2.z)
+      sc.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.sharedTemplateGeo = true } })
+      rocket.add(sc)
+    }
+  } else {
+    K.C(K.palette.conc(), 4.6, 3.4, 0, 1.7, 0, u.group)
+    K.C(K.palette.steel(), 1.35, 14, 0, 7, 0, rocket)
+    K.part(unitCone, K.palette.red(), 1.4, 3.6, 1.4, 0, 15.8, 0, rocket)
+  }
+  K.S(K.palette.hot(), 1.1, 0, .8, 0, rocket)
   u.update = dt => {
     if (!u.alive || u.launched) return
     if (w.dormant) return
@@ -167,20 +180,52 @@ export function missileSilo(w, x, z, { name = 'Launch Silo', hp = 260, launchTim
   return u
 }
 
-export function reactor(w, x, y, z, { name = 'Power Core', hp = 240, color = 0x4ce8ff, radius = 4.2, height = 8 } = {}) {
-  const u = base(w, 'reactor', { w, hp, radius, height, blocks: true, blastMul: 1, name })
+const ANTENNA_KEYS = ['commsSatellite', 'spaceTelescope', 'landingBooster']
+export function reactor(w, x, y, z, { name = 'Power Core', hp = 120, color = 0x4ce8ff, radius = 4.2, height = 8, modelKey = null } = {}) {
+  const u = base(w, 'reactor', { w, hp, radius, height, blocks: true, blastMul: 1.25, name })
   u.pos.set(x, w.floor + y, z); u.group.position.copy(u.pos)
+  const flashMats = []
+  let usedGlb = false
+  const chosen = (modelKey && hasModel(modelKey)) ? modelKey : ANTENNA_KEYS.filter(k => hasModel(k))[(u.id || 0) % max(1, ANTENNA_KEYS.filter(k => hasModel(k)).length)]
+  if (chosen && hasModel(chosen)) {
+    const sc = plain(chosen)
+    if (sc) {
+      const box = new T.Box3().setFromObject(sc), sz = box.getSize(new V())
+      const s = max(height, radius * 1.8) / max(sz.x, sz.y, sz.z, 0.1)
+      sc.scale.setScalar(s)
+      sc.updateMatrixWorld(true)
+      const b2 = new T.Box3().setFromObject(sc), c2 = b2.getCenter(new V())
+      sc.position.set(-c2.x, -b2.min.y, -c2.z)
+      sc.traverse(o => {
+        if (!o.isMesh) return
+        o.castShadow = false; o.receiveShadow = true; o.userData.sharedTemplateGeo = true
+        if (o.material) {
+          o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone()
+          o.userData.clonedMats = true
+          for (const m of [].concat(o.material)) {
+            if (m && 'emissive' in m) { m.emissive = new T.Color(color); m.emissiveIntensity = 0.2; flashMats.push(m) }
+          }
+        }
+      })
+      u.group.add(sc)
+      usedGlb = true
+    }
+  }
   const coreM = new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.8, roughness: .2, metalness: .5 })
-  K.C(K.palette.steel(), radius * .9, 1.4, 0, .7, 0, u.group)
-  K.C(coreM, radius * .55, height * .72, 0, height * .46, 0, u.group)
-  K.C(K.palette.steel(), radius * .85, 1.1, 0, height * .88, 0, u.group)
+  if (!usedGlb) {
+    K.C(K.palette.steel(), radius * .9, 1.4, 0, .7, 0, u.group)
+    K.C(coreM, radius * .55, height * .72, 0, height * .46, 0, u.group)
+    K.C(K.palette.steel(), radius * .85, 1.1, 0, height * .88, 0, u.group)
+  }
   const ring = new T.Mesh(unitTorus, new T.MeshBasicMaterial({ color, toneMapped: false }))
   ring.scale.setScalar(radius * .85); ring.position.y = height * .48; ring.rotation.x = PI / 2; u.group.add(ring)
-  u.ring = ring; u.coreM = coreM
+  u.ring = ring; u.coreM = coreM; u.flashMats = flashMats
   u.update = dt => {
     if (!u.alive) return
     ring.rotation.z += dt * 1.8
+    const pulse = 0.25 + 0.15 * sin(w.time * 6 + u.id) + (u.flash || 0) * 2
     coreM.emissiveIntensity = 1.4 + .6 * sin(w.time * 6 + u.id) + (u.flash || 0) * 2
+    for (const m of flashMats) m.emissiveIntensity = pulse
     u.flash = max(0, u.flash - dt * 5)
   }
   u.onDeath = () => {
@@ -292,23 +337,24 @@ export function battlesuit(w, x, y, z, { name = 'Enemy Battlesuit', hp = 175, sp
   return u
 }
 
-export function enemyJet(w, x, y, z, { name = 'Stealth Fighter Jet', hp = 80, center, radius = 140, alt = 56, phase = 0, modelKey = 'stealthJet' } = {}) {
+const JET_FALLBACKS = ['multiroleFighter', 'crescentShip', 'scoutSaucer', 'stealthJet', 'vtolJet']
+export function enemyJet(w, x, y, z, { name = 'Stealth Fighter Jet', hp = 80, center, radius = 140, alt = 56, phase = 0, modelKey = 'multiroleFighter' } = {}) {
   const safeAlt = max(alt, 48)
-  const u = base(w, 'jet', { w, hp, radius: 4.5, height: 2.8, blocks: false, targetable: true, name, center: center.clone(), radius0: radius, alt: safeAlt, angle: phase, rest: rnd(1, 2) })
+  const u = base(w, 'jet', { w, hp, radius: 4.8, height: 3.2, blocks: false, targetable: true, name, center: center.clone(), radius0: radius, alt: safeAlt, angle: phase, rest: rnd(1, 2) })
   u.pos.set(x, w.floor + max(y, safeAlt), z); u.group.position.copy(u.pos)
   const hull = new T.Group(); u.group.add(hull)
-  if (hasModel(modelKey)) {
-    const sc = plain(modelKey)
+  const chosenKey = hasModel(modelKey) ? modelKey : JET_FALLBACKS.find(k => hasModel(k))
+  if (chosenKey) {
+    const sc = plain(chosenKey)
     const box = new T.Box3().setFromObject(sc)
     const sz = box.getSize(new T.Vector3())
-    const s = 13.5 / max(sz.x, sz.z, 0.01)
+    const s = 15.0 / max(sz.x, sz.z, 0.01)
     sc.scale.setScalar(s)
+    sc.updateMatrixWorld(true)
     const box2 = new T.Box3().setFromObject(sc)
     sc.position.set(-(box2.min.x + box2.max.x) * 0.5, -box2.min.y, -(box2.min.z + box2.max.z) * 0.5)
+    sc.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.userData.sharedTemplateGeo = true } })
     hull.add(sc)
-  } else {
-    const m = K.mat('eJet', 0x3b3538, .35, .7)
-    K.B(m, 1.6, .9, 8.6, 0, 1, 0, hull); K.B(m, 8.8, .2, 2.8, 0, .95, -.4, hull)
   }
   K.C(K.palette.hot(), .42, 1.5, 0, 1.2, -6.5, hull).rotation.x = PI / 2
   u.update = dt => {
@@ -332,39 +378,68 @@ export function enemyJet(w, x, y, z, { name = 'Stealth Fighter Jet', hp = 80, ce
   return u
 }
 
-// ---- Mission 6 Boss: Moving Airborne Flying Fortress -----------------------------------
-export function flyingFortress(w, x, y, z, { name = 'Aegis-Breaker Flying Fortress', hp = 1400, targetZ, speed = 3.2, onReach = null } = {}) {
-  const u = base(w, 'fortress', { w, hp, radius: 18, height: 14, blocks: false, targetable: true, boss: true, name, phase: 1, speed, targetZ, onReach, rest: 1.5, weakPoints: [] })
+// ---- Mission 5 Boss: Moving Airborne Spaceship (real supplied battle-cruiser.glb + antenna terminals!) ----
+export function flyingFortress(w, x, y, z, { name = 'Aegis-Breaker Capital Ship', hp = 1200, targetZ, speed = 2.8, onReach = null } = {}) {
+  const u = base(w, 'fortress', { w, hp, radius: 22, height: 18, blocks: false, targetable: true, boss: true, name, phase: 1, speed, targetZ, onReach, rest: 1.5, weakPoints: [] })
   u.pos.set(x, w.floor + y, z); u.group.position.copy(u.pos)
   const hullM = new T.MeshStandardMaterial({ color: 0x2f353d, roughness: .42, metalness: .72, emissive: 0xff6a2a, emissiveIntensity: 0 })
-  K.B(hullM, 34, 9, 54, 0, 5, 0, u.group)
-  K.B(K.palette.steel(), 56, 2.2, 18, 0, 6.2, -2, u.group)
-  K.B(K.palette.dark(), 14, 6, 16, 0, 12, -10, u.group)
-  for (const sx of [-24, 24]) for (const sz of [-8, 8]) K.C(K.palette.hot(), 3.2, 2.5, sx, 4.2, sz, u.group)
-  // Six weak points on upper, lower, and wing sections that travel with the fortress!
+  const shipMats = []
+  const shipKey = hasModel('battleCruiser') ? 'battleCruiser' : (hasModel('cargoHauler') ? 'cargoHauler' : (hasModel('crescentShip') ? 'crescentShip' : null))
+  if (shipKey) {
+    const sc = plain(shipKey)
+    if (sc) {
+      const box = new T.Box3().setFromObject(sc), sz = box.getSize(new V())
+      const s = 82 / max(sz.x, sz.z, 0.1)
+      sc.scale.setScalar(s)
+      sc.updateMatrixWorld(true)
+      const b2 = new T.Box3().setFromObject(sc), c2 = b2.getCenter(new V())
+      sc.position.set(-c2.x, -b2.min.y, -c2.z)
+      sc.traverse(o => {
+        if (!o.isMesh) return
+        o.castShadow = false; o.receiveShadow = true; o.userData.sharedTemplateGeo = true
+        if (o.material) {
+          o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone()
+          o.userData.clonedMats = true
+          for (const m of [].concat(o.material)) {
+            if (m && 'emissive' in m) { m.emissive = new T.Color(0xff6a2a); m.emissiveIntensity = 0; shipMats.push(m) }
+          }
+        }
+      })
+      u.group.add(sc)
+    }
+  } else {
+    K.B(hullM, 34, 9, 54, 0, 5, 0, u.group)
+    K.B(K.palette.steel(), 56, 2.2, 18, 0, 6.2, -2, u.group)
+    K.B(K.palette.dark(), 14, 6, 16, 0, 12, -10, u.group)
+  }
+  // Six attached antenna/server terminals (fast-to-destroy 45 HP, varied real GLB models!)
   const offsets = [
-    [-22, 7.5, 4, 'Port Engine'], [22, 7.5, 4, 'Starboard Engine'],
-    [-10, 10.5, 14, 'Upper Battery L'], [10, 10.5, 14, 'Upper Battery R'],
-    [-9, -.5, 10, 'Belly Cannon L'], [9, -.5, 10, 'Belly Cannon R']
+    [-20, 11, 6, 'Port Comms Antenna', 'commsSatellite'],
+    [20, 11, 6, 'Starboard Comms Antenna', 'commsSatellite'],
+    [-9, 14, 15, 'Upper Sensor Dish L', 'spaceTelescope'],
+    [9, 14, 15, 'Upper Sensor Dish R', 'spaceTelescope'],
+    [-8, 3.5, -14, 'Aft Server Node L', 'landingBooster'],
+    [8, 3.5, -14, 'Aft Server Node R', 'landingBooster']
   ]
-  for (const [ox, oy, oz, wpName] of offsets) {
-    const wp = reactor(w, x + ox, y + oy, z + oz, { name: wpName, hp: 165, color: 0xff6a1a, radius: 2.6, height: 3.4 })
-    wp.type = 'fortress_wp'; wp.offset = new V(ox, oy, oz)
+  for (const [ox, oy, oz, wpName, mk] of offsets) {
+    const wp = reactor(w, x + ox, y + oy, z + oz, { name: wpName, hp: 45, color: 0xff6a1a, radius: 3.4, height: 6.2, modelKey: mk })
+    wp.type = 'fortress_wp'; wp.blastMul = 1.6; wp.offset = new V(ox, oy, oz)
     wp.onDeath = () => {
       wp.group.visible = false
       w.explode(wp.pos.clone(), 12, 60, { source: 'wp', player: 14 })
-      w.hurtUnit(u, 150, { source: 'wp' })
+      w.hurtUnit(u, 130, { source: 'wp' })
       w.say(wpName + ' destroyed!', 2.0)
     }
     u.weakPoints.push(wp)
   }
   u.armor = () => {
     const up = u.weakPoints.filter(p => p.alive).length
-    return up > 0 ? .25 : 1.35
+    return up > 0 ? .35 : 1.5
   }
   u.update = dt => {
     if (!u.alive) return
     u.age += dt; u.flash = max(0, u.flash - dt * 5); hullM.emissiveIntensity = u.flash * 1.1
+    for (const m of shipMats) m.emissiveIntensity = u.flash * 1.0
     if (w.dormant) return
     u.pos.z += u.speed * dt
     u.group.position.copy(u.pos)

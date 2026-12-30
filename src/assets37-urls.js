@@ -49,6 +49,15 @@ import secretLab from './assets37/secret-lab.glb'
 import dockyard from './assets37/dockyard.glb'
 import prisonCompound from './assets37/prison-compound.glb'
 import armyBase from './assets37/army-base.glb'
+// Newly supplied spaceships, alien craft, fighter aircraft & antenna/server terminal GLBs
+import battleCruiser from './assets37/battle-cruiser.glb'
+import cargoHauler from './assets37/cargo-hauler.glb'
+import crescentShip from './assets37/crescent-ship.glb'
+import scoutSaucer from './assets37/scout-saucer.glb'
+import multiroleFighter from './assets37/multirole-fighter.glb'
+import commsSatellite from './assets37/comms-satellite.glb'
+import spaceTelescope from './assets37/space-telescope.glb'
+import landingBooster from './assets37/landing-booster.glb'
 export default {
  demon,cyclops,gargoyle,lurker,brute,doom,fireDragon,iceDragon,
  nyxarion,doomreaver,voidNemesis,auric,hellforged,ironvex,umbraxon,
@@ -56,5 +65,7 @@ export default {
  vtolJet,stealthJet,scoutTank,heavyTank,rocketTruck,
  mortarTower,teslaTower,spawnPortal,
  m14Drone,m14Cyber,m14Mech,m14Spider,m14Hunter,m14BombBot,m14Wolf,m14Turret,m14Golem,
- oilRig,secretLab,dockyard,prisonCompound,armyBase
+ oilRig,secretLab,dockyard,prisonCompound,armyBase,
+ battleCruiser,cargoHauler,crescentShip,scoutSaucer,multiroleFighter,
+ commsSatellite,spaceTelescope,landingBooster
 }

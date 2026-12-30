@@ -12,7 +12,7 @@ export const fortress06={
  title:'Airfield Fortress',
  location:'Central River & North Skyline  /  Shared City',
  inCity:true,
- assets:['fireDragon','iceDragon'],
+ assets:['fireDragon','iceDragon','battleCruiser','commsSatellite','spaceTelescope','landingBooster','multiroleFighter','crescentShip','scoutSaucer'],
  introSeconds:3.0,
  origin:[0,0,-240],
  briefing:'The Syndicate has launched a massive Flying Fortress aimed straight at the valley town. Take flight immediately, dismantle its six exterior engines and gun batteries from above and below, and bring it down before it reaches the city!',

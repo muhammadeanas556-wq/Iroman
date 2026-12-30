@@ -10,10 +10,10 @@ import {invasionHud} from './invasion33-hud.js'
 const {min,max,sin,cos,hypot,atan2,abs,sqrt}=Math
 const clamp=MathUtils.clamp
 const up=new V(0,1,0),portal=new V(-62,PORTAL_Y,0)
-// Surveyed on the city collision mesh. Elevated sites sit on destructible supports.
+// Surveyed on the city collision mesh — spread far apart across distinct corners of the city.
 const sites=[
- [224,82,61,'Quay'],[-248,234,78,'Gardens'],[364,560,55,'Highrise',126.89],
- [-416,0,72,'West bridge',15],[-208,-612,86,'North avenue'],[248,-442,70,'Commons'],
+ [340,140,61,'Quay'],[-340,290,78,'Gardens'],[380,580,55,'Highrise',126.89],
+ [-460,-20,72,'West bridge',15],[-260,-640,86,'North avenue'],[310,-480,70,'Commons'],
  [-62,0,124,'Core']
 ]
 const roster={
