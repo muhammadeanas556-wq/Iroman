@@ -121,13 +121,19 @@ export function createHelicarrierWorld(w) {
   }
 
   // --- 3. Real Enterable Hangar Bay (starship-hangar-bay.glb) with REAL Launch_Door ---
-  // Oriented with its front Launch_Door facing -Z (down the flight deck toward the bow).
-  const HANGAR_CENTER_Z = 98
-  const HANGAR_HALF_W = 29 // Scaled width ~58m fits cleanly on the ~74m wide flight deck
-  const HANGAR_HALF_D = 34 // Scaled depth ~68m (Z from 64 to 132)
-  const HANGAR_HEIGHT = 15
-  const DOOR_HALF_W = 10.5 // Clear open doorway width ~21m
-  const DOOR_HEIGHT = 10.5
+  // Measured directly from GLB binary bounds:
+  //   Starship_Hangar_Bay t=[0,4,0]
+  //   Hangar_Hall:   X[-51.1,51.1]  Y[-4.0,16.5]  Z[-41.1,41.1]   (interior walking floor is at node Y=0, i.e. +4 above min.y!)
+  //   Launch_Door:   X[-23.0,23.0]  Y[ 0.0,15.0]  Z[ 40.5,42.02]  (faces +Z raw -> rotate PI so it faces -Z toward bow & Command Deck!)
+  //   Launch_Deck:   X[-26.3,26.3]  Y[-4.0, 1.14] Z[ 41.0,77.0]   (extends out from the front Launch_Door onto the flight deck!)
+  const HANGAR_SC = 58 / 102.2 // ~0.5675 -> fits cleanly inside ~74m wide flight deck
+  const HANGAR_CENTER_Z = 104
+  const HANGAR_HALF_W = 51.1 * HANGAR_SC // ~29.0m
+  const HANGAR_HALF_D = 41.1 * HANGAR_SC // ~23.3m (hall interior Z: 80.7 .. 127.3)
+  const HANGAR_HEIGHT = 16.5 * HANGAR_SC // ~9.36m above interior walking floor
+  const DOOR_HALF_W = 23.0 * HANGAR_SC   // ~13.05m
+  const DOOR_HEIGHT = 15.0 * HANGAR_SC   // ~8.51m
+  const DOOR_LOCAL_Z = HANGAR_CENTER_Z - 41.1 * HANGAR_SC // ~80.7m (faces straight forward down the runway!)
   let launchDoorMesh = null
   let launchDoorBaseY = 0
   let doorOpen = 0 // 0 = closed, 1 = fully open
@@ -136,14 +142,23 @@ export function createHelicarrierWorld(w) {
 
   const hangarClone = cloneM15Asset('m15StarshipHangar', { cloneMaterials: true })
   if (hangarClone) {
-    const sc = (HANGAR_HALF_W * 2) / Math.max(hangarClone.size.x, 1)
-    hangarClone.scene.scale.setScalar(sc)
-    hangarClone.scene.position.set(
-      -hangarClone.center.x * sc,
-      DECK_OFFSET_Y - hangarClone.box.min.y * sc + 0.05,
-      -hangarClone.center.z * sc + HANGAR_CENTER_Z
-    )
-    carrierGroup.add(hangarClone.scene)
+    // Rotate PI so Launch_Door faces -Z (forward down the flight deck toward Command Deck!)
+    // Align the REAL interior walking floor (node local Y=0, which is world Y=+4 inside Starship_Hangar_Bay)
+    // to sit FLUSH with DECK_OFFSET_Y (0.0m offset — ZERO sinking into the floor!).
+    const hangarPivot = new T.Group()
+    hangarPivot.name = 'M15_HangarPivot'
+    hangarPivot.rotation.y = Math.PI
+    hangarPivot.position.set(0, DECK_OFFSET_Y - 4.0 * HANGAR_SC + 0.02, HANGAR_CENTER_Z)
+    hangarClone.scene.scale.setScalar(HANGAR_SC)
+    hangarPivot.add(hangarClone.scene)
+    carrierGroup.add(hangarPivot)
+
+    // Subtle interior illumination so Hangar_Hall & parked ships are crisp and readable
+    const hLight1 = new T.PointLight(0x9be2ff, 22, 65, 1.4)
+    hLight1.position.set(0, DECK_OFFSET_Y + 7.5, HANGAR_CENTER_Z)
+    const hLight2 = new T.PointLight(0xd9f0ff, 18, 55, 1.4)
+    hLight2.position.set(0, DECK_OFFSET_Y + 7.5, DOOR_LOCAL_Z - 6)
+    carrierGroup.add(hLight1, hLight2)
 
     // Locate the REAL Launch_Door mesh inside starship-hangar-bay.glb
     launchDoorMesh = hangarClone.nodes['Launch_Door'] || null
@@ -437,8 +452,8 @@ export function createHelicarrierWorld(w) {
     doorOpen += (doorTarget - doorOpen) * min(1, dt * 2.2)
 
     if (launchDoorMesh) {
-      // Smoothly lift the actual Launch_Door GLB mesh upward into the lintel frame
-      launchDoorMesh.position.y = launchDoorBaseY + doorOpen * 9.6
+      // Smoothly lift the actual Launch_Door GLB mesh upward (unscaled local units: 15.0 = full height)
+      launchDoorMesh.position.y = launchDoorBaseY + doorOpen * 14.5
     }
 
     syncSolids(liveAlt)

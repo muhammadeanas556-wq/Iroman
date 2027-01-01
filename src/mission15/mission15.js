@@ -359,10 +359,10 @@ export const cageMatch15 = {
       })
     }
 
-    // Spawn Tony INSIDE the real enterable Hangar Bay (starship-hangar-bay.glb) facing straight out
-    // through the animated Launch_Door down the massive sunlit flight deck!
+    // Spawn Tony cleanly on the interior Hangar_Hall floor (Y = deckY + 0.05, exact flush boots!)
+    // facing straight forward through Launch_Door down the Helicarrier flight deck!
     return {
-      pos: new V(ox, carrier.deckY + 0.05, oz + 82),
+      pos: new V(ox, carrier.deckY + 0.05, oz + 102),
       yaw: 0
     }
   },
