@@ -1,0 +1,364 @@
+import * as T from 'three'
+import { createMission15Dialogue, M15_SCRIPTS } from './dialogue.js'
+import { createHelicarrierWorld } from './helicarrier.js'
+import {
+  spawnAircraft,
+  spawnGroundRobot,
+  spawnTurret15,
+  spawnDropship,
+  spawnSabotageDevice,
+  spawnOverlordBoss
+} from './units15.js'
+import {
+  preloadM15Assets,
+  M15_COMBAT_KEYS,
+  disposeMission15Assets
+} from './assets15.js'
+import { detectDeviceProfile } from '../device-tier.js'
+
+const V = T.Vector3
+const { sin, cos, hypot } = Math
+
+const isMob = () => {
+  try { const p = detectDeviceProfile(); return !!(p.isMobile || p.tier === 'low') } catch { return false }
+}
+
+// MISSION 15 — CAGE MATCH: HELICARRIER ASSAULT
+// Airborne Pacific Ocean battle aboard a massive S.H.I.E.L.D.-style Helicarrier.
+// 6 Chapters:
+//   1. Emergency Transmission (reach the Helicarrier command deck)
+//   2. The First Wave (controlled waves of drones & fighter interceptors)
+//   3. Helicarrier Breach (animated dropship opens ramp, deploys battle robots)
+//   4. Engine Failure (carrier descends; disable 3 propulsion sabotage devices)
+//   5. The Enemy Commander (OVERLORD MK-X boss, 4 phases + exposed reactor)
+//   6. Final Cage Match (reactor overload, carrier descends, destroy core -> stabilize)
+export const cageMatch15 = {
+  id: 'cage_match',
+  title: 'CAGE MATCH – HELICARRIER ASSAULT',
+  location: 'Pacific Ocean · Airborne Helicarrier',
+  inCity: false,
+  skipAutoExtras: true,
+  assets: [], // Handled by dedicated Meshopt + KTX2 loader (src/mission15/assets15.js)
+  introSeconds: 3.0,
+  origin: [2400, 220, -2400],
+  briefing: 'An unidentified airborne aircraft carrier is under full-scale assault over the Pacific Ocean. Intercept hostile aircraft, repel the flight deck breach, disable three propulsion sabotage devices, and destroy the enemy commander.',
+  outro: 'Helicarrier stabilization confirmed. The airborne carrier is secure and back under friendly control.',
+  objectives: [
+    // Chapter 1
+    { id: 'c1_reach', kind: 'main', text: 'REACH THE HELICARRIER COMMAND DECK', max: 1 },
+    // Chapter 2
+    { id: 'c2_air', kind: 'main', text: 'ELIMINATE ENEMY AIRCRAFT', max: 8, hidden: true },
+    // Chapter 3
+    { id: 'c3_robots', kind: 'main', text: 'DEFEND THE FLIGHT DECK', max: 4, hidden: true },
+    { id: 'c3_dropship', kind: 'main', text: 'DESTROY THE ENEMY DROPSHIP', max: 1, hidden: true },
+    // Chapter 4
+    { id: 'c4_sabotage', kind: 'main', text: 'DISABLE PROPULSION SABOTAGE DEVICES', max: 3, hidden: true },
+    { id: 'c4_return', kind: 'main', text: 'RETURN TO THE FLIGHT DECK', max: 1, hidden: true },
+    // Chapter 5 & 6
+    { id: 'c5_boss', kind: 'main', text: 'DEFEAT THE ENEMY COMMANDER (OVERLORD MK-X)', max: 1, hidden: true }
+  ],
+  statRows: w => [
+    ['Chapter Reached', `Chapter ${w.s?.chapter || 1} / 6`],
+    ['Sabotage Devices Disabled', `${w.obj('c4_sabotage')?.count || 0} / 3`],
+    ['Enemy Commander', w.obj('c5_boss')?.done ? 'OVERLORD MK-X DESTROYED' : 'ACTIVE']
+  ],
+  bossHint: (w, b) => b?.hint?.(w) || 'Target the exposed central reactor core!',
+
+  build(w) {
+    const ox = w.origin.x
+    const oz = w.origin.z
+    const mob = isMob()
+
+    const carrier = createHelicarrierWorld(w)
+    const comms = createMission15Dialogue()
+
+    const waveTotal = mob ? 6 : 8
+    const c2Obj = w.obj('c2_air')
+    if (c2Obj) c2Obj.max = waveTotal
+
+    const S = {
+      chapter: 1,
+      carrier,
+      comms,
+      ox, oz,
+      waveTotal,
+      waveSpawned: 0,
+      waveKills: 0,
+      c3RobotsDefeated: 0,
+      c3DropshipDown: false,
+      c4Disabled: 0,
+      bossSpawned: false,
+      endingTriggered: false,
+      missionDone: false,
+      sabotageDevices: [],
+      deckBeaconPos: new V(ox, carrier.deckY + 6, oz - 16)
+    }
+    w.s = S
+    w.phase = 'CHAPTER 1 · EMERGENCY TRANSMISSION'
+    // Keep w.floor at ocean level (y=0) so Iron Man can freely fly beneath the Helicarrier in Chapter 4!
+    w.floor = 0
+    w.bounds = { x0: ox - 650, x1: ox + 650, z0: oz - 650, z1: oz + 650 }
+
+    // Background stream Chapter 3-6 combat GLBs right after mission starts (zero freeze!)
+    if (typeof document !== 'undefined') {
+      setTimeout(() => {
+        preloadM15Assets(M15_COMBAT_KEYS).catch(() => {})
+      }, 900)
+    }
+
+    // Play Chapter 1 opening transmission dialogue
+    comms.play(M15_SCRIPTS.opening)
+
+    // Spawn a few distant scouting drones along the bow so the carrier feels under live attack immediately
+    const cCenter = new V(ox, carrier.baseAlt + 26, oz)
+    for (let i = 0; i < 2; i++) {
+      spawnAircraft(w, 'scoutDrone', ox + (i === 0 ? -48 : 52), carrier.deckY + 34, oz - 110, {
+        carrierTarget: true,
+        carrierCenter: cCenter,
+        baseAlt: carrier.baseAlt,
+        orbitR: 58 + i * 16
+      })
+    }
+
+    // --- Chapter transitions ---
+    S.inc = id => {
+      const o = w.obj(id)
+      if (o && !o.done) w.progress(id, (o.count || 0) + 1)
+    }
+
+    S.spawnWaveBatch = count => {
+      const kinds = ['scoutDrone', 'attackDrone', 'kamikazeDrone', 'fighter', 'stealthFighter']
+      for (let i = 0; i < count && S.waveSpawned < S.waveTotal; i++) {
+        const idx = S.waveSpawned++
+        const k = kinds[idx % kinds.length]
+        const ang = (idx / max1(S.waveTotal)) * Math.PI * 2
+        const dist = k === 'fighter' || k === 'stealthFighter' ? 165 : 115
+        const sx = ox + cos(ang) * dist
+        const sz = oz + sin(ang) * dist
+        const sy = carrier.deckY + 26 + (idx % 3) * 14
+        spawnAircraft(w, k, sx, sy, sz, {
+          carrierTarget: idx % 2 === 0,
+          carrierCenter: new V(ox, carrier.deckY + 24, oz),
+          baseAlt: carrier.baseAlt,
+          onDefeat: () => {
+            S.waveKills++
+            w.progress('c2_air', S.waveKills)
+            if (S.chapter === 2 && S.waveSpawned < S.waveTotal && S.waveKills >= Math.floor(S.waveSpawned * 0.5)) {
+              S.spawnWaveBatch(mob ? 2 : 3)
+            }
+          }
+        })
+      }
+    }
+
+    S.startChapter2 = () => {
+      if (S.chapter >= 2) return
+      S.chapter = 2
+      w.complete('c1_reach')
+      w.reveal('c2_air')
+      w.phase = 'CHAPTER 2 · THE FIRST WAVE'
+      comms.play(M15_SCRIPTS.firstWave)
+      S.spawnWaveBatch(mob ? 3 : 4)
+    }
+
+    S.startChapter3 = () => {
+      if (S.chapter >= 3) return
+      S.chapter = 3
+      w.complete('c2_air')
+      w.reveal('c3_robots')
+      w.reveal('c3_dropship')
+      w.phase = 'CHAPTER 3 · HELICARRIER BREACH'
+      comms.play(M15_SCRIPTS.breach)
+
+      // 2 Hangar flank robots already breaching the flight deck
+      spawnGroundRobot(w, 'trackedMech', ox - 14, carrier.deckY, oz + 72, {
+        carrier, onDefeat: () => { S.c3RobotsDefeated++; w.progress('c3_robots', S.c3RobotsDefeated) }
+      })
+      spawnGroundRobot(w, 'combatGuard', ox + 14, carrier.deckY, oz + 64, {
+        carrier, onDefeat: () => { S.c3RobotsDefeated++; w.progress('c3_robots', S.c3RobotsDefeated) }
+      })
+
+      // Enemy dropship descends, opens its front ramp, and deploys 2 more battle robots!
+      spawnDropship(w, carrier, {
+        name: 'Enemy Breach Dropship',
+        landLocal: new V(0, carrier.deckOffsetY, -28),
+        deployCount: 2,
+        hp: mob ? 240 : 320,
+        onDeployUnit: (n, dx, dy, dz) => {
+          spawnGroundRobot(w, n === 1 ? 'trackedMech' : 'combatGuard', dx, dy, dz, {
+            carrier, onDefeat: () => { S.c3RobotsDefeated++; w.progress('c3_robots', S.c3RobotsDefeated) }
+          })
+        },
+        onDefeat: () => {
+          S.c3DropshipDown = true
+          w.complete('c3_dropship')
+        }
+      })
+    }
+
+    S.startChapter4 = () => {
+      if (S.chapter >= 4) return
+      S.chapter = 4
+      w.reveal('c4_sabotage')
+      w.phase = 'CHAPTER 4 · ENGINE FAILURE'
+      comms.play(M15_SCRIPTS.engineFailure)
+      // Helicarrier visibly begins losing altitude and banking!
+      carrier.setDescentState(-42, 0.055, 0.03)
+
+      for (let i = 0; i < 3; i++) {
+        carrier.setEngineCompromised(i, true)
+        const dev = spawnSabotageDevice(w, carrier, i, {
+          hp: mob ? 110 : 145,
+          onDestroyed: () => {
+            S.c4Disabled++
+            w.progress('c4_sabotage', S.c4Disabled)
+            // Gradually stabilize altitude & tilt as each sabotage device goes down!
+            const rem = 3 - S.c4Disabled
+            carrier.setDescentState(-rem * 14, rem * 0.018, rem * 0.01)
+            if (S.c4Disabled >= 3) {
+              w.complete('c4_sabotage')
+              w.reveal('c4_return')
+              comms.play(M15_SCRIPTS.enginesRestored)
+            }
+          }
+        })
+        if (dev) S.sabotageDevices.push(dev)
+
+        // Defense turret guarding each propulsion engine sabotage device
+        const t = carrier.turbines[i]
+        spawnTurret15(w, i % 2 === 0 ? 'scifiTurret' : 'sentry', 0, 0, 0, {
+          carrier,
+          localOffset: new V(t.localPos.x + (i === 0 ? -12 : i === 1 ? 12 : 14), t.localPos.y + 8, t.localPos.z + (i === 2 ? -10 : 0)),
+          hp: 75
+        })
+      }
+    }
+
+    S.startChapter5 = () => {
+      if (S.chapter >= 5) return
+      S.chapter = 5
+      S.bossSpawned = true
+      w.complete('c4_return')
+      w.reveal('c5_boss')
+      w.phase = 'CHAPTER 5 · THE ENEMY COMMANDER'
+      carrier.setDescentState(0, 0, 0)
+      comms.play(M15_SCRIPTS.bossIntro)
+
+      // Spawn the massive OVERLORD MK-X Heavy Combat Mech Boss!
+      spawnOverlordBoss(w, carrier, {
+        hp: mob ? 720 : 950,
+        onPhaseChange: (phase, boss) => {
+          if (phase === 2) {
+            comms.play(M15_SCRIPTS.bossPhase2)
+          } else if (phase === 3) {
+            comms.play(M15_SCRIPTS.bossPhase3)
+          } else if (phase === 4) {
+            // Chapter 6: Final Cage Match! Emergency overload + carrier descends again!
+            S.chapter = 6
+            w.phase = 'CHAPTER 6 · FINAL CAGE MATCH'
+            carrier.setDescentState(-52, -0.05, 0.04)
+            comms.play(M15_SCRIPTS.finalCageMatch)
+          }
+        },
+        onSpawnDrones: pos => {
+          const n = mob ? 2 : 3
+          for (let i = 0; i < n; i++) {
+            spawnAircraft(w, i % 2 === 0 ? 'kamikazeDrone' : 'attackDrone',
+              pos.x + (i - 1) * 24, pos.y + 24, pos.z + (i % 2 === 0 ? -18 : 18), {
+                carrierCenter: new V(ox, carrier.deckY + 24, oz),
+                baseAlt: carrier.baseAlt,
+                orbitR: 38
+              }
+            )
+          }
+        },
+        onDefeat: () => {
+          if (S.endingTriggered) return
+          S.endingTriggered = true
+          w.complete('c5_boss')
+          w.phase = 'MISSION COMPLETE'
+          // Stabilize the Helicarrier!
+          carrier.setDescentState(0, 0, 0)
+          comms.play(M15_SCRIPTS.ending, () => {
+            S.missionDone = true
+          })
+          // Safety fallback in case user skips or speech stalls
+          w.later(8.5, () => { S.missionDone = true })
+        }
+      })
+    }
+
+    // Spawn Tony right on the aft flight deck stern facing forward down the massive carrier!
+    return {
+      pos: new V(ox, carrier.deckY, oz + 126),
+      yaw: 0
+    }
+  },
+
+  update(w, dt) {
+    const S = w.s
+    if (!S) return
+    S.carrier.update(dt, w.time)
+    S.comms.update(dt)
+
+    // Keep ocean fallback: rescue Tony back onto deck if he somehow dips into the ocean surface
+    if (w.player.y < 14 && w.hooks?.teleport) {
+      w.hooks.teleport(new V(S.ox, S.carrier.deckY + 4, S.oz + 60), 0)
+      w.say('F.R.I.D.A.Y.: Repulsors boosting back to flight deck', 2.0)
+    }
+
+    // Update pulsing objective markers sequentially for the current chapter
+    if (S.chapter === 1) {
+      const target = S.deckBeaconPos
+      target.y = S.carrier.deckY + 6
+      w.mark(target, 'COMMAND DECK', 'primary')
+      if (hypot(w.player.x - target.x, w.player.z - target.z) < 38 || w.time > 28) {
+        S.startChapter2()
+      }
+    } else if (S.chapter === 2) {
+      const air = w.units.find(u => u.alive && u.type === 'drone')
+      if (air) w.mark(air.pos, air.name.toUpperCase(), 'primary')
+      if (w.obj('c2_air')?.done) {
+        S.startChapter3()
+      }
+    } else if (S.chapter === 3) {
+      const drop = w.units.find(u => u.alive && u.type === 'gunship')
+      const bot = w.units.find(u => u.alive && u.type === 'soldier')
+      if (drop) w.mark(drop.pos.clone().add(new V(0, 8, 0)), 'ENEMY DROPSHIP', 'primary')
+      else if (bot) w.mark(bot.pos.clone().add(new V(0, 5, 0)), bot.name.toUpperCase(), 'primary')
+      if (w.obj('c3_robots')?.done && w.obj('c3_dropship')?.done) {
+        S.startChapter4()
+      }
+    } else if (S.chapter === 4) {
+      if (!w.obj('c4_sabotage')?.done) {
+        for (const d of S.sabotageDevices) {
+          if (d.alive) {
+            w.mark(d.pos.clone().add(new V(0, 6, 0)), 'SABOTAGE DEVICE', 'primary')
+            break
+          }
+        }
+      } else {
+        const ret = S.deckBeaconPos
+        ret.y = S.carrier.deckY + 6
+        w.mark(ret, 'FLIGHT DECK', 'primary')
+        if (hypot(w.player.x - ret.x, w.player.z - ret.z) < 48 && w.player.y > S.carrier.deckY - 8) {
+          S.startChapter5()
+        }
+      }
+    } else if (S.chapter >= 5 && w.boss?.alive) {
+      w.mark(w.boss.pos.clone().add(new V(0, w.boss.height + 3, 0)), 'OVERLORD MK-X', 'primary')
+    }
+  },
+
+  isComplete(w) {
+    return !!w.s?.missionDone
+  },
+
+  cleanup(w) {
+    try { w.s?.comms?.dispose?.() } catch {}
+    try { w.s?.carrier?.restoreGround?.() } catch {}
+    disposeMission15Assets()
+  }
+}
+
+function max1(n) { return n > 0 ? n : 1 }

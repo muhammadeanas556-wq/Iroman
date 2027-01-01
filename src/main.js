@@ -43,6 +43,7 @@ import {prepare19} from './assets19.js'
 import {prepareMark85, HULKBUSTER_SUIT, MARK1_SUIT, WARMACHINE_SUIT, MARK50_SUIT, MARK50_NANO_SUIT, STORMBREAKER_SUIT} from './mark85.js'
 import {createTonyArmorSystem, loadSavedSuitSlot, saveSelectedSuitSlot} from './tony-armor.js'
 import {createHelicarrierDefense} from './helicarrier-defense.js'
+import {preloadM15Assets, M15_CORE_KEYS, setMission15Renderer} from './mission15/assets15.js'
 import {createStormbreaker} from './stormbreaker.js'
 import {createMark50Nano} from './mark50-nano.js'
 import {createIronManCharge} from './ironman-charge.js'
@@ -445,8 +446,14 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
  function syncMissionHelicarrier(spawnPos){
    if(!carrier)return
    if(missions?.active&&!missions.inCity&&spawnPos){
+     if(missions.id==='cage_match'){
+       carrier.root.visible=false
+       return
+     }
+     carrier.root.visible=true
      carrier.setAnchor(spawnPos.x-95,spawnPos.y+128,spawnPos.z-135)
    }else{
+     carrier.root.visible=true
      carrier.restoreHome()
    }
    carrier.reset()
@@ -546,7 +553,15 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
    missions.loading.update(6,'Preparing Mission')
    await nextFrame()
    try{
-     if(!missions.hasAssetsFor(id)){
+     if(id==='cage_match'){
+       setMission15Renderer(renderer)
+       await preloadM15Assets(M15_CORE_KEYS,{
+         onProgress:({loaded,total,pct})=>{
+           const scaled=Math.min(82,Math.round(8+pct*0.74))
+           missions.loading.update(scaled,`Loading Helicarrier & Aircraft (${loaded} / ${total})`)
+         }
+       })
+     }else if(!missions.hasAssetsFor(id)){
        await missions.ensureAssets(id,{
          onProgress:({loaded,total,pct})=>{
            const scaled=Math.min(82,Math.round(8+pct*0.74))

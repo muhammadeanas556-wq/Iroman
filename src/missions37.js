@@ -14,6 +14,7 @@ import {tether12} from './missions37-m12.js'
 import {doom13} from './missions37-m13.js'
 import {ageOfUltron13} from './age-of-ultron/mission13.js'
 import {warOfDestruction14} from './mission14/mission14.js'
+import {cageMatch15} from './mission15/mission15.js'
 import {createBattlefieldDestruction} from './age-of-ultron/destruction.js'
 import {createGeminiDirector} from './age-of-ultron/gemini-director.js'
 import {loadMissionAssets,hasModel,isSettled} from './missions37-assets.js'
@@ -37,7 +38,7 @@ const UP=new V(0,1,0)
 
 // Pure-combat campaign missions (no lap/ring courses). Every mission uses real 3D
 // compound models or the full Free-Flight City.
-export const registry=Object.freeze([escape01,arsenal03,factories04,compound05,fortress06,arctic07,destroyer08,defense09,rescue10,island11,tether12,doom13,ageOfUltron13,warOfDestruction14])
+export const registry=Object.freeze([escape01,arsenal03,factories04,compound05,fortress06,arctic07,destroyer08,defense09,rescue10,island11,tether12,doom13,ageOfUltron13,warOfDestruction14,cageMatch15])
 const MISSION_ORDER=Object.freeze(registry.map(m=>m.id))
 
 const KEY='aegis.missions37'

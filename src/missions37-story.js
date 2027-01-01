@@ -98,5 +98,12 @@ export const MISSION_STORY = Object.freeze({
     how: 'Destroy the robotic attack squad and aerial Iron Drones, dismantle the factory generators and command centers, then defeat OMEGA PRIME.',
     intro: 'Sir, ARES has gone completely rogue and deployed giant robotic war machines across the city. Your primary objective is to eliminate the Phase 1 robotic attack squad and flying Iron Drones marked in red, then track ARES back to its hidden factory and shut down OMEGA PRIME for good.',
     outro: 'OMEGA PRIME is destroyed and ARES is offline, Sir. Humanity is safe—at least until that encrypted signal reaches deep space.'
+  },
+  cage_match: {
+    headline: 'AIRBORNE HELICARRIER ASSAULT',
+    why: 'Hostile aircraft, dropships, and an experimental combat mech are seizing an airborne carrier over the Pacific Ocean.',
+    how: 'Fly forward to the command deck, intercept enemy aircraft formations, destroy the breach dropship and robots, disable all 3 sabotage devices beneath the carrier, then defeat OVERLORD MK-X.',
+    intro: 'Sir, we are receiving an emergency signal from an unidentified airborne aircraft carrier over the Pacific Ocean. Multiple hostile aircraft are closing in and the carrier is losing altitude. Get to the command deck and secure the skies.',
+    outro: 'Helicarrier stabilization confirmed, Sir. Next time, let us try staying out of flying aircraft carriers.'
   }
 })
