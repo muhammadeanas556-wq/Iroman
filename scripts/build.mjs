@@ -38,7 +38,7 @@ const js=await build({
   write:false,
   minify:!test,
   sourcemap:false,
-  define:{...embed19(undefined,true),MOTOR_WORKER:JSON.stringify(motors.outputFiles[0].text),DEBUG:JSON.stringify(test)}
+  define:{...embed19(undefined,true),'import.meta.url':'globalThis.location.href',MOTOR_WORKER:JSON.stringify(motors.outputFiles[0].text),DEBUG:JSON.stringify(test)}
 })
 let mainJs=''
 const emittedAssets=['./assets/mr-nobody-logo.png']

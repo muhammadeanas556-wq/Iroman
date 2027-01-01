@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { detectDeviceProfile } from '../device-tier.js'
 
@@ -59,6 +58,7 @@ async function ensureLoader() {
     loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     if (typeof document !== 'undefined') {
       try {
+        const { KTX2Loader } = await import('three/examples/jsm/loaders/KTX2Loader.js')
         ktx2 = new KTX2Loader().setTranscoderPath('./assets/basis/')
         if (activeRenderer) ktx2.detectSupport(activeRenderer)
         loader.setKTX2Loader(ktx2)
