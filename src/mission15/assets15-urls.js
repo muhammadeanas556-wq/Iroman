@@ -20,6 +20,10 @@ import m15Booster from '../assets37/landing-booster.glb'
 import m15ArcReactor from '../assets37/arc-reactor.glb'
 import m15CommsSat from '../assets37/comms-satellite.glb'
 import m15TeslaTower from '../assets37/struct-tesla-tower.glb'
+// Fast non-KTX2 real 3D GLB fallbacks (ensures ZERO primitive boxes/cones ever spawn while KTX2 streams)
+import m15AltFighter from '../assets37/multirole-fighter.glb'
+import m15AltDrone from '../assets37/m14-drone.glb'
+import m15AltMech from '../assets37/m14-mech.glb'
 
 export default {
   m15Carrier,
@@ -39,5 +43,8 @@ export default {
   m15Booster,
   m15ArcReactor,
   m15CommsSat,
-  m15TeslaTower
+  m15TeslaTower,
+  m15AltFighter,
+  m15AltDrone,
+  m15AltMech
 }

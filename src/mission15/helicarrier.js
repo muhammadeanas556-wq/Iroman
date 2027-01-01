@@ -315,14 +315,42 @@ export function createHelicarrierWorld(w) {
     return 0
   }
 
-  // Helper to push the player out of any closed door / solid hull wall if flying fast
-  function enforcePlayerBounds(pos) {
-    const r = 1.2
-    const py = pos.y
+  // Authoritative floor, ceiling, hull, wall & closed-door collision enforcement on REAL player pos & vel!
+  // Returns { landed: boolean } so main.js can land Iron Man solidly on the flight deck & hangar floor.
+  function enforcePlayerBounds(pos, vel) {
+    if (!pos) return { landed: false }
+    let didLand = false
+    const deckY = currentAlt + DECK_OFFSET_Y
+    const dxDeck = pos.x - ox
+    const dzDeck = pos.z - oz
+    const r = 1.25
+
+    // 1. Flight deck & hangar Launch_Deck floor support (prevents EVER falling through the Helicarrier!)
+    const overDeck = abs(dxDeck) <= 37.5 && dzDeck >= -162 && dzDeck <= 158
+    if (overDeck && pos.y <= deckY + 0.12 && pos.y >= deckY - 4.2) {
+      pos.y = deckY + 0.02
+      if (vel && vel.y < 0) vel.y = 0
+      didLand = true
+    }
+
+    // 2. Hangar interior ceiling & floor lock (cannot clip through roof or drop through floor inside hangar!)
+    const inHangarXZ = abs(dxDeck) < HANGAR_HALF_W && dzDeck > hZ0 && dzDeck < hZ1
+    if (inHangarXZ && pos.y >= deckY - 3.5 && pos.y <= deckY + HANGAR_HEIGHT + 1.5) {
+      if (pos.y < deckY + 0.02) {
+        pos.y = deckY + 0.02
+        if (vel && vel.y < 0) vel.y = 0
+        didLand = true
+      } else if (pos.y > deckY + HANGAR_HEIGHT - 2.15) {
+        pos.y = deckY + HANGAR_HEIGHT - 2.15
+        if (vel && vel.y > 0) vel.y = 0
+      }
+    }
+
+    // 3. Push player horizontally out of solid hull, island, engines, hangar walls, and CLOSED Launch_Door
     for (const d of dynamicSolids) {
       const s = d.solid
-      if (!s.walk) continue
-      if (py + 2.0 < s.min.y || py > s.max.y) continue
+      if (!s.walk || s.ground) continue // Flight deck slab already handled above
+      if (pos.y + 1.95 < s.min.y || pos.y > s.max.y) continue
       const cx = max(s.min.x, min(pos.x, s.max.x))
       const cz = max(s.min.z, min(pos.z, s.max.z))
       const dx = pos.x - cx
@@ -331,30 +359,37 @@ export function createHelicarrierWorld(w) {
       if (d2 >= r * r) continue
       if (d2 > 1e-6) {
         const dist = Math.sqrt(d2)
-        const push = (r - dist) / dist
-        pos.x += dx * push
-        pos.z += dz * push
+        const nx = dx / dist
+        const nz = dz / dist
+        const push = r - dist
+        pos.x += nx * push
+        pos.z += nz * push
+        if (vel) {
+          const vn = vel.x * nx + vel.z * nz
+          if (vn < 0) { vel.x -= nx * vn; vel.z -= nz * vn }
+        }
       } else {
         const l = abs(pos.x - s.min.x), rr = abs(s.max.x - pos.x)
         const t = abs(pos.z - s.min.z), b = abs(s.max.z - pos.z)
         const m = min(l, rr, t, b)
-        if (m === l) pos.x = s.min.x - r
-        else if (m === rr) pos.x = s.max.x + r
-        else if (m === t) pos.z = s.min.z - r
-        else pos.z = s.max.z + r
+        if (m === l) { pos.x = s.min.x - r; if (vel && vel.x > 0) vel.x = 0 }
+        else if (m === rr) { pos.x = s.max.x + r; if (vel && vel.x < 0) vel.x = 0 }
+        else if (m === t) { pos.z = s.min.z - r; if (vel && vel.z > 0) vel.z = 0 }
+        else { pos.z = s.max.z + r; if (vel && vel.z < 0) vel.z = 0 }
       }
     }
+
+    return { landed: didLand }
   }
 
   function update(dt, time) {
     tryAttachStreamedExtras()
 
-    // Smooth altitude descent / stabilization
+    // Smooth altitude descent / stabilization (no deck-shaking bob so standing/landing is rock-solid!)
     currentAlt += (targetAlt - currentAlt) * min(1, dt * 1.15)
     roll += (targetRoll - roll) * min(1, dt * 1.2)
     pitch += (targetPitch - pitch) * min(1, dt * 1.2)
-    const bob = sin(time * 0.65) * 0.9
-    const liveAlt = currentAlt + bob
+    const liveAlt = currentAlt
     carrierGroup.position.set(ox, liveAlt, oz)
     carrierGroup.rotation.set(pitch, 0, roll)
 

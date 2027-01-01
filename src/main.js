@@ -1534,6 +1534,14 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
      flying=true;landed=diving=false;preload=deckLoad=0
      if(acro.name)acro.cancel()
    }
+   // Authoritative per-mission solid floor, wall, ceiling & closed-door enforcement (prevents falling/clipping through Helicarrier!)
+   if(missions?.active&&missions.world?.enforcePlayerBounds){
+     const mb=missions.world.enforcePlayerBounds(pos,vel)
+     if(mb?.landed){
+       landed=true
+       if(climb<=0||!flying)flying=false
+     }
+   }
    const missionFloor=missions?.active&&!missions.inCity?missions.world.floor:null
    const interiorFloor=interiors?.floorAt?.(pos)??null
    const inWaterZone=missionFloor===null&&land.ground.isWater(pos.x,pos.z)&&!districts.isLand(pos.x,pos.z)

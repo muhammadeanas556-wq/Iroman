@@ -23,7 +23,10 @@ export const M15_CORE_KEYS = Object.freeze([
   'm15Turret',
   'm15FighterPad',
   'm15Booster',
-  'm15TeslaTower'
+  'm15TeslaTower',
+  'm15AltFighter',
+  'm15AltDrone',
+  'm15AltMech'
 ])
 
 export const M15_COMBAT_KEYS = Object.freeze([

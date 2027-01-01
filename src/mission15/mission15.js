@@ -94,6 +94,7 @@ export const cageMatch15 = {
       deckBeaconPos: new V(ox, carrier.deckY + 6, oz - 16)
     }
     w.s = S
+    w.enforcePlayerBounds = (p, v) => S.carrier.enforcePlayerBounds(p, v)
     w.phase = 'CHAPTER 1 · EMERGENCY TRANSMISSION'
     // Keep w.floor at ocean level (y=0) so Iron Man can freely fly beneath the Helicarrier in Chapter 4!
     w.floor = 0
@@ -356,6 +357,7 @@ export const cageMatch15 = {
   },
 
   cleanup(w) {
+    w.enforcePlayerBounds = null
     try { w.s?.comms?.dispose?.() } catch {}
     try { w.s?.carrier?.restoreGround?.() } catch {}
     disposeMission15Assets()

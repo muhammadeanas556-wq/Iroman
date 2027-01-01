@@ -89,13 +89,32 @@ const AIR_SPECS = {
   }
 }
 
+// Pick primary downloaded GLB, or fall back to an already-loaded REAL non-KTX2 GLB (NEVER a primitive box/cone!)
+function cloneRealModel(primaryKey, fallbackKeys = []) {
+  const c = cloneM15Asset(primaryKey, { cloneMaterials: true })
+  if (c) return c
+  for (const fk of fallbackKeys) {
+    const fc = cloneM15Asset(fk, { cloneMaterials: true })
+    if (fc) return fc
+  }
+  return null
+}
+
+const AIR_FALLBACKS = {
+  scoutDrone: ['m15AltDrone', 'm15KamikazeDrone'],
+  attackDrone: ['m15AltDrone', 'm15KamikazeDrone'],
+  kamikazeDrone: ['m15KamikazeDrone', 'm15AltDrone'],
+  fighter: ['m15AltFighter', 'm15KamikazeDrone'],
+  stealthFighter: ['m15AltFighter', 'm15KamikazeDrone']
+}
+
 export function spawnAircraft(w, kind, x, y, z, opts = {}) {
   const sp = AIR_SPECS[kind] || AIR_SPECS.scoutDrone
   const g = new T.Group()
   g.name = `M15_Air_${kind}`
   g.position.set(x, y, z)
 
-  const cloned = cloneM15Asset(sp.key, { cloneMaterials: true })
+  const cloned = cloneRealModel(sp.key, AIR_FALLBACKS[kind] || ['m15KamikazeDrone'])
   const rotors = []
   let mats = []
   if (cloned) {
@@ -105,12 +124,6 @@ export function spawnAircraft(w, kind, x, y, z, opts = {}) {
     for (const [n, obj] of Object.entries(fitted.nodes)) {
       if (/^rotor_/i.test(n) && !/_mesh$/i.test(n)) rotors.push(obj)
     }
-  } else {
-    const m = new T.MeshStandardMaterial({ color: sp.color, metalness: 0.7, roughness: 0.35 })
-    m.userData.clonedMats = true
-    const body = new T.Mesh(new T.ConeGeometry(sp.radius * 0.45, sp.length, 6).rotateX(Math.PI / 2), m)
-    g.add(body)
-    mats.push(m)
   }
 
   // Engine exhaust glow cone
@@ -255,7 +268,7 @@ export function spawnGroundRobot(w, kind, x, y, z, opts = {}) {
   g.name = `M15_Robot_${kind}`
   g.position.set(x, y, z)
 
-  const cloned = cloneM15Asset(isHeavy ? 'm15CombatMech' : 'm15TrackedMech', { cloneMaterials: true })
+  const cloned = cloneRealModel(isHeavy ? 'm15CombatMech' : 'm15TrackedMech', isHeavy ? ['m15AltMech', 'm15TrackedMech'] : ['m15AltMech'])
   let torso = null, armL = null, armR = null, mats = []
   if (cloned) {
     const fitted = fitM15Model(cloned, { height })
@@ -264,11 +277,6 @@ export function spawnGroundRobot(w, kind, x, y, z, opts = {}) {
     torso = fitted.nodes['Torso'] || fitted.nodes['body'] || null
     armL = fitted.nodes['Arm_L'] || null
     armR = fitted.nodes['Arm_R'] || null
-  } else {
-    const m = new T.MeshStandardMaterial({ color: 0x3b4a54, metalness: 0.75, roughness: 0.35 })
-    m.userData.clonedMats = true
-    g.add(new T.Mesh(new T.BoxGeometry(height * 0.5, height, height * 0.5), m).translateY(height * 0.5))
-    mats.push(m)
   }
 
   w.root.add(g)
@@ -362,7 +370,7 @@ export function spawnTurret15(w, kind, x, y, z, opts = {}) {
   g.name = `M15_Turret_${kind}`
   g.position.set(x, y, z)
 
-  const cloned = cloneM15Asset(isSentry ? 'm15Sentry' : 'm15Turret', { cloneMaterials: true })
+  const cloned = cloneRealModel(isSentry ? 'm15Sentry' : 'm15Turret', ['m15Turret'])
   let yawNode = null, pitchNode = null, mats = []
   if (cloned) {
     const fitted = fitM15Model(cloned, { height })
@@ -443,7 +451,7 @@ export function spawnDropship(w, carrier, opts = {}) {
   g.name = 'M15_EnemyDropship'
   g.position.copy(startWorld)
 
-  const cloned = cloneM15Asset('m15Dropship', { cloneMaterials: true })
+  const cloned = cloneRealModel('m15Dropship', ['m15AltFighter', 'm15FighterPad'])
   let ramp = null, engines = [], legs = [], mats = []
   if (cloned) {
     const fitted = fitM15Model(cloned, { length: 34, yaw: Math.PI })
@@ -454,11 +462,6 @@ export function spawnDropship(w, carrier, opts = {}) {
       if (/^engine_(FL|FR|RL|RR)$/i.test(n)) engines.push(obj)
       if (/^leg_(FL|FR|RL|RR)$/i.test(n)) legs.push(obj)
     }
-  } else {
-    const m = new T.MeshStandardMaterial({ color: 0x383f4a, metalness: 0.78, roughness: 0.35 })
-    m.userData.clonedMats = true
-    g.add(new T.Mesh(new T.BoxGeometry(16, 8, 30), m).translateY(4))
-    mats.push(m)
   }
 
   // Dropship engine exhaust cones
@@ -651,7 +654,7 @@ export function spawnOverlordBoss(w, carrier, opts = {}) {
   g.name = 'M15_Boss_OVERLORD'
   g.position.copy(spawnWorld)
 
-  const cloned = cloneM15Asset('m15CombatMech', { cloneMaterials: true })
+  const cloned = cloneRealModel('m15CombatMech', ['m15AltMech', 'm15TrackedMech'])
   let hipL = null, hipR = null, kneeL = null, kneeR = null, bodyNode = null, mats = []
   if (cloned) {
     const fitted = fitM15Model(cloned, { height })
@@ -662,11 +665,6 @@ export function spawnOverlordBoss(w, carrier, opts = {}) {
     kneeL = fitted.nodes['knee_L'] || null
     kneeR = fitted.nodes['knee_R'] || null
     bodyNode = fitted.nodes['body'] || null
-  } else {
-    const m = new T.MeshStandardMaterial({ color: 0x383d46, metalness: 0.85, roughness: 0.3 })
-    m.userData.clonedMats = true
-    g.add(new T.Mesh(new T.BoxGeometry(8, height, 6), m).translateY(height * 0.5))
-    mats.push(m)
   }
 
   // Exposed Central Reactor Core Weak Point (covered by armor shutters until Phase 3!)
