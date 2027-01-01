@@ -19,14 +19,31 @@ const CHUNK_SIZE = 2000 * 1024 // ~1.95 MiB per chunk (fast first chunk, safely 
 
 let cachedGate = null
 let cachedGame = null
+let cachedGameChunks = null
 
 async function loadHtml(filePath, isGame) {
   if (isGame && cachedGame) return cachedGame
   if (!isGame && cachedGate) return cachedGate
   const data = await readFile(filePath, 'utf8')
-  if (isGame) cachedGame = data
-  else cachedGate = data
+  if (isGame) {
+    cachedGame = data
+    cachedGameChunks = null
+  } else {
+    cachedGate = data
+  }
   return data
+}
+
+function getGameChunks(gameHtml) {
+  if (cachedGameChunks) return cachedGameChunks
+  const totalParts = Math.max(1, Math.ceil(gameHtml.length / CHUNK_SIZE))
+  const parts = new Array(totalParts)
+  for (let i = 0; i < totalParts; i++) {
+    const start = i * CHUNK_SIZE
+    parts[i] = gameHtml.slice(start, start + CHUNK_SIZE)
+  }
+  cachedGameChunks = parts
+  return parts
 }
 
 export default async function handler(req, res) {
@@ -66,12 +83,20 @@ export default async function handler(req, res) {
     try {
       const gameHtml = await loadHtml(GAME_HTML_PATH, true)
       if (Number.isInteger(body.part) && body.part >= 0) {
-        const totalParts = Math.max(1, Math.ceil(gameHtml.length / CHUNK_SIZE))
+        const chunks = getGameChunks(gameHtml)
+        const totalParts = chunks.length
         if (body.part >= totalParts) {
           return res.status(400).json({ error: 'Invalid part index' })
         }
-        const start = body.part * CHUNK_SIZE
-        const chunk = gameHtml.slice(start, start + CHUNK_SIZE)
+        const chunk = chunks[body.part]
+        if (body.raw === true) {
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+          res.setHeader('X-Gate-Part', String(body.part))
+          res.setHeader('X-Gate-Total-Parts', String(totalParts))
+          res.end(chunk)
+          return
+        }
         return res.status(200).json({ ok: true, part: body.part, totalParts, chunk })
       }
       res.statusCode = 200

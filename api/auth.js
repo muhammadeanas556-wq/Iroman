@@ -46,8 +46,9 @@ export default async function handler(req, res) {
   clearOtpFailures(req)
   const ttlSec = getSessionTtlSec()
   const token = createSessionToken(ttlSec)
-  // Short-lived (120s) single-page-load grant for POST /api/gate so refresh/new-tab ALWAYS requires OTP
-  const grant = createSessionToken(120)
+  // Short-lived (10 min) single-page-load grant for POST /api/gate so refresh/new-tab ALWAYS requires OTP
+  // while slow connections have plenty of time to finish downloading all game chunks.
+  const grant = createSessionToken(600)
   res.setHeader('Set-Cookie', buildSessionCookieHeader(req, token, ttlSec))
   logSecurityEvent('otp_authorized', { ip: getClientIp(req), ttlSec })
   return res.status(200).json({ ok: true, grant, expiresInSec: ttlSec })
