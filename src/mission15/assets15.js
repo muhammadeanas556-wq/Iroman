@@ -26,7 +26,23 @@ export const M15_CORE_KEYS = Object.freeze([
   'm15TeslaTower',
   'm15AltFighter',
   'm15AltDrone',
-  'm15AltMech'
+  'm15AltMech',
+  // Tiny CC0 interior GLBs (~130-500 KB each, instant non-KTX2 load)
+  'm15Door',
+  'm15Corridor',
+  'm15ReactorProp',
+  'm15Generator',
+  'm15CmdTable',
+  'm15Terminal',
+  'm15Holo',
+  'm15Server',
+  'm15CryoPod',
+  'm15Pillar',
+  'm15Crate',
+  'm15Barrel',
+  'm15Locker',
+  'm15Cargo',
+  'm15Pad'
 ])
 
 export const M15_COMBAT_KEYS = Object.freeze([

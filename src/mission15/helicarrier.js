@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { cloneM15Asset, fitM15Model } from './assets15.js'
+import { buildHelicarrierInterior } from './interior15.js'
 import { detectDeviceProfile } from '../device-tier.js'
 
 const { sin, cos, max, min, abs, hypot } = Math
@@ -231,9 +232,15 @@ export function createHelicarrierWorld(w) {
   }
 
   // 1. Flight deck landing & walking surface
-  addDynSolid(-37.5, DECK_OFFSET_Y - 3.6, -162, 37.5, DECK_OFFSET_Y, 158, { walk: true, ground: true })
-  // 2. Solid lower hull belly (prevents clipping underneath through the ship)
-  addDynSolid(-21, DECK_OFFSET_Y - 30.8, -158, 21, DECK_OFFSET_Y - 3.6, 158, { walk: true })
+  addDynSolid(-37.5, DECK_OFFSET_Y - 2.2, -162, 37.5, DECK_OFFSET_Y, 158, { walk: true, ground: true })
+  // 2. Hollow exterior lower hull shell (blocks flying through hull from OUTSIDE while keeping Levels 1 & 2 open inside!)
+  const HULL_Y0 = DECK_OFFSET_Y - 34
+  const HULL_Y1 = DECK_OFFSET_Y - 2.2
+  addDynSolid(-31, HULL_Y0, -158, -28, HULL_Y1, 158, { walk: true }) // Port outer hull wall
+  addDynSolid(28, HULL_Y0, -158, 31, HULL_Y1, 158, { walk: true })   // Starboard outer hull wall
+  addDynSolid(-31, HULL_Y0, -158, 31, HULL_Y1, -112, { walk: true }) // Bow bulkhead
+  addDynSolid(-31, HULL_Y0, 115, 31, HULL_Y1, 158, { walk: true })   // Stern bulkhead
+  addDynSolid(-31, HULL_Y0 - 2.5, -158, 31, HULL_Y0, 158, { walk: true, ground: true }) // Underside keel floor
   // 3. Island Command Tower solid & Mast solid
   addDynSolid(28, DECK_OFFSET_Y, -38, 37, DECK_OFFSET_Y + 20, -6, { walk: true })
   addDynSolid(28, DECK_OFFSET_Y + 20, -25, 37, DECK_OFFSET_Y + 35, -19, { walk: true })
@@ -268,8 +275,12 @@ export function createHelicarrierWorld(w) {
       d.solid.min.y = alt + d.ly0
       d.solid.max.y = alt + d.ly1
       if (d.isDoor) {
-        // Only disable door collision once the real Launch_Door mesh is genuinely open (>= 72%)
-        d.solid.walk = doorOpen < 0.72
+        const open = doorOpen >= 0.72
+        d.solid.walk = !open
+        if (open) {
+          d.solid.min.y = alt + d.ly0 + DOOR_HEIGHT
+          d.solid.max.y = alt + d.ly1 + DOOR_HEIGHT
+        }
       }
     }
   }
@@ -379,8 +390,16 @@ export function createHelicarrierWorld(w) {
       }
     }
 
+    // 4. Multi-level interior floors, ceilings, walls & closed sliding doors (Levels 2 & 1)
+    if (interior) {
+      const ir = interior.enforceInteriorBounds(pos, vel, currentAlt)
+      if (ir?.landed) didLand = true
+    }
+
     return { landed: didLand }
   }
+
+  let interior = null
 
   function update(dt, time) {
     tryAttachStreamedExtras()
@@ -392,6 +411,8 @@ export function createHelicarrierWorld(w) {
     const liveAlt = currentAlt
     carrierGroup.position.set(ox, liveAlt, oz)
     carrierGroup.rotation.set(pitch, 0, roll)
+
+    if (interior) interior.update(dt, w.player, w.hooks?.teleport)
 
     // Functional Launch_Door proximity check (opens automatically when player approaches the real doorway)
     const doorWorldX = ox
@@ -428,7 +449,7 @@ export function createHelicarrierWorld(w) {
     w.groundAt = origGroundAt
   }
 
-  return {
+  const carrierApi = {
     group: carrierGroup,
     worldGroup,
     turbines,
@@ -449,6 +470,9 @@ export function createHelicarrierWorld(w) {
     setDoorUnlocked,
     enforcePlayerBounds,
     update,
-    restoreGround
+    restoreGround,
+    get interior() { return interior }
   }
+  interior = buildHelicarrierInterior(w, carrierApi)
+  return carrierApi
 }

@@ -14,10 +14,12 @@ import {
   M15_COMBAT_KEYS,
   disposeMission15Assets
 } from './assets15.js'
+import { loadMissionAssets } from '../missions37-assets.js'
+import { monster, giantMonster, available as monsterReady } from '../missions37-monsters.js'
 import { detectDeviceProfile } from '../device-tier.js'
 
 const V = T.Vector3
-const { sin, cos, hypot } = Math
+const { sin, cos, hypot, max } = Math
 
 const isMob = () => {
   try { const p = detectDeviceProfile(); return !!(p.isMobile || p.tier === 'low') } catch { return false }
@@ -100,11 +102,79 @@ export const cageMatch15 = {
     w.floor = 0
     w.bounds = { x0: ox - 650, x1: ox + 650, z0: oz - 650, z1: oz + 650 }
 
-    // Background stream remaining aircraft, dropship & boss GLBs right after mission starts (zero startup freeze!)
+    // Background stream remaining aircraft/boss GLBs AND existing animated monsters from src/assets37/
     if (typeof document !== 'undefined') {
       setTimeout(() => {
         preloadM15Assets(M15_COMBAT_KEYS).catch(() => {})
+        loadMissionAssets(['demon','cyclops','gargoyle','lurker','brute','ironvex','nyxarion','flameBull','forestGolem','hellforged','malgorath','rhaum'], { includeCore: false }).catch(() => {})
       }, 400)
+    }
+
+    // Helper: spawn a room-contained existing animated monster (NEVER clips outside its room or falls through floor!)
+    const roomEncounters = []
+    function spawnRoomMonster(room, modelKey, xOff, zOff, opts = {}) {
+      if (!room || !monsterReady(modelKey)) return null
+      const mx = room.center.x + xOff
+      const mz = room.center.z + zOff
+      const my = room.bounds.y
+      const u = opts.giant
+        ? giantMonster(w, modelKey, mx, mz, { name: opts.name, hp: opts.hp ?? 220, targetHeight: opts.targetHeight ?? 8.8, dmg: opts.dmg ?? 20 })
+        : monster(w, modelKey, mx, mz, { yaw: opts.yaw ?? 0 })
+      if (!u) return null
+      u.pos.set(mx, my, mz)
+      u.roomBounds = room.bounds
+      u.roomLevel = room.level
+      if (u.group) u.group.position.copy(u.pos)
+      roomEncounters.push(u)
+      return u
+    }
+
+    S.checkInteriorEncounters = () => {
+      const intr = S.carrier.interior
+      if (!intr) return
+      const activeRoom = intr.getActiveRoom(w.player)
+      if (!activeRoom || activeRoom.triggered) return
+      activeRoom.triggered = true
+      w.say(`${activeRoom.label}`, 2.2)
+
+      if (activeRoom.id === 'l2_security') {
+        spawnRoomMonster(activeRoom, 'lurker', -2, 0)
+        spawnTurret15(w, 'scifiTurret', activeRoom.center.x + 2, activeRoom.bounds.y, activeRoom.center.z - 8, { hp: 80 })
+      } else if (activeRoom.id === 'l2_contain_a') {
+        spawnRoomMonster(activeRoom, 'cyclops', 0, -4)
+        spawnRoomMonster(activeRoom, 'demon', 0, 6)
+      } else if (activeRoom.id === 'l2_contain_b') {
+        spawnRoomMonster(activeRoom, 'brute', 0, -4)
+        spawnRoomMonster(activeRoom, 'ironvex', 0, 6)
+      } else if (activeRoom.id === 'l2_contain_c') {
+        spawnRoomMonster(activeRoom, 'nyxarion', 0, -4)
+        spawnRoomMonster(activeRoom, 'flameBull', 0, 6)
+      } else if (activeRoom.id === 'l2_arena') {
+        spawnRoomMonster(activeRoom, 'forestGolem', -8, -8, { giant: true, name: 'CONTAINMENT COLOSSUS', hp: 260, targetHeight: 9.2, dmg: 22 })
+        spawnRoomMonster(activeRoom, 'hellforged', 10, 6, { giant: true, name: 'INFERNAL BREAKER', hp: 220, targetHeight: 8.6, dmg: 20 })
+        if (!mob) spawnRoomMonster(activeRoom, 'malgorath', 0, -18, { giant: true, name: 'ARENA TITAN', hp: 240, targetHeight: 9.5, dmg: 22 })
+      } else if (activeRoom.id === 'l1_engineering') {
+        spawnRoomMonster(activeRoom, 'rhaum', -10, -4, { giant: true, name: 'REACTOR GUARD', hp: 200, targetHeight: 8.2, dmg: 18 })
+        spawnRoomMonster(activeRoom, 'demon', 10, 8)
+      }
+    }
+
+    S.clampRoomEnemies = () => {
+      const liveAlt = S.carrier.altitude
+      const intr = S.carrier.interior
+      if (!intr) return
+      for (const u of roomEncounters) {
+        if (!u || !u.alive || !u.roomBounds) continue
+        const b = u.roomBounds
+        const rad = max(1.0, u.radius || 1.5)
+        if (u.pos.x < b.x0 + rad) u.pos.x = b.x0 + rad
+        if (u.pos.x > b.x1 - rad) u.pos.x = b.x1 - rad
+        if (u.pos.z < b.z0 + rad) u.pos.z = b.z0 + rad
+        if (u.pos.z > b.z1 - rad) u.pos.z = b.z1 - rad
+        const floorOff = u.roomLevel === 1 ? intr.L1_OFF : intr.L2_OFF
+        u.pos.y = liveAlt + floorOff
+        if (u.group) u.group.position.copy(u.pos)
+      }
     }
 
     // Play Chapter 1 opening transmission dialogue
@@ -301,6 +371,8 @@ export const cageMatch15 = {
     if (!S) return
     S.carrier.update(dt, w.time)
     S.carrier.enforcePlayerBounds(w.player)
+    S.checkInteriorEncounters?.()
+    S.clampRoomEnemies?.()
     S.comms.update(dt)
 
     // Keep ocean fallback: rescue Tony back onto deck if he somehow dips into the ocean surface

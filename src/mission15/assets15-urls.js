@@ -24,6 +24,22 @@ import m15TeslaTower from '../assets37/struct-tesla-tower.glb'
 import m15AltFighter from '../assets37/multirole-fighter.glb'
 import m15AltDrone from '../assets37/m14-drone.glb'
 import m15AltMech from '../assets37/m14-mech.glb'
+// CC0 sci-fi interior architecture, doors, containment & engineering props (sci-fi-props-asset-pack, CC0 1.0)
+import m15Door from '../assets37/m15-props/sliding-door.glb'
+import m15Corridor from '../assets37/m15-props/corridor-section.glb'
+import m15ReactorProp from '../assets37/m15-props/reactor-core.glb'
+import m15Generator from '../assets37/m15-props/power-generator.glb'
+import m15CmdTable from '../assets37/m15-props/command-table.glb'
+import m15Terminal from '../assets37/m15-props/computer-terminal.glb'
+import m15Holo from '../assets37/m15-props/hologram-projector.glb'
+import m15Server from '../assets37/m15-props/server-rack.glb'
+import m15CryoPod from '../assets37/m15-props/cryo-pod.glb'
+import m15Pillar from '../assets37/m15-props/tech-pillar.glb'
+import m15Crate from '../assets37/m15-props/supply-crate.glb'
+import m15Barrel from '../assets37/m15-props/fuel-barrel.glb'
+import m15Locker from '../assets37/m15-props/storage-locker.glb'
+import m15Cargo from '../assets37/m15-props/cargo-cube.glb'
+import m15Pad from '../assets37/m15-props/teleporter-pad.glb'
 
 export default {
   m15Carrier,
@@ -46,5 +62,20 @@ export default {
   m15TeslaTower,
   m15AltFighter,
   m15AltDrone,
-  m15AltMech
+  m15AltMech,
+  m15Door,
+  m15Corridor,
+  m15ReactorProp,
+  m15Generator,
+  m15CmdTable,
+  m15Terminal,
+  m15Holo,
+  m15Server,
+  m15CryoPod,
+  m15Pillar,
+  m15Crate,
+  m15Barrel,
+  m15Locker,
+  m15Cargo,
+  m15Pad
 }
