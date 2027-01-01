@@ -55,14 +55,15 @@ export function createHelicarrierWorld(w) {
     })
     const sc = 320 / Math.max(carrierModel.size.x, carrierModel.size.z, 1)
     carrierModel.scene.scale.setScalar(sc)
-    let deckTop = 20
-    const deckNode = carrierModel.nodes['Flight deck']
-    if (deckNode) {
+    // Three.js GLTFLoader sanitizes spaces to underscores ("Flight deck" -> "Flight_deck").
+    // Match flexibly and measure actual scaled Flight deck / markings top so Iron Man's boots are 0.00m flush!
+    const deckEntry = Object.entries(carrierModel.nodes).find(([k]) => /^flight[ _]*deck[ _]*markings?$/i.test(k))
+      || Object.entries(carrierModel.nodes).find(([k]) => /^flight[ _]*deck$/i.test(k))
+    let deckTop = 30.8 * sc // Exact measured fallback from generic-unarmed-aircraft-carrier.glb
+    if (deckEntry) {
       carrierModel.scene.updateMatrixWorld(true)
-      const db = new T.Box3().setFromObject(deckNode)
-      deckTop = db.max.y
-    } else {
-      deckTop = carrierModel.box.max.y * sc * 0.45
+      const db = new T.Box3().setFromObject(deckEntry[1])
+      if (Number.isFinite(db.max.y)) deckTop = db.max.y
     }
     const cx = carrierModel.center.x * sc
     const cz = carrierModel.center.z * sc
