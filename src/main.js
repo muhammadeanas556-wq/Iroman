@@ -554,7 +554,7 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
    await nextFrame()
    try{
      if(id==='cage_match'){
-       setMission15Renderer(renderer)
+       setMission15Renderer(view?.renderer)
        await preloadM15Assets(M15_CORE_KEYS,{
          onProgress:({loaded,total,pct})=>{
            const scaled=Math.min(82,Math.round(8+pct*0.74))
