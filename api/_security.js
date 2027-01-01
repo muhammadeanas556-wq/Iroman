@@ -51,7 +51,13 @@ export function parseCookies(req) {
     if (idx <= 0) continue
     const k = part.slice(0, idx).trim()
     const v = part.slice(idx + 1).trim()
-    if (k) out[k] = decodeURIComponent(v)
+    if (k) {
+      try {
+        out[k] = decodeURIComponent(v)
+      } catch {
+        out[k] = v
+      }
+    }
   }
   return out
 }
@@ -90,7 +96,7 @@ export function requireGameSession(req, res) {
 
 export function isHttpsRequest(req) {
   const proto = String(req?.headers?.['x-forwarded-proto'] || '').toLowerCase()
-  return proto.includes('https') || !!req?.socket?.encrypted || process.env.VERCEL === '1'
+  return proto.includes('https') || !!req?.socket?.encrypted
 }
 
 export function buildSessionCookieHeader(req, token, maxAgeSec = getSessionTtlSec()) {

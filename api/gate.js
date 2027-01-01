@@ -50,8 +50,18 @@ export default async function handler(req, res) {
       Date.now() < grant.exp
     )
     if (!session || !grantValid) {
-      logSecurityEvent('unauthorized_gate_post', { ip: getClientIp(req) })
-      return res.status(401).json({ error: 'Unauthorized: OTP verification required' })
+      const reason = !session ? 'missing_or_invalid_session_cookie' : 'missing_or_expired_grant'
+      logSecurityEvent('unauthorized_gate_post', {
+        ip: getClientIp(req),
+        reason,
+        hasCookieHeader: !!req.headers?.cookie,
+        hasGrant: !!grantToken
+      })
+      return res.status(401).json({
+        error: !session
+          ? 'Unauthorized: Session cookie missing or expired (check cookies / HTTPS)'
+          : 'Unauthorized: Verification grant expired. Please try again.'
+      })
     }
     try {
       const gameHtml = await loadHtml(GAME_HTML_PATH, true)
