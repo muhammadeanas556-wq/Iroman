@@ -99,11 +99,11 @@ export const cageMatch15 = {
     w.floor = 0
     w.bounds = { x0: ox - 650, x1: ox + 650, z0: oz - 650, z1: oz + 650 }
 
-    // Background stream Chapter 3-6 combat GLBs right after mission starts (zero freeze!)
+    // Background stream remaining aircraft, dropship & boss GLBs right after mission starts (zero startup freeze!)
     if (typeof document !== 'undefined') {
       setTimeout(() => {
         preloadM15Assets(M15_COMBAT_KEYS).catch(() => {})
-      }, 900)
+      }, 400)
     }
 
     // Play Chapter 1 opening transmission dialogue

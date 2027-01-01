@@ -13,21 +13,23 @@ let loader = null
 let ktx2 = null
 let activeRenderer = null
 
+// Fast boot: load non-KTX2 core carrier + drone immediately (~1s),
+// then stream remaining GLBs (including KTX2 *-lod0 models) in the background!
 export const M15_CORE_KEYS = Object.freeze([
   'm15Carrier',
-  'm15ReconDrone',
   'm15KamikazeDrone',
-  'm15Fighter',
-  'm15Stealth'
+  'm15TrackedMech',
+  'm15Turret',
+  'm15FighterPad'
 ])
 
 export const M15_COMBAT_KEYS = Object.freeze([
+  'm15ReconDrone',
+  'm15Fighter',
+  'm15Stealth',
   'm15Dropship',
-  'm15TrackedMech',
   'm15CombatMech',
-  'm15Turret',
   'm15Sentry',
-  'm15FighterPad',
   'm15Hangar',
   'm15Bridge'
 ])
@@ -59,7 +61,8 @@ async function ensureLoader() {
     if (typeof document !== 'undefined') {
       try {
         const { KTX2Loader } = await import('three/examples/jsm/loaders/KTX2Loader.js')
-        ktx2 = new KTX2Loader().setTranscoderPath('./assets/basis/')
+        ktx2 = new KTX2Loader().setTranscoderPath('/assets/basis/')
+        if (typeof ktx2.setWorkerLimit === 'function') ktx2.setWorkerLimit(2)
         if (activeRenderer) ktx2.detectSupport(activeRenderer)
         loader.setKTX2Loader(ktx2)
       } catch (e) {
@@ -86,7 +89,7 @@ function disposeObjectTree(obj) {
   })
 }
 
-export async function loadM15Asset(key, { timeoutMs = 40000, retries = 2 } = {}) {
+export async function loadM15Asset(key, { timeoutMs = 10000, retries = 0 } = {}) {
   if (typeof document === 'undefined') return null
   if (cache.has(key)) return cache.get(key)
   if (pending.has(key)) return pending.get(key)
