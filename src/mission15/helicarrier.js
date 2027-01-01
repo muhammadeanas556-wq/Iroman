@@ -82,8 +82,8 @@ export function createHelicarrierWorld(w) {
     { id: 1, label: 'STARBOARD ENGINE', pos: [48, -2, -14] },
     { id: 2, label: 'STERN ENGINE', pos: [0, -8, 152] }
   ]
-  // Simple translucent exhaust plume shader/cone ONLY for propulsion VFX (not a model replacement)
-  const washGeo = new T.ConeGeometry(11, 50, 14, 1, true)
+  // Subtle translucent exhaust glow ONLY once the real booster GLB attaches (never giant empty cones!)
+  const washGeo = new T.ConeGeometry(6.5, 24, 12, 1, true)
   for (const spec of turbineSpecs) {
     const g = new T.Group()
     g.name = `M15_Engine_${spec.id}`
@@ -95,13 +95,14 @@ export function createHelicarrierWorld(w) {
       g.add(fitted.root)
     }
     const washMat = new T.MeshBasicMaterial({
-      color: 0x3ec8ff, transparent: true, opacity: 0.24, side: T.DoubleSide,
+      color: 0x3ec8ff, transparent: true, opacity: 0.14, side: T.DoubleSide,
       blending: T.AdditiveBlending, depthWrite: false, toneMapped: false
     })
     washMat.userData.clonedMats = true
     const wash = new T.Mesh(washGeo, washMat)
     wash.rotation.x = Math.PI
-    wash.position.y = -34
+    wash.position.y = -24
+    wash.visible = !!bClone
     g.add(wash)
     carrierGroup.add(g)
 
@@ -110,6 +111,8 @@ export function createHelicarrierWorld(w) {
       label: spec.label,
       group: g,
       washMat,
+      wash,
+      boosterMounted: !!bClone,
       localPos: new V(spec.pos[0], spec.pos[1], spec.pos[2]),
       compromised: false,
       restored: false,
@@ -173,9 +176,20 @@ export function createHelicarrierWorld(w) {
     carrierGroup.add(fitted.root)
   }
 
-  // Optional streamed bridge room attached to the island when available
+  // Attach streamed boosters, bridge & radar array as soon as they finish loading in background
   let bridgeAttached = false
   function tryAttachStreamedExtras() {
+    for (const t of turbines) {
+      if (!t.boosterMounted) {
+        const b = cloneM15Asset('m15Booster', { cloneMaterials: true })
+        if (b) {
+          const fitted = fitM15Model(b, { height: 28, centerY: true })
+          t.group.add(fitted.root)
+          t.wash.visible = true
+          t.boosterMounted = true
+        }
+      }
+    }
     if (!bridgeAttached) {
       const br = cloneM15Asset('m15Bridge', { cloneMaterials: true })
       if (br) {

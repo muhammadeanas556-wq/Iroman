@@ -13,8 +13,8 @@ let loader = null
 let ktx2 = null
 let activeRenderer = null
 
-// Fast boot: load non-KTX2 core carrier, enterable hangar, real boosters & robots immediately,
-// then stream remaining KTX2 *-lod0 models in the background!
+// Fast & guaranteed boot: ONLY essential ship, enterable hangar, immediate enemies & doors.
+// Heavy secondary assets stream smoothly in the background so the ship is NEVER invisible or timed out!
 export const M15_CORE_KEYS = Object.freeze([
   'm15Carrier',
   'm15StarshipHangar',
@@ -22,30 +22,29 @@ export const M15_CORE_KEYS = Object.freeze([
   'm15TrackedMech',
   'm15Turret',
   'm15FighterPad',
+  'm15Door',
+  'm15Corridor',
+  'm15ReactorProp',
+  'm15CryoPod'
+])
+
+export const M15_COMBAT_KEYS = Object.freeze([
   'm15Booster',
   'm15TeslaTower',
   'm15AltFighter',
   'm15AltDrone',
   'm15AltMech',
-  // Tiny CC0 interior GLBs (~130-500 KB each, instant non-KTX2 load)
-  'm15Door',
-  'm15Corridor',
-  'm15ReactorProp',
   'm15Generator',
   'm15CmdTable',
   'm15Terminal',
   'm15Holo',
   'm15Server',
-  'm15CryoPod',
   'm15Pillar',
   'm15Crate',
   'm15Barrel',
   'm15Locker',
   'm15Cargo',
-  'm15Pad'
-])
-
-export const M15_COMBAT_KEYS = Object.freeze([
+  'm15Pad',
   'm15ArcReactor',
   'm15CommsSat',
   'm15ReconDrone',
@@ -113,7 +112,10 @@ function disposeObjectTree(obj) {
   })
 }
 
-export async function loadM15Asset(key, { timeoutMs = 10000, retries = 0 } = {}) {
+export async function loadM15Asset(key, { timeoutMs = 45000, retries = 1 } = {}) {
+  const isCritical = key === 'm15Carrier' || key === 'm15StarshipHangar'
+  const actualTimeout = isCritical ? 60000 : timeoutMs
+  const actualRetries = isCritical ? 2 : retries
   if (typeof document === 'undefined') return null
   if (cache.has(key)) return cache.get(key)
   if (pending.has(key)) return pending.get(key)
@@ -123,11 +125,11 @@ export async function loadM15Asset(key, { timeoutMs = 10000, retries = 0 } = {})
     const url = urlMap?.[key]
     if (!url) return null
     let lastErr = null
-    for (let attempt = 0; attempt <= retries; attempt++) {
+    for (let attempt = 0; attempt <= actualRetries; attempt++) {
       try {
         const g = await Promise.race([
           gltfLoader.loadAsync(url),
-          new Promise((_, rej) => setTimeout(() => rej(new Error(`M15 asset timeout: ${key}`)), timeoutMs))
+          new Promise((_, rej) => setTimeout(() => rej(new Error(`M15 asset timeout: ${key}`)), actualTimeout))
         ])
         g.scene.traverse(o => {
           if (!o.isMesh) return
@@ -196,11 +198,16 @@ export function cloneM15Asset(key, { cloneMaterials = true } = {}) {
     if (o.name && !nodes[o.name]) nodes[o.name] = o
     if (!o.isMesh) return
     o.userData.m15TemplateGeo = true
+    o.frustumCulled = false
     if (cloneMaterials) {
       o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone()
       o.userData.clonedMats = true
       for (const m of [].concat(o.material || [])) {
         if (!m) continue
+        // Ensure interiors & carrier hulls are visible from both inside and outside!
+        if (key === 'm15Carrier' || key === 'm15StarshipHangar' || key === 'm15Corridor' || key === 'm15Door') {
+          m.side = T.DoubleSide
+        }
         mats.push(m)
       }
     }

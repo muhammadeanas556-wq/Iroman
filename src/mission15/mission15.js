@@ -359,10 +359,11 @@ export const cageMatch15 = {
       })
     }
 
-    // Spawn Tony on the open bow flight deck facing aft toward the command tower & enterable hangar!
+    // Spawn Tony INSIDE the real enterable Hangar Bay (starship-hangar-bay.glb) facing straight out
+    // through the animated Launch_Door down the massive sunlit flight deck!
     return {
-      pos: new V(ox, carrier.deckY, oz - 122),
-      yaw: Math.PI
+      pos: new V(ox, carrier.deckY + 0.05, oz + 82),
+      yaw: 0
     }
   },
 
@@ -375,9 +376,9 @@ export const cageMatch15 = {
     S.clampRoomEnemies?.()
     S.comms.update(dt)
 
-    // Keep ocean fallback: rescue Tony back onto deck if he somehow dips into the ocean surface
-    if (w.player.y < 14 && w.hooks?.teleport) {
-      w.hooks.teleport(new V(S.ox, S.carrier.deckY + 4, S.oz + 60), 0)
+    // Ocean/below-ship safety rescue: boost back onto deck if player dives far below the carrier
+    if (w.player.y < 80 && w.hooks?.teleport) {
+      w.hooks.teleport(new V(S.ox, S.carrier.deckY + 2, S.oz + 40), Math.PI)
       w.say('F.R.I.D.A.Y.: Repulsors boosting back to flight deck', 2.0)
     }
 
