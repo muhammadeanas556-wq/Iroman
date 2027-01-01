@@ -2,13 +2,20 @@ import * as T from 'three'
 import { cloneM15Asset, fitM15Model } from './assets15.js'
 import { detectDeviceProfile } from '../device-tier.js'
 
-const { sin, cos, max, min, abs } = Math
+const { sin, cos, max, min, abs, hypot } = Math
 const V = T.Vector3
 
-// Mission 15 airborne Helicarrier & Pacific Ocean environment.
-// Uses the real downloaded m15-carrier.glb, m15-hangar.glb, m15-bridge.glb, and m15-fighter-pad.glb,
-// augmented with 3 massive original propulsion turbine engines, underside mechanical superstructure,
-// radar mast array, aviation beacons, animated ocean surface, and cloud deck.
+// Mission 15 airborne Helicarrier & Enterable Hangar environment.
+// 100% REAL 3D GLB MODELS (supplied folder + existing AEGIS assets37 library).
+// ZERO procedural replacement aircraft, carrier, engines, or hangars.
+//
+// Models used:
+//   m15Carrier        (generic-unarmed-aircraft-carrier.glb) — Main carrier hull, deck, island, mast
+//   m15StarshipHangar (starship-hangar-bay.glb)              — Real enterable hangar + Launch_Door + Control_Booth
+//   m15FighterPad     (fighter-on-pad.glb)                   — Parked interceptors on deck pads
+//   m15Booster        (landing-booster.glb, existing game)   — 3 real propulsion engine nacelles
+//   m15CommsSat       (comms-satellite.glb, existing game)   — Radar / comms mast array
+//   m15Bridge         (scifi-bridge-room-v2-lod0.glb)        — Optional bridge interior when streamed
 export function createHelicarrierWorld(w) {
   const isMob = (() => {
     try { const p = detectDeviceProfile(); return !!(p.isMobile || p.tier === 'low') } catch { return false }
@@ -20,16 +27,14 @@ export function createHelicarrierWorld(w) {
 
   const ox = w.origin.x
   const oz = w.origin.z
-  const BASE_ALT = 220 // Airborne cruising altitude above Pacific Ocean (y = 0)
-  const DECK_OFFSET_Y = 20 // Local height of walkable flight deck relative to carrierGroup
+  const BASE_ALT = 220
+  const DECK_OFFSET_Y = 20
 
-  // Carrier transform group (moves vertically during engine sabotage / reactor overload)
   const carrierGroup = new T.Group()
   carrierGroup.name = 'M15_Helicarrier'
   carrierGroup.position.set(ox, BASE_ALT, oz)
   worldGroup.add(carrierGroup)
 
-  // State for altitude descent & stabilization
   let currentAlt = BASE_ALT
   let targetAlt = BASE_ALT
   let targetRoll = 0
@@ -37,34 +42,18 @@ export function createHelicarrierWorld(w) {
   let roll = 0
   let pitch = 0
 
-  // --- Shared PBR materials (reused to minimize draw calls) ---
-  const darkMetal = new T.MeshStandardMaterial({ color: 0x262e39, metalness: 0.78, roughness: 0.38 })
-  const armorSteel = new T.MeshStandardMaterial({ color: 0x3a4452, metalness: 0.72, roughness: 0.42 })
-  const trimSteel = new T.MeshStandardMaterial({ color: 0x566272, metalness: 0.65, roughness: 0.45 })
-  const hazardMat = new T.MeshStandardMaterial({ color: 0xd99b26, metalness: 0.35, roughness: 0.55 })
-  const beaconRedMat = new T.MeshBasicMaterial({ color: 0xff2b2b, toneMapped: false })
-  const beaconCyanMat = new T.MeshBasicMaterial({ color: 0x3ee4ff, toneMapped: false })
-  const runwayGlowMat = new T.MeshBasicMaterial({ color: 0x8be9ff, toneMapped: false, transparent: true, opacity: 0.85 })
-  darkMetal.userData.clonedMats = true
-  armorSteel.userData.clonedMats = true
-  trimSteel.userData.clonedMats = true
-  hazardMat.userData.clonedMats = true
-
-  // --- 1. Main Aircraft Carrier Hull (real downloaded GLB) ---
+  // --- 1. Main Aircraft Carrier Hull (REAL generic-unarmed-aircraft-carrier.glb) ---
   let carrierLength = 320
   let carrierWidth = 76
-  let deckLocalY = DECK_OFFSET_Y
   const carrierModel = cloneM15Asset('m15Carrier', { cloneMaterials: true })
   if (carrierModel) {
-    // Hide strictly marine parts so it unmistakably reads as a futuristic airborne carrier
+    // Hide strictly marine parts so it reads as an airborne carrier
     const hideNames = /outer propeller|propeller|rudder|anchor/i
     carrierModel.scene.traverse(o => {
       if (o.name && hideNames.test(o.name)) o.visible = false
     })
-    // Fit carrier to ~320m length; raw X is ~330m so scale ~0.97
     const sc = 320 / Math.max(carrierModel.size.x, carrierModel.size.z, 1)
     carrierModel.scene.scale.setScalar(sc)
-    // Measure flight deck height before parenting
     let deckTop = 20
     const deckNode = carrierModel.nodes['Flight deck']
     if (deckNode) {
@@ -72,168 +61,109 @@ export function createHelicarrierWorld(w) {
       const db = new T.Box3().setFromObject(deckNode)
       deckTop = db.max.y
     } else {
-      deckTop = carrierModel.box.max.y * sc * 0.38
+      deckTop = carrierModel.box.max.y * sc * 0.45
     }
-    // Center horizontally and align flight deck top at DECK_OFFSET_Y
     const cx = carrierModel.center.x * sc
     const cz = carrierModel.center.z * sc
     carrierModel.scene.position.set(-cx, DECK_OFFSET_Y - deckTop, -cz)
-    // Rotate +90° around Y so carrier runs along Z axis (stern at +Z, bow at -Z)
     const pivot = new T.Group()
     pivot.rotation.y = Math.PI / 2
     pivot.add(carrierModel.scene)
     carrierGroup.add(pivot)
     carrierWidth = Math.min(carrierModel.size.x, carrierModel.size.z) * sc
     carrierLength = Math.max(carrierModel.size.x, carrierModel.size.z) * sc
-  } else {
-    // Safe geometric fallback only if GLB fails to load
-    const hull = new T.Mesh(new T.BoxGeometry(68, 22, 300), armorSteel)
-    hull.position.y = DECK_OFFSET_Y - 11
-    carrierGroup.add(hull)
   }
-  deckLocalY = DECK_OFFSET_Y
 
-  // --- 2. Underside Mechanical Superstructure (makes the belly richly detailed in aerial flight) ---
-  const bellyGroup = new T.Group()
-  bellyGroup.name = 'M15_BellySuperstructure'
-  const keelSpine = new T.Mesh(new T.BoxGeometry(24, 14, 240), darkMetal)
-  keelSpine.position.set(0, -8, 0)
-  bellyGroup.add(keelSpine)
-
-  const ribGeo = new T.BoxGeometry(58, 5, 6)
-  for (let z = -96; z <= 96; z += 32) {
-    const rib = new T.Mesh(ribGeo, armorSteel)
-    rib.position.set(0, -5, z)
-    bellyGroup.add(rib)
-  }
-  // Ventral reactor bay housing & armored conduits
-  const ventralCore = new T.Mesh(new T.CylinderGeometry(11, 14, 12, 12), darkMetal)
-  ventralCore.position.set(0, -17, -12)
-  const coreGlow = new T.Mesh(
-    new T.RingGeometry(5.5, 9.5, 16).rotateX(Math.PI / 2),
-    beaconCyanMat
-  )
-  coreGlow.position.set(0, -23.1, -12)
-  bellyGroup.add(ventralCore, coreGlow)
-
-  // Longitudinal power conduits linking belly core to the 3 turbines
-  const conduitGeo = new T.CylinderGeometry(1.1, 1.1, 180, 6).rotateX(Math.PI / 2)
-  for (const x of [-16, 16]) {
-    const pipe = new T.Mesh(conduitGeo, trimSteel)
-    pipe.position.set(x, -12.5, 8)
-    bellyGroup.add(pipe)
-  }
-  // Ventral cargo bay frame
-  const bellyBay = new T.Mesh(new T.BoxGeometry(36, 9, 54), armorSteel)
-  bellyBay.position.set(0, -14.5, 62)
-  const bayLight = new T.Mesh(new T.PlaneGeometry(24, 42).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: 0x1c4f66, side: T.DoubleSide }))
-  bayLight.position.set(0, -19.1, 62)
-  bellyGroup.add(bellyBay, bayLight)
-  carrierGroup.add(bellyGroup)
-
-  // --- 3. Three Massive Futuristic Propulsion Turbine Engines (Sabotage Targets!) ---
+  // --- 2. Three Real Propulsion Engines (EXISTING landing-booster.glb) ---
   const turbines = []
   const turbineSpecs = [
-    { id: 0, label: 'PORT TURBINE', pos: [-54, -2, -18], armX: -32 },
-    { id: 1, label: 'STARBOARD TURBINE', pos: [54, -2, -18], armX: 32 },
-    { id: 2, label: 'STERN TURBINE', pos: [0, -14, 134], armX: 0 }
+    { id: 0, label: 'PORT ENGINE', pos: [-48, -2, -14] },
+    { id: 1, label: 'STARBOARD ENGINE', pos: [48, -2, -14] },
+    { id: 2, label: 'STERN ENGINE', pos: [0, -8, 152] }
   ]
-  const shroudGeo = new T.CylinderGeometry(18, 20, 14, 20, 1, true)
-  const outerRingGeo = new T.TorusGeometry(19, 2.2, 8, 24).rotateX(Math.PI / 2)
-  const bladeGeo = new T.BoxGeometry(34, 0.7, 3.6)
-  const hubGeo = new T.CylinderGeometry(4.2, 5.4, 10, 12)
-  const washGeo = new T.ConeGeometry(16, 62, 16, 1, true)
-
+  // Simple translucent exhaust plume shader/cone ONLY for propulsion VFX (not a model replacement)
+  const washGeo = new T.ConeGeometry(11, 50, 14, 1, true)
   for (const spec of turbineSpecs) {
     const g = new T.Group()
-    g.name = `M15_Turbine_${spec.id}`
+    g.name = `M15_Engine_${spec.id}`
     g.position.set(spec.pos[0], spec.pos[1], spec.pos[2])
 
-    const shroudMat = new T.MeshStandardMaterial({
-      color: 0x2c3643, metalness: 0.82, roughness: 0.3, side: T.DoubleSide
-    })
-    shroudMat.userData.clonedMats = true
-    const shroud = new T.Mesh(shroudGeo, shroudMat)
-    const upperRing = new T.Mesh(outerRingGeo, armorSteel)
-    upperRing.position.y = 6.5
-    const lowerRing = new T.Mesh(outerRingGeo, hazardMat)
-    lowerRing.position.y = -6.5
-    const hub = new T.Mesh(hubGeo, trimSteel)
-
-    const rotor = new T.Group()
-    rotor.position.y = 1.5
-    for (let i = 0; i < 6; i++) {
-      const b = new T.Mesh(bladeGeo, darkMetal)
-      b.rotation.y = (i * Math.PI) / 6
-      rotor.add(b)
+    const bClone = cloneM15Asset('m15Booster', { cloneMaterials: true })
+    if (bClone) {
+      const fitted = fitM15Model(bClone, { height: 28, centerY: true })
+      g.add(fitted.root)
     }
-
-    const glowRingMat = new T.MeshBasicMaterial({
-      color: 0x45e8ff, transparent: true, opacity: 0.9, side: T.DoubleSide, toneMapped: false
-    })
-    glowRingMat.userData.clonedMats = true
-    const glowRing = new T.Mesh(new T.RingGeometry(12.5, 16.5, 22).rotateX(Math.PI / 2), glowRingMat)
-    glowRing.position.y = -5.5
-
     const washMat = new T.MeshBasicMaterial({
-      color: 0x3ec8ff, transparent: true, opacity: 0.2, side: T.DoubleSide,
+      color: 0x3ec8ff, transparent: true, opacity: 0.24, side: T.DoubleSide,
       blending: T.AdditiveBlending, depthWrite: false, toneMapped: false
     })
     washMat.userData.clonedMats = true
     const wash = new T.Mesh(washGeo, washMat)
     wash.rotation.x = Math.PI
-    wash.position.y = -36
-
-    g.add(shroud, upperRing, lowerRing, hub, rotor, glowRing, wash)
+    wash.position.y = -34
+    g.add(wash)
     carrierGroup.add(g)
-
-    // Armored support pylon connecting nacelle to the carrier hull
-    const pylon = new T.Mesh(
-      spec.id < 2 ? new T.BoxGeometry(28, 7, 16) : new T.BoxGeometry(22, 10, 44),
-      armorSteel
-    )
-    if (spec.id < 2) pylon.position.set(spec.armX, 0, spec.pos[2])
-    else pylon.position.set(0, -10, 106)
-    carrierGroup.add(pylon)
 
     turbines.push({
       id: spec.id,
       label: spec.label,
       group: g,
-      rotor,
-      glowRingMat,
       washMat,
-      wash,
       localPos: new V(spec.pos[0], spec.pos[1], spec.pos[2]),
       compromised: false,
       restored: false,
-      spinSpeed: 8.5,
       damageSmokeT: 0
     })
   }
 
-  // --- 4. Hangar Bay Interior (real m15-hangar.glb mounted aft of the flight deck) ---
-  const hangarClone = cloneM15Asset('m15Hangar', { cloneMaterials: true })
+  // --- 3. Real Enterable Hangar Bay (starship-hangar-bay.glb) with REAL Launch_Door ---
+  // Oriented with its front Launch_Door facing -Z (down the flight deck toward the bow).
+  const HANGAR_CENTER_Z = 98
+  const HANGAR_HALF_W = 29 // Scaled width ~58m fits cleanly on the ~74m wide flight deck
+  const HANGAR_HALF_D = 34 // Scaled depth ~68m (Z from 64 to 132)
+  const HANGAR_HEIGHT = 15
+  const DOOR_HALF_W = 10.5 // Clear open doorway width ~21m
+  const DOOR_HEIGHT = 10.5
+  let launchDoorMesh = null
+  let launchDoorBaseY = 0
+  let doorOpen = 0 // 0 = closed, 1 = fully open
+  let doorTarget = 0
+  let doorUnlocked = true
+
+  const hangarClone = cloneM15Asset('m15StarshipHangar', { cloneMaterials: true })
   if (hangarClone) {
-    const fitted = fitM15Model(hangarClone, { length: 42, height: 14, yaw: Math.PI })
-    fitted.root.position.set(0, DECK_OFFSET_Y, 108)
-    carrierGroup.add(fitted.root)
+    const sc = (HANGAR_HALF_W * 2) / Math.max(hangarClone.size.x, 1)
+    hangarClone.scene.scale.setScalar(sc)
+    hangarClone.scene.position.set(
+      -hangarClone.center.x * sc,
+      DECK_OFFSET_Y - hangarClone.box.min.y * sc + 0.05,
+      -hangarClone.center.z * sc + HANGAR_CENTER_Z
+    )
+    carrierGroup.add(hangarClone.scene)
+
+    // Locate the REAL Launch_Door mesh inside starship-hangar-bay.glb
+    launchDoorMesh = hangarClone.nodes['Launch_Door'] || null
+    if (launchDoorMesh) {
+      launchDoorBaseY = launchDoorMesh.position.y
+    }
   }
 
-  // --- 5. Command Bridge Room (real m15-bridge.glb integrated at the island) ---
-  const bridgeClone = cloneM15Asset('m15Bridge', { cloneMaterials: true })
-  if (bridgeClone) {
-    const fitted = fitM15Model(bridgeClone, { length: 24, height: 9, yaw: -Math.PI / 2 })
-    fitted.root.position.set(27, DECK_OFFSET_Y + 12, 12)
+  // --- 4. Real Comms / Radar Array on Island Mast (existing comms-satellite.glb) ---
+  let radarObj = null
+  const satClone = cloneM15Asset('m15CommsSat', { cloneMaterials: true })
+  if (satClone) {
+    const fitted = fitM15Model(satClone, { length: 16, centerY: true })
+    fitted.root.position.set(32, DECK_OFFSET_Y + 34, -22)
     carrierGroup.add(fitted.root)
+    radarObj = fitted.root
   }
 
-  // --- 6. Parked Aircraft on Pads (real m15-fighter-pad.glb along flight deck lanes) ---
+  // --- 5. Parked Aircraft on Flight Deck Pads (REAL fighter-on-pad.glb) ---
   const padSpots = [
-    { x: -24, z: 74, yaw: 0.25 },
-    { x: -24, z: 32, yaw: 0.2 }
+    { x: -24, z: 24, yaw: 0.25 },
+    { x: -24, z: -38, yaw: 0.2 }
   ]
-  if (!isMob) padSpots.push({ x: 22, z: -84, yaw: -0.35 })
+  if (!isMob) padSpots.push({ x: 22, z: -86, yaw: -0.35 })
   for (const ps of padSpots) {
     const padClone = cloneM15Asset('m15FighterPad', { cloneMaterials: true })
     if (!padClone) break
@@ -242,93 +172,125 @@ export function createHelicarrierWorld(w) {
     carrierGroup.add(fitted.root)
   }
 
-  // --- 7. Radar Dish, Antenna Mast & Flight Deck Runway Strip Lights ---
-  const radarDish = new T.Group()
-  radarDish.position.set(28, DECK_OFFSET_Y + 38, 12)
-  const dishBar = new T.Mesh(new T.BoxGeometry(11, 1.4, 1.2), trimSteel)
-  const dishFin = new T.Mesh(new T.BoxGeometry(0.8, 3.2, 1.6), armorSteel)
-  dishFin.position.y = -1.8
-  const topBeacon = new T.Mesh(new T.SphereGeometry(0.85, 8, 8), beaconRedMat)
-  topBeacon.position.y = 2.6
-  radarDish.add(dishBar, dishFin, topBeacon)
-  carrierGroup.add(radarDish)
-
-  // Subtle glowing runway guide lights down the center & edges of the flight deck
-  const lightGeo = new T.BoxGeometry(0.9, 0.22, 4.5)
-  for (let z = -132; z <= 92; z += 28) {
-    const lC = new T.Mesh(lightGeo, runwayGlowMat)
-    lC.position.set(0, DECK_OFFSET_Y + 0.12, z)
-    carrierGroup.add(lC)
-    const lL = new T.Mesh(lightGeo, beaconCyanMat)
-    lL.position.set(-28, DECK_OFFSET_Y + 0.12, z)
-    carrierGroup.add(lL)
-    const lR = new T.Mesh(lightGeo, beaconRedMat)
-    lR.position.set(28, DECK_OFFSET_Y + 0.12, z)
-    carrierGroup.add(lR)
+  // Optional streamed bridge room attached to the island when available
+  let bridgeAttached = false
+  function tryAttachStreamedExtras() {
+    if (!bridgeAttached) {
+      const br = cloneM15Asset('m15Bridge', { cloneMaterials: true })
+      if (br) {
+        const fitted = fitM15Model(br, { length: 22, height: 8, yaw: -Math.PI / 2 })
+        fitted.root.position.set(31, DECK_OFFSET_Y + 11, -22)
+        carrierGroup.add(fitted.root)
+        bridgeAttached = true
+      }
+    }
+    if (!radarObj) {
+      const s2 = cloneM15Asset('m15CommsSat', { cloneMaterials: true })
+      if (s2) {
+        const fitted = fitM15Model(s2, { length: 16, centerY: true })
+        fitted.root.position.set(32, DECK_OFFSET_Y + 34, -22)
+        carrierGroup.add(fitted.root)
+        radarObj = fitted.root
+      }
+    }
   }
 
-  // --- 8. Pacific Ocean Surface & Low Altitude Cloud Layer (makes skyborne height unmistakable!) ---
-  const oceanGeo = new T.PlaneGeometry(5200, 5200, isMob ? 12 : 24, isMob ? 12 : 24).rotateX(-Math.PI / 2)
+  // --- 6. Pacific Ocean Surface & Horizon Atmosphere ---
+  const oceanGeo = new T.PlaneGeometry(5400, 5400, isMob ? 10 : 18, isMob ? 10 : 18).rotateX(-Math.PI / 2)
   const oceanMat = new T.MeshStandardMaterial({
     color: 0x0b3859,
     emissive: 0x031828,
-    roughness: 0.26,
-    metalness: 0.55
+    roughness: 0.28,
+    metalness: 0.52
   })
   oceanMat.userData.clonedMats = true
   const ocean = new T.Mesh(oceanGeo, oceanMat)
   ocean.position.set(ox, 0, oz)
   worldGroup.add(ocean)
 
-  // Lightweight drifting cloud banks below and flanking the carrier
-  const clouds = []
-  const cloudGeo = new T.SphereGeometry(1, isMob ? 6 : 8, isMob ? 5 : 6)
+  // Subtle ambient cloud plane below carrier to communicate high airborne altitude
+  const cloudGeo = new T.PlaneGeometry(4600, 4600).rotateX(-Math.PI / 2)
   const cloudMat = new T.MeshBasicMaterial({
-    color: 0xdcebf7, transparent: true, opacity: 0.28, depthWrite: false
+    color: 0xdcebf7, transparent: true, opacity: 0.14, depthWrite: false
   })
   cloudMat.userData.clonedMats = true
-  const cloudCount = isMob ? 14 : 26
-  for (let i = 0; i < cloudCount; i++) {
-    const c = new T.Mesh(cloudGeo, cloudMat)
-    const ang = (i / cloudCount) * Math.PI * 2 + (i % 3) * 0.4
-    const rad = 180 + (i % 5) * 140
-    const sx = 65 + (i % 4) * 32
-    c.scale.set(sx, 12 + (i % 3) * 6, sx * (0.65 + (i % 2) * 0.3))
-    c.position.set(ox + cos(ang) * rad, 85 + (i % 4) * 28, oz + sin(ang) * rad)
-    worldGroup.add(c)
-    clouds.push({ mesh: c, speed: 4 + (i % 5) * 2.2 })
+  const cloudLayer = new T.Mesh(cloudGeo, cloudMat)
+  cloudLayer.position.set(ox, 95, oz)
+  worldGroup.add(cloudLayer)
+
+  // ==========================================================================
+  // PHASE 4: MULTI-PART ANTI-CLIPPING COLLISION ARCHITECTURE
+  // NEVER a single huge box around the carrier! Every structural piece has its
+  // own solid box synced to the carrier's live altitude.
+  // ==========================================================================
+  const dynamicSolids = []
+  function addDynSolid(lx0, ly0, lz0, lx1, ly1, lz1, opts = {}) {
+    const s = w.addSolid(ox + lx0, BASE_ALT + ly0, oz + lz0, ox + lx1, BASE_ALT + ly1, oz + lz1, opts)
+    dynamicSolids.push({ solid: s, lx0, ly0, lz0, lx1, ly1, lz1, isDoor: !!opts.isDoor })
+    return s
   }
 
-  // Register solid walkable flight deck slab in w.solids (updated dynamically when carrier descends)
-  const deckSolid = w.addSolid(
-    ox - 36, BASE_ALT + DECK_OFFSET_Y - 12, oz - 154,
-    ox + 36, BASE_ALT + DECK_OFFSET_Y, oz + 148,
-    { walk: true, ground: true }
-  )
+  // 1. Flight deck landing & walking surface
+  addDynSolid(-37.5, DECK_OFFSET_Y - 3.6, -162, 37.5, DECK_OFFSET_Y, 158, { walk: true, ground: true })
+  // 2. Solid lower hull belly (prevents clipping underneath through the ship)
+  addDynSolid(-21, DECK_OFFSET_Y - 30.8, -158, 21, DECK_OFFSET_Y - 3.6, 158, { walk: true })
+  // 3. Island Command Tower solid & Mast solid
+  addDynSolid(28, DECK_OFFSET_Y, -38, 37, DECK_OFFSET_Y + 20, -6, { walk: true })
+  addDynSolid(28, DECK_OFFSET_Y + 20, -25, 37, DECK_OFFSET_Y + 35, -19, { walk: true })
+  // 4. Three real propulsion engine nacelle colliders
+  for (const t of turbines) {
+    addDynSolid(t.localPos.x - 10, t.localPos.y - 14, t.localPos.z - 10, t.localPos.x + 10, t.localPos.y + 14, t.localPos.z + 10, { walk: true })
+  }
+  // 5. Enterable Hangar Bay walls (left, right, back, ceiling, front-left, front-right)
+  const hZ0 = HANGAR_CENTER_Z - HANGAR_HALF_D // Front entrance plane (faces bow at -Z)
+  const hZ1 = HANGAR_CENTER_Z + HANGAR_HALF_D // Rear closed wall (stern)
+  const wallT = 2.4
+  // Left wall
+  addDynSolid(-HANGAR_HALF_W - wallT, DECK_OFFSET_Y, hZ0, -HANGAR_HALF_W, DECK_OFFSET_Y + HANGAR_HEIGHT, hZ1, { walk: true })
+  // Right wall
+  addDynSolid(HANGAR_HALF_W, DECK_OFFSET_Y, hZ0, HANGAR_HALF_W + wallT, DECK_OFFSET_Y + HANGAR_HEIGHT, hZ1, { walk: true })
+  // Rear wall
+  addDynSolid(-HANGAR_HALF_W - wallT, DECK_OFFSET_Y, hZ1, HANGAR_HALF_W + wallT, DECK_OFFSET_Y + HANGAR_HEIGHT, hZ1 + wallT, { walk: true })
+  // Ceiling slab
+  addDynSolid(-HANGAR_HALF_W - wallT, DECK_OFFSET_Y + HANGAR_HEIGHT, hZ0, HANGAR_HALF_W + wallT, DECK_OFFSET_Y + HANGAR_HEIGHT + 2.2, hZ1 + wallT, { walk: true })
+  // Front wall LEFT of doorway
+  addDynSolid(-HANGAR_HALF_W - wallT, DECK_OFFSET_Y, hZ0 - wallT, -DOOR_HALF_W, DECK_OFFSET_Y + HANGAR_HEIGHT, hZ0, { walk: true })
+  // Front wall RIGHT of doorway
+  addDynSolid(DOOR_HALF_W, DECK_OFFSET_Y, hZ0 - wallT, HANGAR_HALF_W + wallT, DECK_OFFSET_Y + HANGAR_HEIGHT, hZ0, { walk: true })
+  // Front lintel ABOVE doorway
+  addDynSolid(-DOOR_HALF_W, DECK_OFFSET_Y + DOOR_HEIGHT, hZ0 - wallT, DOOR_HALF_W, DECK_OFFSET_Y + HANGAR_HEIGHT, hZ0, { walk: true })
+  // 6. Functional Launch_Door solid collider (blocks entry while closed; clears when open!)
+  const doorSolid = addDynSolid(-DOOR_HALF_W, DECK_OFFSET_Y, hZ0 - 1.4, DOOR_HALF_W, DECK_OFFSET_Y + DOOR_HEIGHT, hZ0 + 0.6, { walk: true, isDoor: true })
 
-  // Helper: convert local carrier coordinate to world coordinate
+  // Sync dynamic collider bounds to carrierGroup altitude
+  function syncSolids(alt) {
+    for (const d of dynamicSolids) {
+      d.solid.min.y = alt + d.ly0
+      d.solid.max.y = alt + d.ly1
+      if (d.isDoor) {
+        // Only disable door collision once the real Launch_Door mesh is genuinely open (>= 72%)
+        d.solid.walk = doorOpen < 0.72
+      }
+    }
+  }
+
   const _tmpV = new V()
   function localToWorld(x, y, z, out = new V()) {
     out.set(x, y, z)
     return carrierGroup.localToWorld(out)
   }
 
-  // Set engine sabotage visual state
   function setEngineCompromised(id, compromised) {
     const t = turbines[id]
     if (!t) return
     t.compromised = !!compromised
     t.restored = !compromised
     if (compromised) {
-      t.glowRingMat.color.setHex(0xff5222)
-      t.washMat.color.setHex(0xff5c1f)
-      t.washMat.opacity = 0.08
-      t.spinSpeed = 1.6
+      t.washMat.color.setHex(0xff5a1f)
+      t.washMat.opacity = 0.14
     } else {
-      t.glowRingMat.color.setHex(0x45e8ff)
       t.washMat.color.setHex(0x3ec8ff)
-      t.washMat.opacity = 0.22
-      t.spinSpeed = 8.5
+      t.washMat.opacity = 0.26
     }
   }
 
@@ -338,60 +300,93 @@ export function createHelicarrierWorld(w) {
     targetPitch = nosePitch
   }
 
-  // Override w.groundAt cleanly for Mission 15 so Tony and ground units stand on the actual flight deck!
+  function setDoorUnlocked(v) {
+    doorUnlocked = !!v
+  }
+
+  // Override w.groundAt so Tony stands solidly on both the flight deck and hangar Launch_Deck floor
   const origGroundAt = w.groundAt
   w.groundAt = (x, z) => {
     const dx = x - ox
     const dz = z - oz
-    if (abs(dx) <= 37 && dz >= -156 && dz <= 150) {
-      return currentAlt + deckLocalY
+    if (abs(dx) <= 37.5 && dz >= -162 && dz <= 158) {
+      return currentAlt + DECK_OFFSET_Y
     }
-    return 0 // Ocean surface
+    return 0
+  }
+
+  // Helper to push the player out of any closed door / solid hull wall if flying fast
+  function enforcePlayerBounds(pos) {
+    const r = 1.2
+    const py = pos.y
+    for (const d of dynamicSolids) {
+      const s = d.solid
+      if (!s.walk) continue
+      if (py + 2.0 < s.min.y || py > s.max.y) continue
+      const cx = max(s.min.x, min(pos.x, s.max.x))
+      const cz = max(s.min.z, min(pos.z, s.max.z))
+      const dx = pos.x - cx
+      const dz = pos.z - cz
+      const d2 = dx * dx + dz * dz
+      if (d2 >= r * r) continue
+      if (d2 > 1e-6) {
+        const dist = Math.sqrt(d2)
+        const push = (r - dist) / dist
+        pos.x += dx * push
+        pos.z += dz * push
+      } else {
+        const l = abs(pos.x - s.min.x), rr = abs(s.max.x - pos.x)
+        const t = abs(pos.z - s.min.z), b = abs(s.max.z - pos.z)
+        const m = min(l, rr, t, b)
+        if (m === l) pos.x = s.min.x - r
+        else if (m === rr) pos.x = s.max.x + r
+        else if (m === t) pos.z = s.min.z - r
+        else pos.z = s.max.z + r
+      }
+    }
   }
 
   function update(dt, time) {
+    tryAttachStreamedExtras()
+
     // Smooth altitude descent / stabilization
     currentAlt += (targetAlt - currentAlt) * min(1, dt * 1.15)
     roll += (targetRoll - roll) * min(1, dt * 1.2)
     pitch += (targetPitch - pitch) * min(1, dt * 1.2)
-    const bob = sin(time * 0.65) * 1.4
-    carrierGroup.position.set(ox, currentAlt + bob, oz)
-    carrierGroup.rotation.set(pitch + sin(time * 0.35) * 0.008, 0, roll + cos(time * 0.42) * 0.008)
+    const bob = sin(time * 0.65) * 0.9
+    const liveAlt = currentAlt + bob
+    carrierGroup.position.set(ox, liveAlt, oz)
+    carrierGroup.rotation.set(pitch, 0, roll)
 
-    // Keep solid deck collider locked to actual flight deck height
-    const deckY = currentAlt + bob + deckLocalY
-    deckSolid.min.y = deckY - 14
-    deckSolid.max.y = deckY
+    // Functional Launch_Door proximity check (opens automatically when player approaches the real doorway)
+    const doorWorldX = ox
+    const doorWorldZ = oz + hZ0
+    const distToDoor = hypot(w.player.x - doorWorldX, w.player.z - doorWorldZ)
+    const nearY = w.player.y >= liveAlt + DECK_OFFSET_Y - 2 && w.player.y <= liveAlt + DECK_OFFSET_Y + DOOR_HEIGHT + 6
+    doorTarget = (doorUnlocked && distToDoor < 24 && nearY) ? 1 : 0
+    doorOpen += (doorTarget - doorOpen) * min(1, dt * 2.2)
 
-    // Spin turbine blades & animate compromised engine smoke
+    if (launchDoorMesh) {
+      // Smoothly lift the actual Launch_Door GLB mesh upward into the lintel frame
+      launchDoorMesh.position.y = launchDoorBaseY + doorOpen * 9.6
+    }
+
+    syncSolids(liveAlt)
+
+    // Compromised engine smoke cue
     for (const t of turbines) {
-      t.rotor.rotation.y += t.spinSpeed * dt
       if (t.compromised) {
-        const flicker = 0.55 + 0.45 * sin(time * 14 + t.id * 2)
-        t.glowRingMat.opacity = flicker
+        t.washMat.opacity = 0.08 + 0.1 * abs(sin(time * 12 + t.id))
         t.damageSmokeT -= dt
         if (t.damageSmokeT <= 0 && w.dust) {
-          t.damageSmokeT = isMob ? 0.55 : 0.32
+          t.damageSmokeT = isMob ? 0.6 : 0.35
           localToWorld(t.localPos.x, t.localPos.y + 4, t.localPos.z, _tmpV)
           w.dust(_tmpV)
         }
-      } else {
-        t.glowRingMat.opacity = 0.85 + 0.1 * sin(time * 4 + t.id)
       }
     }
 
-    // Rotate radar dish
-    radarDish.rotation.y += dt * 1.35
-
-    // Blinking aviation beacons
-    const blink = sin(time * 3.8) > 0.25
-    beaconRedMat.color.setHex(blink ? 0xff2b2b : 0x5c1111)
-
-    // Gentle cloud drift beneath carrier
-    for (const c of clouds) {
-      c.mesh.position.z += c.speed * dt
-      if (c.mesh.position.z > oz + 900) c.mesh.position.z = oz - 900
-    }
+    if (radarObj) radarObj.rotation.y += dt * 0.9
   }
 
   function restoreGround() {
@@ -404,13 +399,20 @@ export function createHelicarrierWorld(w) {
     turbines,
     baseAlt: BASE_ALT,
     deckOffsetY: DECK_OFFSET_Y,
+    hangarEntrance: new V(ox, BASE_ALT + DECK_OFFSET_Y, oz + hZ0),
+    hangarInterior: new V(ox, BASE_ALT + DECK_OFFSET_Y, oz + HANGAR_CENTER_Z),
     carrierLength,
     carrierWidth,
+    doorSolid,
     get altitude() { return currentAlt },
-    get deckY() { return currentAlt + deckLocalY },
+    get deckY() { return currentAlt + DECK_OFFSET_Y },
+    get doorOpen() { return doorOpen },
+    get isDoorPassable() { return doorOpen >= 0.72 },
     localToWorld,
     setEngineCompromised,
     setDescentState,
+    setDoorUnlocked,
+    enforcePlayerBounds,
     update,
     restoreGround
   }

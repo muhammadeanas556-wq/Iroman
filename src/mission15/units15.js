@@ -582,22 +582,22 @@ export function spawnSabotageDevice(w, carrier, turbineIdx, opts = {}) {
   const g = new T.Group()
   g.name = `M15_SabotageDevice_${turbineIdx}`
 
-  const baseMat = new T.MeshStandardMaterial({ color: 0x2a2f3a, metalness: 0.8, roughness: 0.3 })
-  const coreMat = new T.MeshBasicMaterial({ color: 0xff3b28, toneMapped: false })
+  // REAL 3D GLB sabotage installation (struct-tesla-tower.glb from existing game library)
+  let mats = []
+  const cloned = cloneM15Asset('m15TeslaTower', { cloneMaterials: true })
+  if (cloned) {
+    const fitted = fitM15Model(cloned, { height: 9.5 })
+    g.add(fitted.root)
+    mats = fitted.mats
+  }
   const ringMat = new T.MeshBasicMaterial({ color: 0xffa629, side: T.DoubleSide, transparent: true, opacity: 0.85, toneMapped: false })
-  baseMat.userData.clonedMats = true
-  coreMat.userData.clonedMats = true
   ringMat.userData.clonedMats = true
-
-  const body = new T.Mesh(new T.CylinderGeometry(2.6, 3.2, 5.2, 8), baseMat)
-  const core = new T.Mesh(new T.OctahedronGeometry(2.1, 0), coreMat)
-  core.position.y = 4.2
-  const ring = new T.Mesh(new T.RingGeometry(4.4, 5.4, 24).rotateX(Math.PI / 2), ringMat)
-  ring.position.y = 2.6
-  g.add(body, core, ring)
+  const ring = new T.Mesh(new T.RingGeometry(4.6, 5.5, 24).rotateX(Math.PI / 2), ringMat)
+  ring.position.y = 1.6
+  g.add(ring)
   w.root.add(g)
 
-  const localOff = new V(turb.localPos.x, turb.localPos.y + 8.5, turb.localPos.z)
+  const localOff = new V(turb.localPos.x, turb.localPos.y + 13, turb.localPos.z)
   const worldPos = carrier.localToWorld(localOff.x, localOff.y, localOff.z)
   g.position.copy(worldPos)
 
@@ -612,20 +612,20 @@ export function spawnSabotageDevice(w, carrier, turbineIdx, opts = {}) {
     hp: opts.hp ?? 140,
     maxHp: opts.hp ?? 140,
     radius: 5.5,
-    height: 8.5,
+    height: 9.5,
     pos: worldPos.clone(),
     group: g,
-    _mats: [baseMat],
+    _mats: mats,
     flash: 0,
     blastMul: 1.2,
     onDeath: () => {
-      w.explode(u.pos.clone().add(new V(0, 3, 0)), 14, 0, { source: 'sabotage', player: 0 })
+      w.explode(u.pos.clone().add(new V(0, 4, 0)), 14, 0, { source: 'sabotage', player: 0 })
       g.visible = false
       carrier.setEngineCompromised(turbineIdx, false)
       opts.onDestroyed?.(turbineIdx, u)
     }
   }
-  attachHpBar(u, g, 9.2, 6.2)
+  attachHpBar(u, g, 11.2, 6.2)
   w.units.push(u)
 
   u.update = dt => {
@@ -634,9 +634,8 @@ export function spawnSabotageDevice(w, carrier, turbineIdx, opts = {}) {
     updateHpBar(u, w.player)
     carrier.localToWorld(localOff.x, localOff.y, localOff.z, u.pos)
     g.position.copy(u.pos)
-    core.rotation.y += dt * 2.8
     ring.scale.setScalar(1 + 0.16 * sin(w.time * 5 + turbineIdx))
-    coreMat.color.setHex(sin(w.time * 9 + turbineIdx) > 0 ? 0xff2828 : 0xff9b28)
+    ringMat.color.setHex(sin(w.time * 9 + turbineIdx) > 0 ? 0xff2828 : 0xff9b28)
   }
   return u
 }

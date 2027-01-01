@@ -13,17 +13,22 @@ let loader = null
 let ktx2 = null
 let activeRenderer = null
 
-// Fast boot: load non-KTX2 core carrier + drone immediately (~1s),
-// then stream remaining GLBs (including KTX2 *-lod0 models) in the background!
+// Fast boot: load non-KTX2 core carrier, enterable hangar, real boosters & robots immediately,
+// then stream remaining KTX2 *-lod0 models in the background!
 export const M15_CORE_KEYS = Object.freeze([
   'm15Carrier',
+  'm15StarshipHangar',
   'm15KamikazeDrone',
   'm15TrackedMech',
   'm15Turret',
-  'm15FighterPad'
+  'm15FighterPad',
+  'm15Booster',
+  'm15TeslaTower'
 ])
 
 export const M15_COMBAT_KEYS = Object.freeze([
+  'm15ArcReactor',
+  'm15CommsSat',
   'm15ReconDrone',
   'm15Fighter',
   'm15Stealth',

@@ -170,11 +170,11 @@ export const cageMatch15 = {
       w.phase = 'CHAPTER 3 · HELICARRIER BREACH'
       comms.play(M15_SCRIPTS.breach)
 
-      // 2 Hangar flank robots already breaching the flight deck
-      spawnGroundRobot(w, 'trackedMech', ox - 14, carrier.deckY, oz + 72, {
+      // 1 robot on the deck outside + 1 robot INSIDE the real enterable starship-hangar-bay!
+      spawnGroundRobot(w, 'trackedMech', ox - 14, carrier.deckY, oz + 36, {
         carrier, onDefeat: () => { S.c3RobotsDefeated++; w.progress('c3_robots', S.c3RobotsDefeated) }
       })
-      spawnGroundRobot(w, 'combatGuard', ox + 14, carrier.deckY, oz + 64, {
+      spawnGroundRobot(w, 'combatGuard', ox + 8, carrier.deckY, oz + 96, {
         carrier, onDefeat: () => { S.c3RobotsDefeated++; w.progress('c3_robots', S.c3RobotsDefeated) }
       })
 
@@ -288,10 +288,10 @@ export const cageMatch15 = {
       })
     }
 
-    // Spawn Tony right on the aft flight deck stern facing forward down the massive carrier!
+    // Spawn Tony on the open bow flight deck facing aft toward the command tower & enterable hangar!
     return {
-      pos: new V(ox, carrier.deckY, oz + 126),
-      yaw: 0
+      pos: new V(ox, carrier.deckY, oz - 122),
+      yaw: Math.PI
     }
   },
 
@@ -299,6 +299,7 @@ export const cageMatch15 = {
     const S = w.s
     if (!S) return
     S.carrier.update(dt, w.time)
+    S.carrier.enforcePlayerBounds(w.player)
     S.comms.update(dt)
 
     // Keep ocean fallback: rescue Tony back onto deck if he somehow dips into the ocean surface
