@@ -159,6 +159,47 @@ export const cageMatch15 = {
       }
     }
 
+    // Also spawn BIG GIANT animated monsters attacking directly on the exterior flight deck!
+    const deckMonsters = []
+    function spawnDeckGiant(modelKey, lx, lz, opts = {}) {
+      if (!monsterReady(modelKey)) return null
+      const mx = ox + lx
+      const mz = oz + lz
+      const u = giantMonster(w, modelKey, mx, mz, {
+        name: opts.name || 'HELICARRIER TITAN',
+        hp: opts.hp ?? 240,
+        targetHeight: opts.targetHeight ?? 12.0,
+        dmg: opts.dmg ?? 20
+      })
+      if (!u) return null
+      u.pos.set(mx, carrier.deckY, mz)
+      if (u.group) u.group.position.copy(u.pos)
+      deckMonsters.push(u)
+      return u
+    }
+    let deckGiantsSpawned = false
+    S.spawnDeckGiants = () => {
+      if (deckGiantsSpawned) return
+      const specs = mob
+        ? [['forestGolem', -14, -36, 'BOW COLOSSUS', 11.5], ['hellforged', 16, 12, 'DECK BEHEMOTH', 12.0]]
+        : [['forestGolem', -16, -48, 'BOW COLOSSUS', 12.2], ['hellforged', 16, -12, 'DECK BEHEMOTH', 12.8], ['malgorath', -12, 26, 'SIEGE TITAN', 13.4]]
+      let any = false
+      for (const [k, lx, lz, name, h] of specs) {
+        if (spawnDeckGiant(k, lx, lz, { name, targetHeight: h, hp: mob ? 190 : 250, dmg: 20 })) any = true
+      }
+      if (any) deckGiantsSpawned = true
+    }
+    S.clampDeckMonsters = () => {
+      const dy = carrier.deckY
+      for (const u of deckMonsters) {
+        if (!u || !u.alive) continue
+        u.pos.x = Math.max(ox - 34, Math.min(ox + 34, u.pos.x))
+        u.pos.z = Math.max(oz - 150, Math.min(oz + 76, u.pos.z))
+        u.pos.y = dy
+        if (u.group) u.group.position.copy(u.pos)
+      }
+    }
+
     S.clampRoomEnemies = () => {
       const liveAlt = S.carrier.altitude
       const intr = S.carrier.interior
@@ -295,11 +336,12 @@ export const cageMatch15 = {
         })
         if (dev) S.sabotageDevices.push(dev)
 
-        // Defense turret guarding each propulsion engine sabotage device
+        // Defense turret guarding each propulsion sabotage device cleanly on the open deck
         const t = carrier.turbines[i]
+        const sp = t.sabPos || t.localPos
         spawnTurret15(w, i % 2 === 0 ? 'scifiTurret' : 'sentry', 0, 0, 0, {
           carrier,
-          localOffset: new V(t.localPos.x + (i === 0 ? -12 : i === 1 ? 12 : 14), t.localPos.y + 8, t.localPos.z + (i === 2 ? -10 : 0)),
+          localOffset: new V(sp.x + (i === 0 ? 6 : i === 1 ? -6 : 8), sp.y, sp.z + (i === 2 ? -6 : 8)),
           hp: 75
         })
       }
@@ -372,6 +414,8 @@ export const cageMatch15 = {
     if (!S) return
     S.carrier.update(dt, w.time)
     S.carrier.enforcePlayerBounds(w.player)
+    S.spawnDeckGiants?.()
+    S.clampDeckMonsters?.()
     S.checkInteriorEncounters?.()
     S.clampRoomEnemies?.()
     S.comms.update(dt)

@@ -68,15 +68,15 @@ function flashUnit(u, dt) {
 // ============================================================================
 const AIR_SPECS = {
   scoutDrone: {
-    key: 'm15ReconDrone', name: 'Scout Drone', length: 4.8, radius: 2.6, height: 2.2,
+    key: 'm15ReconDrone', name: 'Scout Drone', length: 9.6, radius: 4.6, height: 4.4,
     hp: 36, speed: 24, dmg: 7, range: 115, cool: [1.3, 2.0], color: 0x38e2ff, yaw: 0
   },
   attackDrone: {
-    key: 'm15ReconDrone', name: 'Attack Drone', length: 6.2, radius: 3.1, height: 2.8,
+    key: 'm15ReconDrone', name: 'Attack Drone', length: 12.2, radius: 5.6, height: 5.4,
     hp: 58, speed: 28, dmg: 10, range: 130, cool: [0.95, 1.5], color: 0xff9a2e, yaw: 0
   },
   kamikazeDrone: {
-    key: 'm15KamikazeDrone', name: 'Kamikaze Drone', length: 4.2, radius: 2.4, height: 2.0,
+    key: 'm15KamikazeDrone', name: 'Kamikaze Drone', length: 8.8, radius: 4.4, height: 4.0,
     hp: 24, speed: 38, dmg: 22, range: 180, cool: [99, 99], color: 0xff2842, yaw: 0, kamikaze: true
   },
   fighter: {
@@ -600,7 +600,9 @@ export function spawnSabotageDevice(w, carrier, turbineIdx, opts = {}) {
   g.add(ring)
   w.root.add(g)
 
-  const localOff = new V(turb.localPos.x, turb.localPos.y + 13, turb.localPos.z)
+  // Place sabotage device cleanly on the accessible open flight deck (NEVER buried inside the hull!)
+  const sp = turb.sabPos || new V(turb.localPos.x, carrier.deckOffsetY + 0.2, turb.localPos.z)
+  const localOff = new V(sp.x, sp.y, sp.z)
   const worldPos = carrier.localToWorld(localOff.x, localOff.y, localOff.z)
   g.position.copy(worldPos)
 

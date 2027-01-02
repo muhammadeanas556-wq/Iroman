@@ -76,34 +76,33 @@ export function createHelicarrierWorld(w) {
     carrierLength = Math.max(carrierModel.size.x, carrierModel.size.z) * sc
   }
 
-  // --- 2. Three Real Propulsion Engines (EXISTING landing-booster.glb) ---
+  // --- 2. Three Real Propulsion Engines mounted FLUSH under the hull (reactor-core.glb, zero floating SpaceX pads!) ---
   const turbines = []
   const turbineSpecs = [
-    { id: 0, label: 'PORT ENGINE', pos: [-48, -2, -14] },
-    { id: 1, label: 'STARBOARD ENGINE', pos: [48, -2, -14] },
-    { id: 2, label: 'STERN ENGINE', pos: [0, -8, 152] }
+    { id: 0, label: 'PORT ENGINE', pos: [-26, -15, -24], sabPos: [-30, DECK_OFFSET_Y + 0.2, -24] },
+    { id: 1, label: 'STARBOARD ENGINE', pos: [26, -15, -24], sabPos: [30, DECK_OFFSET_Y + 0.2, -24] },
+    { id: 2, label: 'STERN ENGINE', pos: [0, -15, 138], sabPos: [0, DECK_OFFSET_Y + 0.2, 146] }
   ]
-  // Subtle translucent exhaust glow ONLY once the real booster GLB attaches (never giant empty cones!)
-  const washGeo = new T.ConeGeometry(6.5, 24, 12, 1, true)
+  const washGeo = new T.ConeGeometry(7.5, 28, 12, 1, true)
   for (const spec of turbineSpecs) {
     const g = new T.Group()
     g.name = `M15_Engine_${spec.id}`
     g.position.set(spec.pos[0], spec.pos[1], spec.pos[2])
 
-    const bClone = cloneM15Asset('m15Booster', { cloneMaterials: true })
-    if (bClone) {
-      const fitted = fitM15Model(bClone, { height: 28, centerY: true })
+    const rClone = cloneM15Asset('m15ReactorProp', { cloneMaterials: true })
+    if (rClone) {
+      const fitted = fitM15Model(rClone, { height: 14, centerY: true })
       g.add(fitted.root)
     }
     const washMat = new T.MeshBasicMaterial({
-      color: 0x3ec8ff, transparent: true, opacity: 0.14, side: T.DoubleSide,
+      color: 0x3ec8ff, transparent: true, opacity: 0.22, side: T.DoubleSide,
       blending: T.AdditiveBlending, depthWrite: false, toneMapped: false
     })
     washMat.userData.clonedMats = true
     const wash = new T.Mesh(washGeo, washMat)
     wash.rotation.x = Math.PI
-    wash.position.y = -24
-    wash.visible = !!bClone
+    wash.position.y = -20
+    wash.visible = true
     g.add(wash)
     carrierGroup.add(g)
 
@@ -113,8 +112,9 @@ export function createHelicarrierWorld(w) {
       group: g,
       washMat,
       wash,
-      boosterMounted: !!bClone,
+      boosterMounted: !!rClone,
       localPos: new V(spec.pos[0], spec.pos[1], spec.pos[2]),
+      sabPos: new V(spec.sabPos[0], spec.sabPos[1], spec.sabPos[2]),
       compromised: false,
       restored: false,
       damageSmokeT: 0
@@ -192,14 +192,14 @@ export function createHelicarrierWorld(w) {
     carrierGroup.add(fitted.root)
   }
 
-  // Attach streamed boosters, bridge & radar array as soon as they finish loading in background
+  // Attach streamed engine reactors, bridge & radar array as soon as they finish loading in background
   let bridgeAttached = false
   function tryAttachStreamedExtras() {
     for (const t of turbines) {
       if (!t.boosterMounted) {
-        const b = cloneM15Asset('m15Booster', { cloneMaterials: true })
+        const b = cloneM15Asset('m15ReactorProp', { cloneMaterials: true })
         if (b) {
-          const fitted = fitM15Model(b, { height: 28, centerY: true })
+          const fitted = fitM15Model(b, { height: 14, centerY: true })
           t.group.add(fitted.root)
           t.wash.visible = true
           t.boosterMounted = true
