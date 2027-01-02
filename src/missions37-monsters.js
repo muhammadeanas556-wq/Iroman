@@ -15,32 +15,32 @@ const aimFlat=(a,b)=>atan2(b.x-a.x,b.z-a.z)
 //  - Large monsters  : 60-80 HP, enlarged ~1.28x (~4.0-4.5m height)
 //  - Boss monsters   : 100 HP, towering oversized (~5.4-6.0m height) with matching collision bounds
 export const KINDS={
- // --- Small monsters (25-30 HP) ---
- gargoyle:{model:'gargoyle',tier:'small',style:'leaper',hp:25,scale:1.32,radius:.92,height:2.85,walk:2.1,run:6.4,reach:3.0,windup:.4,dmg:9,leap:14,leapRange:[6,15],cool:[.8,1.4],sight:66,hint:'Leaper'},
- lurker:{model:'lurker',tier:'small',style:'spitter',hp:25,scale:1.34,radius:.82,height:2.75,walk:1.9,run:5.8,reach:2.7,windup:.52,dmg:7,range:[11,28],cool:[1.4,2.2],sight:68,hint:'Acid spitter'},
- nyxarion:{model:'nyxarion',tier:'small',style:'charger',hp:30,scale:1.40,radius:.90,height:2.85,walk:2.1,run:6.6,rush:8.8,reach:3.0,windup:.42,dmg:10,cool:[.75,1.3],sight:68,hint:'Violet Eclipse'},
- aetherion:{model:'aetherion',tier:'small',style:'spitter',hp:30,scale:1.42,radius:.90,height:2.90,walk:1.9,run:5.8,reach:2.8,windup:.5,dmg:8,range:[11,30],cool:[1.3,2.1],sight:70,hint:'Violet Seraph'},
- protector:{model:'protector',tier:'small',style:'leaper',hp:30,scale:1.42,radius:.92,height:2.95,walk:2.0,run:6.2,reach:3.0,windup:.44,dmg:10,leap:14,leapRange:[6,16],cool:[.9,1.5],sight:68,hint:'Fallen Seraph'},
+ // --- Small monsters (25-30 HP) --- FAST AGGRESSIVE PURSUERS
+ gargoyle:{model:'gargoyle',tier:'small',style:'leaper',hp:25,scale:1.32,radius:.92,height:2.85,walk:3.8,run:11.8,reach:3.2,windup:.36,dmg:9,leap:18,leapRange:[9,26],cool:[.65,1.15],sight:88,hint:'Leaper'},
+ lurker:{model:'lurker',tier:'small',style:'spitter',hp:25,scale:1.34,radius:.82,height:2.75,walk:3.5,run:10.6,reach:2.9,windup:.44,dmg:8,range:[11,30],cool:[1.1,1.8],sight:92,hint:'Acid spitter'},
+ nyxarion:{model:'nyxarion',tier:'small',style:'charger',hp:30,scale:1.40,radius:.90,height:2.85,walk:3.9,run:12.4,rush:16.5,reach:3.2,windup:.36,dmg:11,cool:[.65,1.1],sight:92,hint:'Violet Eclipse'},
+ aetherion:{model:'aetherion',tier:'small',style:'spitter',hp:30,scale:1.42,radius:.90,height:2.90,walk:3.6,run:10.8,reach:3.0,windup:.42,dmg:9,range:[11,32],cool:[1.05,1.7],sight:94,hint:'Violet Seraph'},
+ protector:{model:'protector',tier:'small',style:'leaper',hp:30,scale:1.42,radius:.92,height:2.95,walk:3.7,run:11.5,reach:3.2,windup:.38,dmg:11,leap:18,leapRange:[9,26],cool:[.7,1.2],sight:92,hint:'Fallen Seraph'},
 
- // --- Medium monsters (40-50 HP) ---
- demon:{model:'demon',tier:'medium',style:'charger',hp:40,scale:1.42,radius:.96,height:3.20,walk:1.9,run:6.4,rush:8.6,reach:3.2,windup:.42,dmg:12,cool:[.7,1.3],sight:66,hint:'Charger'},
- auric:{model:'auric',tier:'medium',style:'charger',hp:45,scale:1.62,radius:1.08,height:3.30,walk:1.9,run:6.0,rush:8.2,reach:3.4,windup:.48,dmg:14,cool:[.8,1.4],sight:64,hint:'Gilded Conqueror'},
- voidNemesis:{model:'voidNemesis',tier:'medium',style:'spitter',hp:45,scale:1.66,radius:1.06,height:3.38,walk:1.8,run:5.5,reach:3.2,windup:.52,dmg:12,range:[12,32],cool:[1.3,2.0],sight:70,hint:'Abyssal Angel'},
- flameBull:{model:'flameBull',tier:'medium',style:'charger',hp:50,scale:1.72,radius:1.22,height:3.48,walk:2.0,run:6.8,rush:9.4,reach:3.6,windup:.45,dmg:16,slam:3.8,cool:[.9,1.5],sight:66,hint:'Infernal Beast',resist:true},
- umbraxon:{model:'umbraxon',tier:'medium',style:'bruiser',hp:50,scale:1.76,radius:1.22,height:3.58,walk:1.7,run:4.6,reach:3.8,windup:.68,dmg:18,slam:4.0,cool:[1.1,1.8],sight:60,hint:'Thornborn Colossus',resist:true},
+ // --- Medium monsters (40-50 HP) --- RELENTLESS HUNTERS
+ demon:{model:'demon',tier:'medium',style:'charger',hp:40,scale:1.42,radius:.96,height:3.20,walk:3.6,run:11.8,rush:15.8,reach:3.5,windup:.36,dmg:13,cool:[.6,1.1],sight:92,hint:'Charger'},
+ auric:{model:'auric',tier:'medium',style:'charger',hp:45,scale:1.62,radius:1.08,height:3.30,walk:3.5,run:11.0,rush:15.0,reach:3.6,windup:.4,dmg:15,cool:[.68,1.2],sight:90,hint:'Gilded Conqueror'},
+ voidNemesis:{model:'voidNemesis',tier:'medium',style:'spitter',hp:45,scale:1.66,radius:1.06,height:3.38,walk:3.3,run:10.2,reach:3.4,windup:.44,dmg:13,range:[12,34],cool:[1.05,1.75],sight:94,hint:'Abyssal Angel'},
+ flameBull:{model:'flameBull',tier:'medium',style:'charger',hp:50,scale:1.72,radius:1.22,height:3.48,walk:3.8,run:12.6,rush:17.2,reach:3.9,windup:.38,dmg:17,slam:4.2,cool:[.75,1.25],sight:92,hint:'Infernal Beast',resist:true},
+ umbraxon:{model:'umbraxon',tier:'medium',style:'bruiser',hp:50,scale:1.76,radius:1.22,height:3.58,walk:3.1,run:9.2,reach:4.1,windup:.54,dmg:19,slam:4.4,cool:[.9,1.45],sight:88,hint:'Thornborn Colossus',resist:true},
 
- // --- Large monsters (60-80 HP) ---
- brute:{model:'brute',tier:'large',style:'thrower',hp:65,scale:1.78,radius:1.28,height:4.00,walk:1.6,run:4.2,reach:4.1,windup:.82,dmg:20,slam:4.2,range:[12,32],cool:[1.9,2.8],sight:62,hint:'Fireball thrower',resist:true},
- cyclops:{model:'cyclops',tier:'large',style:'bruiser',hp:75,scale:1.84,radius:1.38,height:4.25,walk:1.6,run:4.4,reach:4.4,windup:.76,dmg:22,slam:4.4,cool:[1.1,1.9],sight:58,hint:'Heavy strike',resist:true},
- ironvex:{model:'ironvex',tier:'large',style:'bruiser',hp:75,scale:2.08,radius:1.46,height:4.30,walk:1.6,run:4.3,reach:4.5,windup:.78,dmg:22,slam:4.6,cool:[1.2,2.0],sight:60,hint:'Bronze Colossus',resist:true},
- rhaum:{model:'rhaum',tier:'large',style:'thrower',hp:80,scale:2.14,radius:1.50,height:4.40,walk:1.6,run:4.2,reach:4.3,windup:.8,dmg:24,slam:4.5,range:[13,34],cool:[1.8,2.6],sight:64,hint:'Hellforged Colossus',resist:true},
- ignaroth:{model:'ignaroth',tier:'large',style:'thrower',hp:80,scale:2.18,radius:1.52,height:4.50,walk:1.6,run:4.3,reach:4.4,windup:.8,dmg:24,slam:4.6,range:[13,36],cool:[1.7,2.5],sight:66,hint:'Molten Behemoth',resist:true},
+ // --- Large monsters (60-80 HP) --- HEAVY MOMENTUM BRUISERS
+ brute:{model:'brute',tier:'large',style:'thrower',hp:65,scale:1.78,radius:1.28,height:4.00,walk:3.0,run:8.6,reach:4.4,windup:.62,dmg:21,slam:4.6,range:[12,34],cool:[1.45,2.2],sight:90,hint:'Fireball thrower',resist:true},
+ cyclops:{model:'cyclops',tier:'large',style:'bruiser',hp:75,scale:1.84,radius:1.38,height:4.25,walk:3.1,run:9.0,reach:4.7,windup:.58,dmg:23,slam:4.8,cool:[.92,1.55],sight:88,hint:'Heavy strike',resist:true},
+ ironvex:{model:'ironvex',tier:'large',style:'bruiser',hp:75,scale:2.08,radius:1.46,height:4.30,walk:3.0,run:8.8,reach:4.8,windup:.6,dmg:23,slam:5.0,cool:[.95,1.6],sight:90,hint:'Bronze Colossus',resist:true},
+ rhaum:{model:'rhaum',tier:'large',style:'thrower',hp:80,scale:2.14,radius:1.50,height:4.40,walk:3.0,run:8.6,reach:4.6,windup:.62,dmg:25,slam:4.8,range:[13,36],cool:[1.4,2.1],sight:92,hint:'Hellforged Colossus',resist:true},
+ ignaroth:{model:'ignaroth',tier:'large',style:'thrower',hp:80,scale:2.18,radius:1.52,height:4.50,walk:3.1,run:8.8,reach:4.7,windup:.62,dmg:25,slam:5.0,range:[13,38],cool:[1.35,2.0],sight:94,hint:'Molten Behemoth',resist:true},
 
  // --- Boss-class towering oversized monsters (100 HP, 5.4-6.0m tall) ---
- forestGolem:{model:'forestGolem',tier:'boss',boss:true,style:'bruiser',hp:100,scale:2.80,radius:2.05,height:5.70,walk:1.8,run:4.8,reach:5.4,windup:.78,dmg:26,slam:5.8,cool:[1.1,1.8],sight:76,hint:'Forest Guardian Golem',resist:true},
- doomreaver:{model:'doomreaver',tier:'boss',boss:true,style:'charger',hp:100,scale:2.72,radius:1.95,height:5.50,walk:2.0,run:6.2,rush:8.6,reach:5.2,windup:.55,dmg:24,slam:5.4,cool:[.95,1.6],sight:78,hint:'Gilded Doomreaver',resist:true},
- hellforged:{model:'hellforged',tier:'boss',boss:true,style:'thrower',hp:100,scale:2.92,radius:2.15,height:5.95,walk:1.7,run:4.6,reach:5.4,windup:.76,dmg:26,slam:5.8,range:[14,40],cool:[1.5,2.3],sight:80,hint:'Infernal Titan',resist:true},
- malgorath:{model:'malgorath',tier:'boss',boss:true,style:'thrower',hp:100,scale:2.86,radius:2.10,height:5.80,walk:1.7,run:4.7,reach:5.4,windup:.74,dmg:26,slam:5.6,range:[14,40],cool:[1.5,2.2],sight:80,hint:'Hellfire Colossus',resist:true}
+ forestGolem:{model:'forestGolem',tier:'boss',boss:true,style:'bruiser',hp:100,scale:2.80,radius:2.05,height:5.70,walk:3.4,run:9.8,reach:5.6,windup:.6,dmg:27,slam:6.0,cool:[.9,1.45],sight:110,hint:'Forest Guardian Golem',resist:true},
+ doomreaver:{model:'doomreaver',tier:'boss',boss:true,style:'charger',hp:100,scale:2.72,radius:1.95,height:5.50,walk:3.8,run:11.6,rush:15.8,reach:5.4,windup:.46,dmg:25,slam:5.6,cool:[.78,1.3],sight:112,hint:'Gilded Doomreaver',resist:true},
+ hellforged:{model:'hellforged',tier:'boss',boss:true,style:'thrower',hp:100,scale:2.92,radius:2.15,height:5.95,walk:3.3,run:9.5,reach:5.6,windup:.6,dmg:27,slam:6.0,range:[14,42],cool:[1.25,1.85],sight:115,hint:'Infernal Titan',resist:true},
+ malgorath:{model:'malgorath',tier:'boss',boss:true,style:'thrower',hp:100,scale:2.86,radius:2.10,height:5.80,walk:3.3,run:9.8,reach:5.6,windup:.58,dmg:27,slam:5.8,range:[14,42],cool:[1.2,1.8],sight:115,hint:'Hellfire Colossus',resist:true}
 }
 export const available=kind=>!!(KINDS[kind]&&hasModel(KINDS[kind].model))
 
@@ -64,9 +64,9 @@ export function giantMonster(w,kind,x,z,{name='Colossus Titan',hp=75,targetHeigh
   slam:max(10.5,(K.slam||5.0)*2.0),
   dmg:max(dmg,K.dmg+10),
   sight:145,
-  walk:K.walk*1.15,
-  run:K.run*1.12,
-  windup:max(.72,K.windup*1.15)
+  walk:K.walk*1.18,
+  run:K.run*1.18,
+  windup:max(.58,K.windup)
  }
  u.onDeath=()=>{
   u.play('Die',.12,1,true);u.leapOn=false
@@ -308,15 +308,17 @@ function animateProceduralMonster(u,dt){
   }
   const a=clamp(1-Math.exp(-14*max(0.005,dt)),0.18,1)
   let hRx=0,hRy=0,spRx=0,spRy=0,lAX=0,lAZ=-0.12,lFX=-0.2,rAX=0,rAZ=0.12,rFX=-0.2,lUX=0,lLX=0,rUX=0,rLX=0
+  // Scale-normalized stride frequency so feet stay firmly grounded on BOTH small and giant monsters (zero foot sliding!)
+  const strideScale=clamp(1/Math.sqrt(max(2.5,u.height)/3.4),0.38,1.0)
   if(spd>.2){
-   const runK=clamp(spd/max(2,u.K.walk),0.45,1.45)
-   u.walkPhase+=dt*(4.6+spd*0.85)
+   const runK=clamp(spd/max(2.5,u.K.walk),0.5,1.45)
+   u.walkPhase+=dt*(4.2+spd*0.58)*strideScale
    const s=sin(u.walkPhase),c=cos(u.walkPhase)
-   hRx=clamp(spd*0.02,0.04,0.22);hRy=s*0.10*runK;spRy=-s*0.14*runK
-   lUX=-s*0.66*runK;rUX=s*0.66*runK
-   lLX=max(0,-c*0.82*runK)+0.08;rLX=max(0,c*0.82*runK)+0.08
-   lAX=s*0.52*runK;rAX=-s*0.52*runK
-   lFX=-0.25-max(0,-s*0.4*runK);rFX=-0.25-max(0,s*0.4*runK)
+   hRx=clamp(spd*0.018,0.05,0.24);hRy=s*0.10*runK;spRy=-s*0.15*runK
+   lUX=-s*0.70*runK;rUX=s*0.70*runK
+   lLX=max(0,-c*0.86*runK)+0.08;rLX=max(0,c*0.86*runK)+0.08
+   lAX=s*0.56*runK;rAX=-s*0.56*runK
+   lFX=-0.28-max(0,-s*0.42*runK);rFX=-0.28-max(0,s*0.42*runK)
   }else{
    u.walkPhase+=dt*2.2
    const br=sin(u.walkPhase)
@@ -467,46 +469,56 @@ function monsterAI(u,w,dt){
    u.last.copy(P);u.seen=1
   }else u.aggro=max(0,u.aggro-.1)
  }
- // Dedicated TRUE AERIAL CHASE & ATTACK AI for flying monsters (never hovers stationary!)
+ // Dedicated AGGRESSIVE AERIAL PREDATOR AI for flying monsters
+ // Works at ANY altitude (both city AND airborne Helicarrier!) with banking turns, velocity inertia & dive attacks!
  if(u.flying&&u.alive){
   u.state='engage'
   u.cool-=dt;u.diveCD-=dt
   const gy=w.groundAt?w.groundAt(u.pos.x,u.pos.z):w.floor
   const P=w.player
   const dist3=hypot(P.x-u.pos.x,P.y-u.pos.y,P.z-u.pos.z)
-  // Advance each flyer's unique flanking orbit angle so multiple flyers attack from different sides!
-  u.flyAngle+=u.flyDir*dt*(dist3>75?0.25:0.78)
+  if(!u.flyVel)u.flyVel=new V()
+  // Advance each flyer's unique flanking orbit angle so multiple flyers swarm from different sides
+  u.flyAngle+=u.flyDir*dt*(dist3>85?0.45:1.15)
   const diving=u.diveT>0
   if(diving)u.diveT-=dt
-  else if(u.diveCD<=0&&dist3<85&&dist3>16){u.diveT=1.25;u.diveCD=rnd(4.0,6.5);u.play('Attack',.12,1.25,true)}
-  const chaseR=diving?6:u.flyRad
+  else if(u.diveCD<=0&&dist3<105&&dist3>14){
+   u.diveT=1.35;u.diveCD=rnd(2.4,3.8);u.play('Attack',.1,1.35,true)
+  }
+  const chaseR=diving?3.5:u.flyRad*0.85
   const goalX=P.x+cos(u.flyAngle)*chaseR
   const goalZ=P.z+sin(u.flyAngle)*chaseR
-  const goalY=max(gy+10,min(145,P.y+(diving?1.5:u.flyAltOff+sin(w.time*1.5+u.flyPhase)*6)))
+  // Track player altitude directly (fixed cap from absolute 145 -> relative gy + 185 so Helicarrier Y=240 works!)
+  const goalY=max(gy+8,min(gy+185,P.y+(diving?1.2:u.flyAltOff*0.65+sin(w.time*1.8+u.flyPhase)*7)))
   const tx=goalX-u.pos.x,ty=goalY-u.pos.y,tz=goalZ-u.pos.z
   const tLen=hypot(tx,ty,tz)||1
-  const flySpd=diving?34:(dist3>90?28:20)
-  const step=min(tLen,flySpd*dt)
-  u.pos.x+=(tx/tLen)*step
-  u.pos.y+=(ty/tLen)*step
-  u.pos.z+=(tz/tLen)*step
-  u.pos.y=max(gy+9,u.pos.y)
+  const targetSpd=diving?46:(dist3>85?42:28)
+  const accel=clamp(dt*(diving?5.2:3.6),0,1)
+  u.flyVel.x+=((tx/tLen)*targetSpd-u.flyVel.x)*accel
+  u.flyVel.y+=((ty/tLen)*targetSpd-u.flyVel.y)*accel
+  u.flyVel.z+=((tz/tLen)*targetSpd-u.flyVel.z)*accel
+  u.pos.addScaledVector(u.flyVel,dt)
+  u.pos.y=max(gy+7,u.pos.y)
   w.collide(u.pos,u.radius,u)
-  u.yaw=turn(u.yaw,aimFlat(u.pos,P),dt*5.5)
-  u.model.rotation.z=sin(w.time*3.1+u.flyPhase)*.22*(diving?1.6:1.0)
-  u.model.rotation.x=diving?.38:.14
-  if(!diving)u.play('Run',.18,1.15)
-  if(diving&&dist3<max(9,u.radius+3.5)){
+  const moveYaw=u.flyVel.lengthSq()>9?atan2(u.flyVel.x,u.flyVel.z):aimFlat(u.pos,P)
+  const desiredYaw=diving?aimFlat(u.pos,P):moveYaw
+  const yawDiff=wrap(desiredYaw-u.yaw)
+  u.yaw=turn(u.yaw,desiredYaw,dt*(diving?7.5:5.8))
+  // Natural banking roll into turns & dive pitch
+  u.model.rotation.z=clamp(-yawDiff*1.1,-0.65,0.65)+(diving?sin(w.time*6)*.08:sin(w.time*3.2+u.flyPhase)*.14)
+  u.model.rotation.x=diving?.52:clamp(-u.flyVel.y*0.015,-0.32,0.35)
+  if(!diving)u.play('Run',.16,1.25)
+  if(diving&&dist3<max(9.5,u.radius+4.0)){
    u.diveT=0
-   dealToPlayer(u,w,max(10,u.K.dmg),new V(P.x-u.pos.x,0,P.z-u.pos.z).normalize())
-   w.hooks.fx?.flash(w.chest(),0xff6a28,3.2,.12)
+   dealToPlayer(u,w,max(12,u.K.dmg),new V(P.x-u.pos.x,0,P.z-u.pos.z).normalize())
+   w.hooks.fx?.flash(w.chest(),0xff6a28,3.6,.14)
   }
-  if(u.cool<=0&&dist3<170){
-   u.cool=rnd(1.15,1.95)
+  if(u.cool<=0&&dist3<190){
+   u.cool=rnd(0.95,1.6)
    const o=new V(u.pos.x,u.pos.y+u.height*.48,u.pos.z)
    const aim=new V().subVectors(w.chest(),o).normalize()
    if(w.los(o,w.chest())){
-    w.fireBolt(o,aim,{speed:58,dmg:max(9,u.K.dmg),owner:u,color:0xff6a28,life:3.0})
+    w.fireBolt(o,aim,{speed:72,dmg:max(10,u.K.dmg),owner:u,color:0xff6a28,life:3.0})
     w.hooks.fx?.flash(o,0xff7a2a,3.0,.12)
     w.hooks.sound?.combat?.('hostile')
    }
@@ -605,29 +617,43 @@ function engage(u,w,dt,dist,face){
   return 0
  }
  if(style==='charger'){
-  // Sword / Charger Archetype: grounded sprint approach + powerful sword slash (NO random hopping!)
-  const sp=dist>7?K.rush:K.run
+  // Charger / Predator Archetype: aggressive sprint + tactical pursuit leap + 3-style hand/weapon combos!
+  u.leapCd=max(0,(u.leapCd||0)-dt)
+  const sp=dist>8?K.rush:K.run
   if(dist>K.reach*.92)toward(sp);else{u.yaw=turn(u.yaw,face,dt*8);locomote(u,0)}
-  if(dist<=K.reach+1.2&&u.cool<=0)beginAttack(u,w,'Attack',K.windup,true)
+  if(u.cool<=0){
+   if(dist<=K.reach+1.4){
+    u.atkCombo=((u.atkCombo||0)+1)%3
+    beginAttack(u,w,u.atkCombo===2?'Roar':'Attack',K.windup,true)
+   }else if(u.leapCd<=0&&dist>=11&&dist<=26&&u.seen){
+    u.leapCd=3.2
+    const tx=P.x-sin(face)*1.8,tz=P.z-cos(face)*1.8
+    const ty=w.groundAt?w.groundAt(tx,tz):w.floor
+    u.act='leap';u.leapData={from:u.pos.clone(),to:new V(tx,ty,tz),t:0,dur:.68}
+    u.play('Attack',.1,.75,true);w.hooks.sound?.combat('charge')
+   }
+  }
  }else if(style==='bruiser'){
-  // Large / Giant Bruiser Archetype: relentless pursuit + 3-style hand melee combos (punch / sweep / slam)!
-  if(dist>K.reach*.88)toward(K.run);else{u.yaw=turn(u.yaw,face,dt*4.5);locomote(u,0)}
-  if(dist<=K.reach+1.6&&u.cool<=0){
+  // Large / Giant Bruiser Archetype: relentless heavy pursuit + 3-style hand melee combos (punch / sweep / slam)!
+  if(dist>K.reach*.88)toward(K.run);else{u.yaw=turn(u.yaw,face,dt*5.5);locomote(u,0)}
+  if(dist<=K.reach+1.8&&u.cool<=0){
    u.atkCombo=((u.atkCombo||0)+1)%3
    beginAttack(u,w,u.atkCombo===2?'Roar':'Attack',K.windup,true)
   }
  }else if(style==='leaper'){
-  // Grounded chase + rare tactical pounce only at long distance (4.5s leap cooldown, never spam-hopping!)
+  // Fast Leaper Archetype: aggressive sprint + dynamic jump-pounce attack based on player distance!
   u.leapCd=max(0,(u.leapCd||0)-dt)
   if(dist>K.reach*.92)toward(K.run);else{u.yaw=turn(u.yaw,face,dt*8);locomote(u,0)}
   if(u.cool<=0){
-   if(dist<=K.reach+1.0)beginAttack(u,w,'Attack',K.windup,true)
-   else if(u.leapCd<=0&&dist>=10&&dist<=15&&u.seen){
-    u.leapCd=4.5
+   if(dist<=K.reach+1.2){
+    u.atkCombo=((u.atkCombo||0)+1)%3
+    beginAttack(u,w,'Attack',K.windup,true)
+   }else if(u.leapCd<=0&&dist>=9&&dist<=28&&u.seen){
+    u.leapCd=2.6
     const tx=P.x-sin(face)*1.4,tz=P.z-cos(face)*1.4
     const ty=w.groundAt?w.groundAt(tx,tz):w.floor
-    u.act='leap';u.leapData={from:u.pos.clone(),to:new V(tx,ty,tz),t:0,dur:.72}
-    u.play('Attack',.1,.6,true);w.hooks.sound?.combat('charge')
+    u.act='leap';u.leapData={from:u.pos.clone(),to:new V(tx,ty,tz),t:0,dur:.65}
+    u.play('Attack',.1,.7,true);w.hooks.sound?.combat('charge')
    }
   }
  }else if(style==='spitter'){

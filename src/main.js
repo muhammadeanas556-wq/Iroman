@@ -44,6 +44,7 @@ import {prepareMark85, HULKBUSTER_SUIT, MARK1_SUIT, WARMACHINE_SUIT, MARK50_SUIT
 import {createTonyArmorSystem, loadSavedSuitSlot, saveSelectedSuitSlot} from './tony-armor.js'
 import {createHelicarrierDefense} from './helicarrier-defense.js'
 import {preloadM15Assets, M15_CORE_KEYS, setMission15Renderer} from './mission15/assets15.js'
+import {createArmanCombat} from './arman-combat.js'
 import {createStormbreaker} from './stormbreaker.js'
 import {createMark50Nano} from './mark50-nano.js'
 import {createIronManCharge} from './ironman-charge.js'
@@ -324,6 +325,13 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
    shake=Math.max(shake,.062*Math.min(1,45/Math.max(1,pos.distanceTo(target))))
  })
  targetLock=createTargetLock({getMissions:()=>missions,incidents:actions.incidents,getDeckFight:()=>deckFight,getInvasion:()=>invasion,notify})
+ const armanCombat=createArmanCombat({
+   actions,fx,sound,notify,kick:(a,l)=>{shake=Math.max(shake,a);glare=Math.max(glare,l)},debris,
+   getMissions:()=>missions,getHeroPos:()=>pos,getHeroVel:()=>vel,
+   getYaw:()=>yaw,setYaw:v=>{yaw=v},
+   isFlying:()=>flying,setFlying:v=>{flying=v},isLanded:()=>landed,
+   isTonyHuman:()=>isTonyHuman(),getKitDamage:()=>kit?.damage??1
+ })
  const mmEnemies=[]
  const minimap=createMinimap({
    ground:(x,z)=>land.ground(x,z),
@@ -1196,6 +1204,14 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
      }
    }
    if(!isTonyHuman()&&['KeyJ','KeyL','KeyT','Digit1','Digit2','Digit3','Digit4','Tab'].includes(k))actions.input(k,yaw,landed&&!flying)
+   // ARMAN Advanced Melee & Aerial Combat (strictly non-conflicting keys; existing controls untouched!)
+   if(!isTonyHuman()&&!avengerCtrl.isCustomHero){
+     if(k==='KeyJ'&&!e.repeat){armanCombat.lightAttack()}
+     if(k==='KeyZ'&&!e.repeat){armanCombat.heavyAttack();return}
+     if(k==='KeyB'&&!e.repeat){armanCombat.dodge((+pressed('KeyD')-pressed('KeyA')),(+pressed('KeyW')-pressed('KeyS')));return}
+     if(k==='KeyT'&&!e.repeat){armanCombat.toggleLockOn();return}
+     if(k==='KeyY'&&!e.repeat&&missions?.active){armanCombat.finisher();return}
+   }
    if(actions.state.action==='sweep'&&k!=='KeyR'&&k!=='KeyP'&&k!=='Escape'&&k!=='KeyH'&&k!=='KeyM')return
    if(actions.state.action==='backroll'&&(k==='KeyV'||k==='KeyF'))return
    if(k==='KeyV'&&landed&&!flying&&avengerCtrl.canFly&&!isTonyHuman()){
@@ -2179,6 +2195,7 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
          helicarrierDefense?.update?.(dt,pos,missions.active?missions.world.units:null)
          if(invasion.active)invasion.update(dt,pos)
          if(missions.active){try{missions.update(dt,pos,{flying,vel,boost,landed})}catch(err){console.warn('[AEGIS Guard] Mission frame recovered:',err)}}
+   try{armanCombat.update(dt)}catch(err){console.warn('[AEGIS Guard] Combat frame recovered:',err)}
          if(avengerCtrl.active)avengerCtrl.update(dt,pos,{speed:vel.length(),flying,airborne:!landed&&!flying,vy:vel.y,yaw,sprint})
          interiors?.update(dt,pos,time)
        }
