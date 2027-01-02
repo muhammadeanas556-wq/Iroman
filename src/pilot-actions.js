@@ -193,8 +193,11 @@ export function pilotActions({scene,camera,fx,land,trace,sound,notify,alarm,city
     }
  }
  function free(){return ['idle','pulse','beam','block','launch'].includes(action)}
+ const meleeChain=new Set(['punch','cross','kick','uppercut','dodge','parry','block','slam','chest'])
  function startAction(a){
-    if(!hp||carrying||(!free()&&!['slam'].includes(a)))return false
+    if(!hp||carrying)return false
+    // Allow smooth melee combo chaining, dodge-cancel & parry-cancel during active combat
+    if(!free()&&!meleeChain.has(a))return false
     change(a);return true
  }
  function move(dest,dt){

@@ -1110,7 +1110,10 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
      return
    }
    if(k==='Digit7'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){visitMeridian();return}
-   if(k==='KeyG'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){visitPier();return}
+   if(k==='KeyG'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+     if(!isTonyHuman()&&!avengerCtrl.isCustomHero&&armanCombat.hasNearbyEnemy(flying?36:26)){armanCombat.heavyAttack();return}
+     visitPier();return
+   }
    if(k==='KeyY'&&freeRoam()&&pier.cycle(pos)){rideInfo();sound.click();return}
    if((k==='Enter'||k==='NumpadEnter')&&!e.repeat&&triggerLaunchSequence()){e.preventDefault();return}
    if(k==='Enter'){board();return}
@@ -1203,15 +1206,15 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
        preload=.001
      }
    }
-   if(!isTonyHuman()&&['KeyJ','KeyL','KeyT','Digit1','Digit2','Digit3','Digit4','Tab'].includes(k))actions.input(k,yaw,landed&&!flying)
-   // ARMAN Advanced Melee & Aerial Combat (strictly non-conflicting keys; existing controls untouched!)
+   // ARMAN Direct Combat Keys (always available)
    if(!isTonyHuman()&&!avengerCtrl.isCustomHero){
-     if(k==='KeyJ'&&!e.repeat){armanCombat.lightAttack()}
+     if(k==='KeyJ'&&!e.repeat){armanCombat.lightAttack();return}
      if(k==='KeyZ'&&!e.repeat){armanCombat.heavyAttack();return}
      if(k==='KeyB'&&!e.repeat){armanCombat.dodge((+pressed('KeyD')-pressed('KeyA')),(+pressed('KeyW')-pressed('KeyS')));return}
      if(k==='KeyT'&&!e.repeat){armanCombat.toggleLockOn();return}
      if(k==='KeyY'&&!e.repeat&&missions?.active){armanCombat.finisher();return}
    }
+   if(!isTonyHuman()&&['KeyL','Digit1','Digit2','Digit3','Digit4','Tab'].includes(k))actions.input(k,yaw,landed&&!flying)
    if(actions.state.action==='sweep'&&k!=='KeyR'&&k!=='KeyP'&&k!=='Escape'&&k!=='KeyH'&&k!=='KeyM')return
    if(actions.state.action==='backroll'&&(k==='KeyV'||k==='KeyF'))return
    if(k==='KeyV'&&landed&&!flying&&avengerCtrl.canFly&&!isTonyHuman()){
@@ -1231,6 +1234,7 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
    }
    if(k==='KeyU'&&!flying&&!manual.pinned)notify(hintFor(jumpTip,psJump,padJump),1.25)
    if(k==='KeyR'){
+     if(!isTonyHuman()&&!avengerCtrl.isCustomHero&&missions?.active){armanCombat.dodge((+pressed('KeyD')-pressed('KeyA')),(+pressed('KeyW')-pressed('KeyS')));return}
      if(missions?.active){notify('Pause [Esc / P] to restart mission',1.6);return}
      if(invasion.active)play(false,true);else reset();return
    }
@@ -1239,22 +1243,35 @@ const fallingGrab=createFallingGrab({scene,pos,vel,eye,heading,blocks,carrier:()
      ruptureCD=6
      sound.click()
    }
-   if(k==='KeyE'&&flying){
-      if(actions.holding)actions.input(k,yaw)
-      else if(shockCD<=0&&actions.state.action!=='airdrop'){diving=true;vel.y=-62}
+   if(k==='KeyE'){
+      if(!actions.holding&&!isTonyHuman()&&!avengerCtrl.isCustomHero&&armanCombat.hasNearbyEnemy(48)){armanCombat.toggleLockOn();return}
+      if(flying){
+        if(actions.holding)actions.input(k,yaw)
+        else if(shockCD<=0&&actions.state.action!=='airdrop'){diving=true;vel.y=-62}
+      }
     }
    if(k==='Escape'||k==='KeyP')pause()
    if(k==='KeyF'){
+     if(!isTonyHuman()&&!avengerCtrl.isCustomHero&&armanCombat.hasNearbyEnemy(flying?36:26)){
+       if(!e.repeat)armanCombat.lightAttack()
+       return
+     }
      diving=false
      flying=!flying
      if(flying){if(landed)depart(0);landed=false;vel.y=Math.max(vel.y,11);pos.y+=.12}
    }
-   if(k==='KeyQ'&&shockCD<=0&&actions.startAction('shock')){
-     const center=eye(),r=17*kit.damage
-     if(breakAt(center,r,up.clone()))debris.hit(center,up,1.3,true)
-     if(actions.incidents.active)actions.incidents.area(center,r,55*kit.damage,up,'shock')
-     fx.wave(center,r);sound.impact(true)
-     shake=.25;glare=.8;shockCD=3.6
+   if(k==='KeyQ'){
+     if(!isTonyHuman()&&!avengerCtrl.isCustomHero&&armanCombat.hasNearbyEnemy(22)){
+       if(!e.repeat)armanCombat.blockAndCounter()
+       return
+     }
+     if(shockCD<=0&&actions.startAction('shock')){
+       const center=eye(),r=17*kit.damage
+       if(breakAt(center,r,up.clone()))debris.hit(center,up,1.3,true)
+       if(actions.incidents.active)actions.incidents.area(center,r,55*kit.damage,up,'shock')
+       fx.wave(center,r);sound.impact(true)
+       shake=.25;glare=.8;shockCD=3.6
+     }
    }
  })
  addEventListener('keyup',e=>{if(pad.down(e.code)||touch?.down(e.code))return;keys.delete(e.code);if(!e.shiftKey){keys.delete('ShiftLeft');keys.delete('ShiftRight')}if(e.code==='Digit6')gear.release()})

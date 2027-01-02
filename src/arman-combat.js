@@ -32,8 +32,33 @@ export function createArmanCombat({
   let heavyCD = 0
   let dodgeCD = 0
   let finishCD = 0
+  let blockCD = 0
+  let parryWindow = 0
   let lastAttackT = -10
   let attackActive = null // { type, delay, dmg, range, knock, up, delivered }
+
+  function hasNearbyEnemy(range = 32) {
+    if (lockedUnit && lockedUnit.alive && lockedUnit.pos.distanceTo(getHeroPos()) <= range + 10) return true
+    return !!findNearestEnemy(range, false)
+  }
+
+  function blockAndCounter() {
+    if (isTonyHuman?.() || blockCD > 0) return false
+    const target = (lockedUnit && lockedUnit.alive) ? lockedUnit : findNearestEnemy(18, false)
+    if (target) faceTarget(target, 1, 1)
+    actions?.startAction?.('parry')
+    blockCD = 0.65
+    parryWindow = 0.45
+    attackActive = {
+      type: 'parry', delay: 0.12, dmg: 26, range: 7.2, vertRange: 5.5,
+      knock: 16, up: 4.5, stagger: 0.55, color: 0x4de2ff, flashSize: 3.0,
+      sparkScale: 0.85, kickAmt: 0.12, aoe: true, delivered: false
+    }
+    fx?.wave?.(getHeroPos().clone().add(new V(0, 1.1, 0)), 4.2)
+    sound?.combat?.('parry')
+    notify?.('BLOCK & COUNTER!', 0.65)
+    return true
+  }
 
   function findNearestEnemy(maxRange = 85, requireLOS = true) {
     const m = getMissions?.()
@@ -140,48 +165,48 @@ export function createArmanCombat({
   }
 
   function lightAttack() {
-    if (isTonyHuman?.() || attackActive) return false
+    if (isTonyHuman?.()) return false
     const flying = isFlying()
     const pos = getHeroPos()
     const vel = getHeroVel()
-    const yaw = getYaw()
-    const target = (lockedUnit && lockedUnit.alive) ? lockedUnit : findNearestEnemy(flying ? 26 : 12, false)
+    const target = (lockedUnit && lockedUnit.alive) ? lockedUnit : findNearestEnemy(flying ? 32 : 16, false)
     if (target) {
       faceTarget(target, 1, 1)
       const dist = target.pos.distanceTo(pos)
-      if (flying && dist > 3.5 && dist < 24) {
-        // Target-directed flying lunge punch (just like trailer 00:02!)
+      if (dist > 3.2 && dist < (flying ? 30 : 12)) {
+        // Target-directed lunge punch (both ground gap-closer & aerial strike!)
         _dir.subVectors(target.pos, pos).normalize()
-        vel.addScaledVector(_dir, min(28, dist * 2.2))
+        vel.addScaledVector(_dir, min(flying ? 32 : 16, dist * (flying ? 2.4 : 1.6)))
       }
     }
     const seq = ['punch', 'cross', 'kick', 'uppercut']
     const actName = seq[comboIdx % seq.length]
     comboIdx = (comboIdx + 1) % seq.length
-    comboTimer = 1.15
+    comboTimer = 1.35
     actions?.startAction?.(actName)
     sound?.combat?.(actName)
     attackActive = {
       type: actName,
-      delay: 0.14,
-      dmg: actName === 'uppercut' ? 28 : actName === 'kick' ? 24 : 18,
-      range: flying ? 7.8 : 5.8,
-      knock: actName === 'uppercut' ? 14 : 8,
-      up: actName === 'uppercut' ? 7.5 : 0,
-      stagger: 0.32,
+      delay: 0.12,
+      dmg: actName === 'uppercut' ? 30 : actName === 'kick' ? 24 : 18,
+      range: flying ? 9.0 : 6.4,
+      knock: actName === 'uppercut' ? 16 : 9,
+      up: actName === 'uppercut' ? 8.5 : 0,
+      stagger: 0.36,
       color: 0xffd07a,
-      flashSize: 2.2,
-      sparkScale: 0.55,
-      kickAmt: 0.08,
+      flashSize: 2.4,
+      sparkScale: 0.65,
+      kickAmt: 0.09,
       aoe: false,
       delivered: false
     }
+    notify?.(flying ? `AERIAL ${actName.toUpperCase()}!` : actName.toUpperCase(), 0.5)
     lastAttackT = 0
     return true
   }
 
   function heavyAttack() {
-    if (isTonyHuman?.() || heavyCD > 0 || attackActive) return false
+    if (isTonyHuman?.() || heavyCD > 0) return false
     const flying = isFlying()
     const pos = getHeroPos()
     const vel = getHeroVel()
@@ -253,6 +278,8 @@ export function createArmanCombat({
     heavyCD = max(0, heavyCD - dt)
     dodgeCD = max(0, dodgeCD - dt)
     finishCD = max(0, finishCD - dt)
+    blockCD = max(0, blockCD - dt)
+    parryWindow = max(0, parryWindow - dt)
     if (comboTimer > 0) {
       comboTimer -= dt
       if (comboTimer <= 0) comboIdx = 0
@@ -280,10 +307,13 @@ export function createArmanCombat({
     lightAttack,
     heavyAttack,
     dodge,
+    blockAndCounter,
     toggleLockOn,
     finisher,
+    hasNearbyEnemy,
     update,
     get locked() { return lockedUnit },
-    get comboStep() { return comboIdx }
+    get comboStep() { return comboIdx },
+    get parrying() { return parryWindow > 0 }
   }
 }
